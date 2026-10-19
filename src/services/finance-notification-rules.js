@@ -1,0 +1,91 @@
+// Independently written patterns based on the public samples listed in
+// 微信支付宝TNG通知格式与筛选-2026-10-16.md. Android samples are not iPhone certification.
+const decimal = '\\d[\\d,]*(?:\\.\\d{1,2})?(?![\\d.,])';
+const yuan = `(?:[¥￥]\\s*${decimal}|${decimal}\\s*元)`;
+const pattern = value => new RegExp(value, 'i');
+const debitAmount = pattern(`(?:已支付|已付款|已扣款|\\bpaid|\\bspent|\\bdebited|\\bcharged)\\s*[:：]?\\s*(?:(?:SGD|S\\$|MYR|RM|CNY|RMB|USD|US\\$|HKD|HK\\$|AUD|EUR|GBP|JPY|[¥￥$])\\s*${decimal}|${decimal}\\s*元)`);
+const rules = [
+    { id: 'wechat-paid', channel: 'wechat', flow: 'expense', re: pattern(`(?:已支付|支付成功|付款成功)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'wechat-pay-to', channel: 'wechat', flow: 'expense', re: pattern(`向\\s*(?!你|您)(?<merchant>[^\\n，,。]{1,60}?)\\s*(?:付款|支付)\\s*${yuan}`) },
+    { id: 'wechat-received', channel: 'wechat', flow: 'income', re: pattern(`(?:向[你您]\\s*付款|成功收款|收款成功|收款到账|已收款)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'wechat-person-transfer', channel: 'wechat', flow: 'income', re: pattern(`收到\\s*(?<merchant>[^\\n，,。]{1,60}?)\\s*的转账\\s*${yuan}`) },
+    { id: 'alipay-expense', channel: 'alipay', flow: 'expense', re: pattern(`你有一笔\\s*${yuan}\\s*的?支出`) },
+    { id: 'alipay-paid', channel: 'alipay', flow: 'expense', re: pattern(`(?:付款成功|支付成功)\\s*[:：]?\\s*${yuan}(?:[ \\t]+(?<merchant>[^\\n，,。]{2,100}))?`) },
+    { id: 'alipay-received', channel: 'alipay', flow: 'income', re: pattern(`(?:成功收款|收款成功|已收款|收款到账)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'alipay-income', channel: 'alipay', flow: 'income', re: pattern(`你有一笔\\s*${yuan}\\s*的?收入`) },
+    { id: 'alipay-refund', channel: 'alipay', flow: 'refund', re: pattern(`(?:收到退款|退款到账|退款成功|已退款)\\s*[:：]?\\s*${yuan}`) },
+    // Official TNG payroll handbook, p. 11: a received-payment notification.
+    // Outgoing TNG wording has not been verified; it stays on the generic/AI path.
+    { id: 'tng-payment-received', channel: 'tng', flow: 'income', re: pattern(`you have received payment from\\s+(?<merchant>[^\\n:：]{1,100}?)\\s*[:：]\\s*RM\\s*${decimal}`) }
+];
+
+function channelOf(app) {
+    if (/^(?:微信|微信支付|wechat(?: pay)?|weixin|com\.tencent\.mm)$/i.test(app)) return 'wechat';
+    if (/^(?:支付宝|alipay|zfb|com\.eg\.android\.AlipayGphone)$/i.test(app)) return 'alipay';
+    if (/^(?:TNG(?:\s*eWallet)?|Touch\s*['’‘]?\s*n\s*['’‘]?\s*Go(?:\s*eWallet)?|my\.com\.tngdigital\.ewallet)$/i.test(app)) return 'tng';
+    return '';
+}
+
+function matchNotificationFormat(input) {
+    const clean = value => String(value || '').normalize('NFKC').trim();
+    const channel = channelOf(clean(input.app));
+    const title = clean(input.title), subtitle = clean(input.subtitle), body = clean(input.body);
+    const text = [title, subtitle, body].filter(Boolean).join('\n');
+    const result = { channel, id: '', completed: false, debitAmount: debitAmount.test(text), warnings: [], skipAI: false };
+    if (!channel) return result;
+
+    if (channel === 'wechat') {
+        const sender = value => value.replace(/^\[?\d+条\]?\s*/, '');
+        const official = /^(?:微信支付|微信收款助手)(?:\s*[:：]|$)/;
+        const hasSender = [title, subtitle].some(value => official.test(sender(value)))
+            || /^(?:微信支付|微信收款助手)\s*[:：]/.test(sender(body));
+        if (!hasSender) {
+            if (title && !/^(?:微信|wechat|weixin)$/i.test(sender(title))) {
+                return { ...result, ignored: true, reason: 'wechat_sender', message: '微信通知不是已配置的支付来源，已跳过' };
+            }
+            result.warnings.push('微信通知未显示支付来源，请核对通知标题或正文');
+            result.skipAI = true;
+        }
+    }
+
+    const summary = /^(?:(?:今日|昨日|本日|本月).{0,8}(?:累计|合计|总支出|消费汇总)|账单汇总|交易汇总|daily\s+(?:summary|spending)|monthly\s+summary)/i;
+    if ([title, subtitle, body].some(value => summary.test(value))) {
+        return { ...result, ignored: true, reason: 'summary', message: '这是账单汇总，未重复创建单笔流水' };
+    }
+    if ([...text.matchAll(/\[?(\d+)条\]?/g)].some(match => Number(match[1]) > 1)) {
+        result.warnings.push('通知合并了多条消息，请逐笔核对，未自动计入');
+        result.skipAI = true;
+    }
+
+    for (const rule of rules) {
+        if (rule.channel !== channel) continue;
+        const match = text.match(rule.re);
+        if (!match) continue;
+        result.id = rule.id;
+        result.flow = rule.flow;
+        result.completed = true;
+        result.merchant = match.groups?.merchant?.trim() || '';
+        if (/优惠|领取|点击|专属|积分/.test(result.merchant)) result.merchant = '';
+        break;
+    }
+
+    // These are transaction kinds, not spending categories. Keep uncertain
+    // person-to-person transfers for review instead of assuming a purchase.
+    // Alipay's receipt can end with "享免费提现等更多专属服务". That
+    // promotional sentence does not change a completed receipt into a withdrawal.
+    const kindText = text.replace(/[。；;，,\n]\s*(?:享受|可享|享|点击领取|点此领取)[^\n。；;]*/g, '');
+    if (/退款|退回|\brefund|\breversal/i.test(kindText)) result.flow = 'refund';
+    else if (/充值|提现|取现|本人账户|自有账户|还款|\breload\b|\btop[ -]?up\b|\bwithdrawal\b|own accounts?/i.test(kindText)) result.flow = 'transfer';
+    else if (/转账|汇款|\btransfer(?:red)?\b|\bsent\s+money\b/i.test(text)) {
+        result.warnings.push('个人转账用途未确认，请核对消费、借还款或本人账户转账');
+        result.skipAI = true;
+    }
+    if (/请收款|请收钱|待收款|未收款|待领取|未领取|等待.{0,8}(?:收款|领取)|付款请求|收款请求|request(?:ed)?\s+(?:a\s+)?payment|payment\s+request|request(?:ed)?\s+money/i.test(text)) {
+        result.completed = false;
+        result.warnings.push('这是一条收款或付款请求，尚未确认资金到账');
+        result.skipAI = true;
+    }
+    return result;
+}
+
+module.exports = { matchNotificationFormat };

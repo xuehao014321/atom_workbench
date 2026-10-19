@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>日常集 · ATOM LAB</title>
+  <link rel="stylesheet" href="/style.css?v=33">
+  <link rel="stylesheet" href="/finance.css?v=4">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#EAEAEF">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="日常集">
+  <link rel="apple-touch-icon" href="/favicon.png">
+  <link rel="icon" href="/favicon.png">
+</head>
+<body>
+
+  <div aria-label="语言 / Language" class="lang-switch" role="group"><button data-lang="zh" type="button">中文</button><span aria-hidden="true">/</span><button data-lang="en" type="button">EN</button></div>
+  <svg aria-hidden="true" class="svg-sprite">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 6h15a2 2 0 0 1 2 2v11H4a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3h12v3"/><path d="M16 11h5v4h-5a2 2 0 0 1 0-4Z"/></symbol>
+    <symbol id="i-habit" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/><path d="m8 12 3 3 10-11"/></symbol>
+    <symbol id="i-fitness" viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect height="16" rx="2" width="18" x="3" y="5"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.3 10.2a2 2 0 0 0 2 1.6h7.9a2 2 0 0 0 2-1.6L21 7H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M4 7h16v14H4zM3 3h18v4H3zM9 11h6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0 5 5m-5-5L7 9M4 20h16"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 3h6l1 4H8zM7 7l1 14h8l1-14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 21h20zM12 9v5M12 18h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 22c4 0 7-3 7-7 0-3-2-6-5-9 0 3-2 4-3 5 0-3-1-6-3-9 0 5-3 7-3 12 0 5 3 8 7 8z"/></symbol>
+    <symbol id="i-media" viewBox="0 0 24 24"><path d="M4 4h7v16H4zM13 4h7v7h-7zM13 13h7v7h-7z"/><path d="m7 8 2 2-2 2z"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      
+<div class="brand-wrapper" style="display:flex; align-items:center; gap:16px; padding: 0 4px 20px 8px;">
+  <a href="https://example.com" class="navbar-logo-link brand-mark" onclick="event.stopPropagation();" style="margin-top: -22px;text-decoration:none; color:inherit; display:flex; align-items:center;">
+  <div id="nav-logo-wrap" style="opacity:0; width:48px;height:48px;display:flex;align-items:center;justify-content:center;transform-origin:center; cursor:pointer;">
+    <svg class="navbar-logo-svg" viewBox="0 0 150 150" width="100%" height="100%" style="overflow:visible;color:#0A0A0C;">
+      <defs>
+        <clipPath id="nav_cp_left"><rect x="0" y="-10" width="55" height="170"/></clipPath>
+        <clipPath id="nav_cp_right"><rect x="95" y="-10" width="55" height="170"/></clipPath>
+        <clipPath id="nav_cp_center"><rect x="55" y="-10" width="40" height="170"/></clipPath>
+      </defs>
+      <path id="nav_seg_l" class="nav-draw-path" clip-path="url(#nav_cp_left)" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m141.6 109.1-24.3-20.8v-29.3l24.9-21.3c0.3-0.4 0.1-0.4 0.1-2.1v-31.6c0-1.5-1.6-2-2.6-1.1l-50.9 39.9c-0.4 0.4-0.6 0.8-0.6 1.2v8.8h-25.9v-9.4c0-0.5-0.3-0.9-0.6-1.1l-51.4-39.5c-1-0.8-2.7-0.1-2.7 1.2v31.9c0 0.5 0.2 1 0.6 1.3l24.7 21.1v29.8l-24.8 21.1c-0.4 0.3-0.5 0.7-0.5 1.2v35.6c0 1.5 1.9 2.2 2.9 1.3l51.2-43.6c0.4-0.3 0.6-0.8 0.6-1.2v-19.5l13.1 10.6 12.8-10.4v19.1c0 0.5 0.2 1 0.6 1.3l50.5 43.6c1 1 3.1 0.4 3.1-1.1v-35.7c0-0.5-0.4-1-0.8-1.3zm-50.2-64.5 47.6-36.9v28.4l-47.6 40.4v-31.9zm-80.7-37.3 48.4 36.8v32l-48.4-41.1v-27.7zm25.5 53.8 14.9 12.5-15 11.9 0.1-24.4zm22.9 40.3-48.4 41.2v-31.5l43-35.3 5.4 4.4v21.2zm16.2-11.8-13-10.8v-22.6h25.9v22.9l-12.9 10.5zm16.1-9 5.7-4.7 41.9 35.2v31.4l-47.6-41.2v-20.7zm22.9 5-14.7-11.7 14.7-12.3v24z"/>
+      <path id="nav_seg_r" class="nav-draw-path" clip-path="url(#nav_cp_right)" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m141.6 109.1-24.3-20.8v-29.3l24.9-21.3c0.3-0.4 0.1-0.4 0.1-2.1v-31.6c0-1.5-1.6-2-2.6-1.1l-50.9 39.9c-0.4 0.4-0.6 0.8-0.6 1.2v8.8h-25.9v-9.4c0-0.5-0.3-0.9-0.6-1.1l-51.4-39.5c-1-0.8-2.7-0.1-2.7 1.2v31.9c0 0.5 0.2 1 0.6 1.3l24.7 21.1v29.8l-24.8 21.1c-0.4 0.3-0.5 0.7-0.5 1.2v35.6c0 1.5 1.9 2.2 2.9 1.3l51.2-43.6c0.4-0.3 0.6-0.8 0.6-1.2v-19.5l13.1 10.6 12.8-10.4v19.1c0 0.5 0.2 1 0.6 1.3l50.5 43.6c1 1 3.1 0.4 3.1-1.1v-35.7c0-0.5-0.4-1-0.8-1.3zm-50.2-64.5 47.6-36.9v28.4l-47.6 40.4v-31.9zm-80.7-37.3 48.4 36.8v32l-48.4-41.1v-27.7zm25.5 53.8 14.9 12.5-15 11.9 0.1-24.4zm22.9 40.3-48.4 41.2v-31.5l43-35.3 5.4 4.4v21.2zm16.2-11.8-13-10.8v-22.6h25.9v22.9l-12.9 10.5zm16.1-9 5.7-4.7 41.9 35.2v31.4l-47.6-41.2v-20.7zm22.9 5-14.7-11.7 14.7-12.3v24z"/>
+      <path id="nav_seg_c" class="nav-draw-path" clip-path="url(#nav_cp_center)" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m141.6 109.1-24.3-20.8v-29.3l24.9-21.3c0.3-0.4 0.1-0.4 0.1-2.1v-31.6c0-1.5-1.6-2-2.6-1.1l-50.9 39.9c-0.4 0.4-0.6 0.8-0.6 1.2v8.8h-25.9v-9.4c0-0.5-0.3-0.9-0.6-1.1l-51.4-39.5c-1-0.8-2.7-0.1-2.7 1.2v31.9c0 0.5 0.2 1 0.6 1.3l24.7 21.1v29.8l-24.8 21.1c-0.4 0.3-0.5 0.7-0.5 1.2v35.6c0 1.5 1.9 2.2 2.9 1.3l51.2-43.6c0.4-0.3 0.6-0.8 0.6-1.2v-19.5l13.1 10.6 12.8-10.4v19.1c0 0.5 0.2 1 0.6 1.3l50.5 43.6c1 1 3.1 0.4 3.1-1.1v-35.7c0-0.5-0.4-1-0.8-1.3zm-50.2-64.5 47.6-36.9v28.4l-47.6 40.4v-31.9zm-80.7-37.3 48.4 36.8v32l-48.4-41.1v-27.7zm25.5 53.8 14.9 12.5-15 11.9 0.1-24.4zm22.9 40.3-48.4 41.2v-31.5l43-35.3 5.4 4.4v21.2zm16.2-11.8-13-10.8v-22.6h25.9v22.9l-12.9 10.5zm16.1-9 5.7-4.7 41.9 35.2v31.4l-47.6-41.2v-20.7zm22.9 5-14.7-11.7 14.7-12.3v24z"/>
+    </svg>
+  </div>
+</a>
+  <div id="brandAvatar" style="display:none"></div>
+  
+  <button aria-label="自定义工作台外观" class="brand" id="brandSettingsBtn" type="button" style="padding:0; margin:0; width:auto; text-align:left; flex:1;">
+    <div><strong id="brandName">日常集</strong><span id="brandTagline">生活有迹可循</span></div>
+    <i class="brand-edit">自定义</i>
+  </button>
+</div>
+
+      <nav aria-label="主导航" class="side-nav">
+        <button class="nav-item active" data-nav="dashboard"><svg><use href="#i-home"/></svg><span>今日总览</span></button>
+        <div class="nav-label">生活模块</div>
+        <button class="nav-item" data-nav="money"><svg><use href="#i-wallet"/></svg><span>记账理财</span></button>
+        <button class="nav-item" data-nav="habits"><svg><use href="#i-habit"/></svg><span>习惯健康</span></button>
+        <button class="nav-item" data-nav="fitness"><svg><use href="#i-fitness"/></svg><span>减脂健身</span></button>
+        <button class="nav-item" data-nav="planner"><svg><use href="#i-calendar"/></svg><span>日程统筹</span></button>
+        <button class="nav-item" data-nav="home"><svg><use href="#i-cart"/></svg><span>待买清单</span></button>
+        <button class="nav-item" data-nav="media"><svg><use href="#i-media"/></svg><span>书影音</span></button>
+        <div class="nav-label">数据</div>
+        <button class="nav-item" data-nav="archive"><svg><use href="#i-archive"/></svg><span>时光档案</span></button>
+      </nav>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div><p class="eyebrow" id="todayLabel"></p><h1 id="viewTitle">今天，慢慢来</h1></div>
+        <div class="top-actions">
+          <button class="btn ghost voice-trigger-btn" id="desktopVoiceBtn" title="语音速记" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg><span>语音速记</span></button>
+          <span class="save-state"><span></span><b id="saveText">已自动保存</b></span>
+          <button class="btn ghost" id="clearSamplesBtn" title="清空示例"><svg><use href="#i-trash"/></svg><span>清空示例</span></button>
+        </div>
+      </header>
+
+      <section class="view active" data-title="今天，慢慢来" id="view-dashboard">
+        <div class="dashboard-grid">
+          <article class="hero-card"><div><p class="eyebrow light">今日生活指数</p><h2><span id="lifeScore">82</span><small>/ 100</small></h2><p id="heroSummary">三件要事，一点运动，留一笔清楚账。</p></div><div class="score-orbit"><span></span><i></i><b></b></div></article>
+          <article class="panel quick-panel"><div class="panel-head"><div><p class="eyebrow">快速开始</p><h2>记下一件小事</h2></div><span class="mini-note">输入时自动保存</span></div><div class="quick-grid">
+            <button class="quick-action terracotta" data-quick="money"><svg><use href="#i-wallet"/></svg><span><strong>记一笔</strong><small>支出或收入</small></span><i>+</i></button>
+            <button class="quick-action plum" data-quick="planner"><svg><use href="#i-calendar"/></svg><span><strong>排日程</strong><small>待办与提醒</small></span><i>+</i></button>
+            <button class="quick-action sage" data-quick="fitness"><svg><use href="#i-fitness"/></svg><span><strong>记体重</strong><small>减脂趋势</small></span><i>+</i></button>
+            <button class="quick-action sand" data-quick="home"><svg><use href="#i-cart"/></svg><span><strong>待买物品</strong><small>采购清单</small></span><i>+</i></button>
+          </div></article>
+          <article class="panel stat-card"><div class="stat-icon terracotta"><svg><use href="#i-wallet"/></svg></div><div><div class="stat-head-flex"><span>本月支出</span><div class="currency-pills" id="dashboardCurrencyPills"><button type="button" class="pill-btn" data-currency="CNY">CNY</button><button type="button" class="pill-btn" data-currency="SGD">SGD</button><button type="button" class="pill-btn" data-currency="MYR">MYR</button></div></div><strong id="monthExpense">¥0</strong><small id="budgetHint">预算余量充足</small></div></article>
+          <article class="panel stat-card"><div class="stat-icon sage"><svg><use href="#i-habit"/></svg></div><div><span>今日习惯</span><strong id="habitProgress">0 / 5</strong><small id="habitHint">从一件小事开始</small></div></article>
+          <article class="panel stat-card"><div class="stat-icon plum"><svg><use href="#i-calendar"/></svg></div><div><span>今日待办</span><strong id="taskProgress">0 件</strong><small id="taskHint">节奏刚刚好</small></div></article>
+          <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">今日节奏</p><h2>待办清单</h2></div><button class="text-btn" data-nav="planner">查看全部</button></div><div class="clean-list" id="dashboardTasks"></div></article>
+          <article class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">连续发生</p><h2>习惯打卡</h2></div><button class="text-btn" data-nav="habits">管理</button></div><div class="habit-stack" id="dashboardHabits"></div></article>
+          <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">生活脉络</p><h2>最近记录</h2></div><button class="text-btn" data-nav="archive">进入档案</button></div><div class="timeline" id="recentRecords"></div></article>
+          <article class="panel insight-card"><p class="eyebrow">轻提醒</p><blockquote id="insightText">规律不是把每天塞满，而是知道什么值得留下。</blockquote><span>根据你的记录生成</span></article>
+        </div>
+      </section>
+
+      <section class="view" data-title="记账理财" id="view-money">
+        <div id="financeWorkbench"></div>
+        <div id="legacyMoney" hidden>
+        <div class="module-alert" id="moneyAlert"></div>
+        <div class="section-actions"><button class="btn ghost" data-action="export-money"><svg><use href="#i-chart"/></svg>导出 Excel</button></div>
+        <div class="module-layout">
+          <article class="panel form-panel"><div class="panel-head"><div><p class="eyebrow">收支手账</p><h2>记一笔账</h2></div><span class="draft-status" data-draft-for="moneyForm">草稿自动保存</span></div><form data-draft="moneyForm" id="moneyForm">
+            <div class="segmented"><label><input checked="" name="flow" type="radio" value="expense"></input><span>支出</span></label><label><input name="flow" type="radio" value="income"></input><span>收入</span></label></div>
+            <label class="field amount-field"><span>金额</span><div><b>¥</b><input inputmode="decimal" min="0.01" name="amount" placeholder="0.00" required="" step="0.01" type="number"></input></div></label>
+            <div class="form-row"><label class="field"><span>分类</span><select id="moneyCategory" name="category"></select></label><label class="field"><span>日期</span><input name="date" required="" type="date"></input></label></div>
+            <label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="这笔钱花在了哪里"></input></label>
+            <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>记下这笔</button>
+          </form></article>
+          <div class="module-main">
+            <div class="metric-row"><article class="metric income"><span>本月收入</span><strong id="moneyIncome">¥0</strong></article><article class="metric expense"><span>本月支出</span><strong id="moneyExpense">¥0</strong></article><article class="metric"><span>本月剩余</span><strong id="moneyBalance">¥0</strong></article></div>
+            <article class="panel compare-card"><div><p class="eyebrow">月度对比</p><h2 id="monthCompare">暂无对比</h2></div><span id="monthCompareDetail">有了上月数据后，这里会显示变化</span></article>
+            <article class="panel budget-panel"><div class="panel-head"><div><p class="eyebrow">月度预算</p><h2>花得明白，不必紧绷</h2></div><label class="inline-budget">预算 ¥<input id="budgetInput" min="0" step="100" type="number"></input></label></div><div class="large-progress"><span id="budgetBar"></span></div><div class="progress-label"><span id="budgetUsedText">已使用 0%</span><span id="budgetRemainText">剩余 ¥0</span></div></article>
+            <div class="split-grid">
+              <article class="panel"><div class="panel-head"><div><p class="eyebrow">消费结构</p><h2>钱花在了哪里</h2></div></div><div class="pie-wrap"><svg aria-label="消费结构饼图" id="moneyPie" viewBox="0 0 220 220"></svg><div class="chart-legend" id="moneyLegend"></div></div></article>
+              <article class="panel"><div class="panel-head"><div><p class="eyebrow">流水</p><h2>最近账目</h2></div><select class="compact-select" id="moneyFilter"><option value="all">全部分类</option></select></div><div class="record-list" id="moneyList"></div></article>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section class="view" data-title="习惯健康" id="view-habits">
+        <style>.habit-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.habit-layout .panel{border-color:transparent;background:transparent;box-shadow:none;padding:0}.daily-habits{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}</style>
+        <div class="habit-layout">
+          <article class="panel"><div class="panel-head"><div><p class="eyebrow">今天打卡</p><h2>完成一点，就算前进</h2></div><div class="panel-actions"><span class="mini-note">每次点击立即保存</span><button class="btn ghost compact" data-action="open-habit-settings"><svg><use href="#i-plus"/></svg>新增习惯</button></div></div><div class="daily-habits" id="dailyHabitList"></div></article>
+          <div class="metric-row"><article class="metric"><span>今日完成</span><strong id="habitsDone">0 / 5</strong></article><article class="metric"><span>最佳连续</span><strong id="habitsStreak">0 天</strong></article><article class="metric"><span>近 30 天完成率</span><strong id="habitRate">0%</strong></article></div>
+          <article class="panel heatmap-panel"><div class="panel-head"><div><p class="eyebrow">30 天热力图</p><h2>坚持，是有形状的</h2></div><span class="mini-note">手机可横向滑动</span></div><div class="heatmap-scroll"><div class="habit-heatmap" id="habitHeatmap"></div></div></article>
+        </div>
+      </section>
+
+      <section class="view" data-title="减脂健身" id="view-fitness">
+        <div class="module-alert" id="fitnessAlert"></div>
+        <div class="section-actions"><button class="btn ghost" data-action="open-fitness-profile"><svg><use href="#i-fitness"/></svg>目标设置</button><button class="btn ghost" data-action="export-fitness"><svg><use href="#i-chart"/></svg>导出 Excel</button></div>
+        <div class="module-layout">
+          <div class="sticky-stack">
+            <article class="panel form-panel static"><div class="panel-head"><div><p class="eyebrow">每日记录</p><h2>体重与体脂</h2></div><span class="draft-status" data-draft-for="fitnessForm">草稿自动保存</span></div><form data-draft="fitnessForm" id="fitnessForm">
+              <div class="form-row"><label class="field"><span>体重 kg</span><input inputmode="decimal" max="300" min="20" name="weight" required="" step="0.1" type="number"></input></label><label class="field"><span>体脂率 %</span><input inputmode="decimal" max="70" min="2" name="bodyFat" step="0.1" type="number"></input></label></div>
+              <div class="form-row"><label class="field"><span>摄入热量 kcal</span><input inputmode="numeric" max="10000" min="0" name="calories" type="number"></input></label><label class="field"><span>运动分钟</span><input inputmode="numeric" max="1440" min="0" name="duration" type="number"></input></label></div>
+              <label class="field"><span>日期</span><input name="date" required="" type="date"></input></label><label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="睡眠、饮食或身体感受"></input></label>
+              <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>保存今日数据</button>
+            </form></article>
+          </div>
+          <div class="module-main">
+            <div class="metric-row"><article class="metric"><span>当前体重</span><strong id="latestWeight">60 kg</strong></article><article class="metric"><span>距离目标</span><strong id="weightRemain">10 斤</strong></article><article class="metric"><span>当前 BMI</span><strong id="currentBmi">22.0</strong></article></div>
+            <article class="panel target-progress"><div class="panel-head"><div><p class="eyebrow">目标进度</p><h2 id="fitnessEstimate">稳稳向 55 kg 前进</h2></div><span id="fitnessPercent">0%</span></div><div class="large-progress sage-bar"><span id="fitnessProgressBar"></span></div><div class="progress-label"><span id="fitnessStartText">起点 60 kg</span><span id="fitnessTargetText">目标 55 kg</span></div><p class="health-note" id="calorieAdvice"></p></article>
+            <article class="panel"><div class="panel-head"><div><p class="eyebrow">体重趋势</p><h2>日波动与 7 天平均</h2></div><div class="legend-inline"><span><i class="dot-weight"></i>体重</span><span><i class="dot-average"></i>7 日平均</span></div></div><div class="line-chart-wrap"><svg class="line-chart" id="weightChart" preserveAspectRatio="xMidYMid meet" viewBox="0 0 760 280"></svg></div></article>
+            <article class="panel"><div class="panel-head"><div><p class="eyebrow">本周计划</p><h2>运动与三餐安排</h2></div><div class="panel-actions"><span class="mini-note" id="planProgress"></span><button class="btn ghost compact" data-action="open-plan-settings"><svg><use href="#i-plus"/></svg>新增计划</button></div></div><div class="weekly-plan" id="weeklyPlan"></div></article>
+            <article class="panel"><div class="panel-head"><div><p class="eyebrow">身体日志</p><h2>最近记录</h2></div></div><div class="record-list" id="fitnessList"></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-title="日程统筹" id="view-planner">
+        <div class="module-layout">
+          <article class="panel form-panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">日程与重要日子</p>
+                <div class="form-type-pills" role="tablist" style="display:flex;gap:4px;margin-top:4px;">
+                  <button type="button" class="form-pill-btn active" id="btnPlannerTabTask">📝 普通待办</button>
+                  <button type="button" class="form-pill-btn" id="btnPlannerTabAnniv">🎂 生日纪念日</button>
+                </div>
+              </div>
+              <span class="draft-status" data-draft-for="plannerForm">自动保存</span>
+            </div>
+
+            <!-- 表单 1：普通待办与周期日程 -->
+            <form data-draft="plannerForm" id="plannerForm">
+              <label class="field"><span>要做什么</span><input maxlength="60" name="title" placeholder="写下一件具体的事，如：阅读、做运动、背单词" required=""></input></label>
+              <div class="form-row">
+                <label class="field" style="flex:1.2;"><span>开始日期</span><input id="plannerStartDate" name="date" required="" type="date"></input></label>
+                <label class="field" style="flex:1;"><span>周期 / 重复</span>
+                  <select id="plannerRepeatSelect" name="repeat">
+                    <option value="none">仅当天（单次）</option>
+                    <option value="daily">每天重复 (至结束日期)</option>
+                    <option value="weekly">每周一次 (相同星期几)</option>
+                    <option value="workday">工作日 (周一至周五)</option>
+                    <option value="weekend">仅周末 (周六与周日)</option>
+                    <option value="whole_month">整月每天 (整个自然月)</option>
+                    <option value="custom_range">自定义日期范围</option>
+                  </select>
+                </label>
+                <label class="field" id="fieldPlannerEndDate" style="flex:1.2;display:none;"><span>结束日期</span><input id="plannerEndDate" name="endDate" type="date"></input></label>
+              </div>
+              <div id="plannerRepeatPresets" style="display:none;margin-top:-6px;margin-bottom:12px;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn ghost btn-sm" id="presetMonthThis" style="padding:2px 8px;font-size:12px;">📅 整个当月</button>
+                <button type="button" class="btn ghost btn-sm" id="presetMonthNext" style="padding:2px 8px;font-size:12px;">🗓 整个下月</button>
+                <button type="button" class="btn ghost btn-sm" id="preset7Days" style="padding:2px 8px;font-size:12px;">⚡ 未来 7 天</button>
+                <button type="button" class="btn ghost btn-sm" id="preset30Days" style="padding:2px 8px;font-size:12px;">🌟 未来 30 天</button>
+                <button type="button" class="btn ghost btn-sm" id="presetRollingMonth" style="padding:2px 8px;font-size:12px;">接下来一个月</button>
+                <button type="button" class="btn ghost btn-sm" id="presetRollingYear" style="padding:2px 8px;font-size:12px;">接下来一年</button>
+              </div>
+              <p id="plannerRepeatPreview" class="mini-note" role="status" data-user-content="true"></p>
+              <div class="form-row">
+                <label class="field"><span>开始时间</span><input name="time" type="time"></input></label>
+                <label class="field"><span>结束时间</span><input name="endTime" type="time"></input></label>
+                <label class="field"><span>持续时长</span>
+                  <select name="durationSelect" onchange="if(this.value && this.form.time.value){var s=this.form.time.value.split(':');var m=parseInt(s[0])*60+parseInt(s[1])+parseInt(this.value);var eh=String(Math.floor(m/60)%24).padStart(2,'0');var em=String(m%60).padStart(2,'0');this.form.endTime.value=eh+':'+em;}">
+                    <option value="">快捷时长...</option>
+                    <option value="30">30 分钟</option>
+                    <option value="45">45 分钟</option>
+                    <option value="60">1 小时</option>
+                    <option value="90">1.5 小时</option>
+                    <option value="120">2 小时</option>
+                    <option value="180">3 小时</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row">
+                <label class="field"><span>清单</span><select name="list"><option>生活</option><option>学习</option><option>工作</option><option>家庭</option><option>个人</option></select></label>
+                <label class="field"><span>优先级</span><select name="priority"><option value="normal">普通</option><option value="high">高优先级</option><option value="low">低优先级</option></select></label>
+              </div>
+              <label class="field"><span>备注</span><input maxlength="100" name="note" placeholder="地点、准备事项或补充说明"></input></label>
+              <label class="switch-row"><input name="remind" type="checkbox" value="1"></input><span>到时间提醒我</span></label>
+              <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>加入日程</button>
+              <p id="plannerSaveStatus" class="mini-note" role="status" data-user-content="true"></p>
+            </form>
+
+            <!-- 表单 2：生日与重要纪念日 (支持公历/农历双模态) -->
+            <form id="anniversaryForm" style="display:none;">
+              <input type="hidden" name="anniv_id" id="annivEditId" value="">
+              <label class="field"><span>谁的日子 / 纪念事件</span><input maxlength="50" name="title" placeholder="例如：妈妈生日、结婚纪念日" required=""></input></label>
+              
+              <!-- 历法选择 Pill -->
+              <div class="field" style="margin-bottom: 8px;">
+                <span style="font-size: 0.82rem; font-weight: 600; margin-bottom: 6px; display: block; color: var(--ink);">历法规则</span>
+                <div style="display: flex; gap: 8px;">
+                  <button type="button" class="form-pill-btn active" id="btnAnnivCalSolar" style="flex:1; padding:6px 0; font-size:12px;">🌞 公历 (阳历)</button>
+                  <button type="button" class="form-pill-btn" id="btnAnnivCalLunar" style="flex:1; padding:6px 0; font-size:12px;">🌙 农历 (阴历)</button>
+                </div>
+                <input type="hidden" name="is_lunar" id="annivIsLunar" value="0">
+              </div>
+
+              <!-- 公历字段组 -->
+              <div id="annivSolarFields">
+                <div class="form-row">
+                  <label class="field" style="flex:1.2;"><span>公历日期 (可含年份)</span><input name="date" id="annivSolarDate" type="date"></input></label>
+                  <label class="field" style="flex:1;"><span>分类</span><select name="type" id="annivSolarType"><option value="birthday">🎂 生日</option><option value="anniversary">💍 纪念日</option><option value="holiday">🎈 特殊节日</option></select></label>
+                </div>
+              </div>
+
+              <!-- 农历字段组 -->
+              <div id="annivLunarFields" style="display:none; background:rgba(217,119,6,0.06); padding:10px 12px; border-radius:10px; border:1px dashed rgba(217,119,6,0.32); margin-bottom:12px;">
+                <div class="form-row">
+                  <label class="field" style="flex:1;"><span>出生/纪念年份 (选填)</span><input name="lunar_year" id="annivLunarYear" type="number" min="1900" max="2100" placeholder="如 1970"></input></label>
+                  <label class="field" style="flex:1;"><span>分类</span><select name="lunar_type" id="annivLunarType"><option value="birthday">🎂 生日</option><option value="anniversary">💍 纪念日</option><option value="holiday">🎈 特殊节日</option></select></label>
+                </div>
+                <div class="form-row" style="margin-top:6px; align-items:flex-end;">
+                  <label class="field" style="flex:1.2;"><span>农历月份</span>
+                    <select name="lunar_month" id="annivLunarMonth">
+                      <option value="1">正月</option>
+                      <option value="2">二月</option>
+                      <option value="3">三月</option>
+                      <option value="4">四月</option>
+                      <option value="5">五月</option>
+                      <option value="6">六月</option>
+                      <option value="7">七月</option>
+                      <option value="8">八月</option>
+                      <option value="9">九月</option>
+                      <option value="10">十月</option>
+                      <option value="11">冬月 (十一月)</option>
+                      <option value="12">腊月 (十二月)</option>
+                    </select>
+                  </label>
+                  <label class="field" style="flex:1.2;"><span>农历日期</span>
+                    <select name="lunar_day" id="annivLunarDay">
+                      <!-- 动态填充初一到三十 -->
+                    </select>
+                  </label>
+                  <label class="checkbox-label" style="display:flex; align-items:center; gap:4px; padding-bottom:8px; font-size:0.82rem; cursor:pointer; user-select:none;">
+                    <input type="checkbox" name="is_leap" id="annivIsLeap" value="1">
+                    <span>闰月</span>
+                  </label>
+                </div>
+                <div id="annivLunarPreview" style="font-size:12px; color:#b45309; margin-top:6px; font-weight:600; display:flex; align-items:center; gap:4px;">
+                  <span>✨ 对应今年公历推算中...</span>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label class="field"><span>提醒我发祝福</span><select name="remind_days">
+                  <option value="0">当天提醒</option>
+                  <option value="1">提前 1 天提醒</option>
+                  <option value="3">提前 3 天备礼</option>
+                  <option value="7">提前 1 周备礼</option>
+                  <option value="15">提前 15 天准备</option>
+                  <option value="30">提前 1 个月筹备</option>
+                </select></label>
+              </div>
+              <label class="field"><span>祝福语备忘 / 礼物清单</span><textarea name="blessing" rows="2" placeholder="例如：订水果蛋糕、发微信红包，祝身体健康！" style="width:100%;border-radius:8px;border:1px solid rgba(85,69,55,0.16);padding:6px 10px;font-size:13px;resize:none;box-sizing:border-box;"></textarea></label>
+              <div style="display:flex;gap:8px;">
+                <button class="btn primary full" id="annivSubmitBtn" type="submit" style="background:#d97706;border-color:#d97706;flex:1;"><span>🎂 保存重要日子</span></button>
+                <button type="button" class="btn ghost btn-sm" id="annivCancelEditBtn" style="display:none;padding:0 12px;">取消编辑</button>
+              </div>
+            </form>
+          </article>
+          <div class="module-main">
+            <div class="metric-row"><article class="metric"><span>今天</span><strong id="plannerToday">0</strong></article><article class="metric"><span>已逾期</span><strong id="plannerOverdue">0</strong></article><article class="metric"><span>未来 7 天</span><strong id="plannerWeek">0</strong></article></div>
+            <article class="panel calendar-panel" id="plannerCalendarPanel">
+              <div class="calendar-header">
+                <div class="cal-nav-left">
+                  <div class="cal-month-nav">
+                    <button class="cal-arrow-btn" id="plannerCalPrev" title="上一月" type="button">‹</button>
+                    <h2 class="cal-month-title" id="plannerCalTitle">2026年 10月</h2>
+                    <button class="cal-arrow-btn" id="plannerCalNext" title="下一月" type="button">›</button>
+                  </div>
+                  <button class="btn ghost btn-sm cal-today-btn" id="plannerCalToday" type="button">今天</button>
+                </div>
+                <div class="cal-nav-right">
+                  <div class="cal-mode-switch" role="tablist">
+                    <button class="cal-mode-btn active" id="btnCalModeMonth" type="button" data-mode="month" title="全月日历视图">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M10 3v18"/></svg>
+                      <span>全月</span>
+                    </button>
+                    <button class="cal-mode-btn" id="btnCalModeDay" type="button" data-mode="day" title="单日详情视图">
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01"/></svg>
+                      <span>单日</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 模式 A：Notion 风格全月网格大日历 -->
+              <div class="calendar-month-view cal-fade-in" id="plannerMonthView">
+                <div class="cal-weekday-header">
+                  <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
+                </div>
+                <div class="cal-grid-body" id="plannerGridBody"></div>
+              </div>
+
+              <!-- 模式 B：双栏联动 / 单日详细事项视图 -->
+              <div class="calendar-day-view cal-fade-in" id="plannerDayView" style="display:none;">
+                <div class="day-view-topbar">
+                  <button class="btn ghost btn-sm cal-back-btn" id="plannerBackToMonth" type="button">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><path d="m15 18-6-6 6-6"/></svg>
+                    <span>返回月历</span>
+                  </button>
+                  <div class="day-view-heading">
+                    <h3 id="plannerDayHeading">10月2日 星期五</h3>
+                    <span class="day-stat-badge" id="plannerDayBadge">0 项待办</span>
+                  </div>
+                </div>
+
+                <div class="day-view-duo-layout">
+                  <!-- 左侧：紧凑迷你月历 -->
+                  <div class="day-view-sidebar">
+                    <div class="mini-cal-box">
+                      <div class="mini-cal-head">
+                        <span id="miniCalTitle">2026年 10月</span>
+                        <div class="mini-cal-btns">
+                          <button type="button" id="miniCalPrev" class="mini-arrow">‹</button>
+                          <button type="button" id="miniCalNext" class="mini-arrow">›</button>
+                        </div>
+                      </div>
+                      <div class="mini-cal-week">
+                        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                      </div>
+                      <div class="mini-cal-cells" id="miniCalCells"></div>
+                    </div>
+                    <div class="mini-cal-hint">
+                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+                      <span>点击日期即可快速跳转；左侧“添加待办”已自动关联当前日期。</span>
+                    </div>
+                  </div>
+
+                  <!-- 右侧：当天详细事项清单 -->
+                  <div class="day-view-content">
+                    <div class="day-agenda-header">
+                      <span class="agenda-subtitle">当日时间流安排</span>
+                      <span class="agenda-progress" id="plannerDayProgress">0% 已完成</span>
+                    </div>
+                    <!-- 置顶生日与纪念日专属卡片 -->
+                    <div id="plannerDayAnniversaryBanner" class="day-anniv-banner" style="display:none;"></div>
+                    <div class="day-tasks-stream" id="plannerDayTasksStream"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 兼容占位元素 -->
+              <div class="week-strip" id="weekStrip" style="display:none;"></div>
+            </article>
+            <article class="panel"><div class="panel-head" style="flex-wrap:wrap; gap:0.5rem;"><div><p class="eyebrow">智能清单</p><h2>我的提醒事项</h2></div><div class="filter-chips" id="plannerFilters"><button class="active" data-planner-filter="all">全部</button><button data-planner-filter="today">今天</button><button data-planner-filter="scheduled">计划内</button><button data-planner-filter="done">已完成</button></div><div style="margin-left:auto; display:flex; gap:0.4rem; align-items:center;"><button class="btn ghost compact" id="btnExportCalendar" type="button" style="font-size:0.75rem; padding:4px 10px;" title="按分类订阅到 iPhone 日历">📅 同步 iPhone 日历</button><button class="btn ghost compact" id="btnPlannerWinNotify" onclick="window.testWindowsNotificationDirect()" type="button" style="font-size:0.75rem; padding:4px 10px;">🔔 开启系统提醒</button></div></div><div class="date-groups" id="plannerList"></div></article>
+
+            <!-- 纪念日与倒数日专区看板 -->
+            <article class="panel" id="plannerAnnivListPanel" style="margin-top: 1rem;">
+              <div class="panel-head" style="flex-wrap:wrap; gap:0.5rem;">
+                <div>
+                  <p class="eyebrow">重要日子 · 倒数备忘</p>
+                  <h2>🎂 纪念日与倒数日</h2>
+                </div>
+                <div style="margin-left:auto; display:flex; gap:0.4rem; align-items:center;">
+                  <span id="annivCountBadge" style="font-size:0.75rem; background:rgba(217,119,6,0.12); color:#b45309; padding:3px 10px; border-radius:12px; font-weight:600;">共 0 个重要日子</span>
+                </div>
+              </div>
+              <div id="annivListContainer" class="anniv-grid-container" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; margin-top:10px;">
+                <!-- 动态渲染卡片列表 -->
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-title="待买清单" id="view-home">
+        <div class="module-layout">
+          <article class="panel form-panel"><div class="panel-head"><div><p class="eyebrow">想买先记下</p><h2>添加待买物品</h2></div><span class="draft-status" data-draft-for="homeForm">草稿自动保存</span></div><form data-draft="homeForm" id="homeForm">
+            <label class="field"><span>物品名称</span><input maxlength="40" name="name" placeholder="例如：洗衣液、燕麦奶" required=""></input></label>
+            <div class="form-row"><label class="field"><span>数量</span><input maxlength="16" name="quantity" placeholder="2 盒"></input></label><label class="field"><span>分类</span><select name="category"><option>食品</option><option>日用品</option><option>家居</option><option>数码</option><option>药品</option><option>其他</option></select></label></div>
+            <div class="form-row"><label class="field"><span>预计单价 ¥</span><input inputmode="decimal" min="0" name="price" step="0.01" type="number"></input></label><label class="field"><span>优先级</span><select name="priority"><option value="normal">有空买</option><option value="high">急需</option><option value="low">等等再买</option></select></label></div>
+            <label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="品牌、规格或购买渠道"></input></label>
+            <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>加入待买清单</button>
+          </form></article>
+          <div class="module-main">
+            <div class="metric-row"><article class="metric"><span>待买物品</span><strong id="homeTotal">0</strong></article><article class="metric"><span>预计预算</span><strong id="homeBudget">¥0</strong></article><article class="metric"><span>本月买到</span><strong id="homeBought">0</strong></article></div>
+            <article class="panel"><div class="panel-head"><div><p class="eyebrow">采购清单</p><h2>需要的时候再买</h2></div><div class="filter-chips" id="shoppingFilters"><button class="active" data-shopping-filter="pending">待买</button><button data-shopping-filter="all">全部</button><button data-shopping-filter="bought">已买</button></div></div><div class="shopping-list" id="homeList"></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-title="书影音" id="view-media">
+        <div class="module-layout media-layout">
+          <article class="panel form-panel"><div class="panel-head"><div><p class="eyebrow">我的精神收藏</p><h2>记下一部作品</h2></div><span class="draft-status" data-draft-for="mediaForm">草稿自动保存</span></div><form data-draft="mediaForm" id="mediaForm">
+            <label class="field"><span>名字</span><input maxlength="60" name="name" placeholder="电影、剧、书或番的名字" required=""></input></label>
+            <div class="form-row"><label class="field"><span>类型</span><select name="type"><option>电影</option><option>剧</option><option>书</option><option>番</option><option>游戏</option></select></label><label class="field"><span>状态</span><select name="status"><option>想看</option><option>在看</option><option>看完</option><option>弃了</option></select></label></div>
+            <div class="form-row"><label class="field"><span>我的评分</span><select name="rating"><option value="0">暂不评分</option><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select></label><label class="field"><span>记录日期</span><input name="date" required="" type="date"></input></label></div>
+            <label class="field"><span>一句话短评</span><input maxlength="100" name="review" placeholder="这一部为什么值得记住"></input></label>
+            <label class="cover-upload"><input accept="image/*" id="mediaCoverInput" type="file"></input><span id="mediaCoverPreview"><svg><use href="#i-upload"/></svg><b>可选封面</b><small>自动压缩保存，也可以只写名字</small></span></label>
+            <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>加入我的书影音</button>
+          </form></article>
+          <div class="module-main">
+            <div class="metric-row"><article class="metric media-stat"><span>今年看完</span><strong id="mediaFinished">0 部</strong></article><article class="metric media-stat"><span>平均评分</span><strong id="mediaAverage">—</strong></article><article class="metric media-stat"><span>最爱类型</span><strong id="mediaFavorite">—</strong></article></div>
+            <article class="panel annual-card"><div class="panel-head"><div><p class="eyebrow">年度统计</p><h2><span id="mediaYear"></span>，我的精神足迹</h2></div><span class="mini-note">适合截图分享</span></div><div class="rating-distribution" id="ratingDistribution"></div></article>
+            <article class="panel"><div class="media-toolbar"><div><p class="eyebrow">清单</p><h2>书影音收藏</h2></div><div class="media-controls"><div class="view-toggle"><button class="active" data-media-view="wall">封面墙</button><button data-media-view="list">列表</button></div><select class="compact-select" id="mediaStatusFilter"><option value="all">全部状态</option><option>想看</option><option>在看</option><option>看完</option><option>弃了</option></select><select class="compact-select" id="mediaRatingFilter"><option value="0">全部评分</option><option value="5">5 星</option><option value="4">4 星以上</option><option value="3">3 星以上</option></select></div></div><div class="media-wall" id="mediaCollection"></div></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" data-title="时光档案" id="view-archive"><div class="archive-head"><div><p class="eyebrow">所有日常，都有出处</p><h2>按日期折叠的生活记录</h2></div><div class="filter-chips" id="archiveFilters"><button class="active" data-filter="all">全部</button><button data-filter="money">财务</button><button data-filter="fitness">健康</button><button data-filter="planner">日程</button><button data-filter="home">待买</button></div></div><div class="archive-list" id="archiveList"></div></section>
+    </main>
+  </div>
+
+  <nav aria-label="手机导航" class="mobile-nav"><button class="active" data-nav="dashboard"><svg><use href="#i-home"/></svg><span>今天</span></button><button data-nav="money"><svg><use href="#i-wallet"/></svg><span>记账</span></button><button data-nav="planner"><svg><use href="#i-calendar"/></svg><span>日程</span></button><button data-nav="habits"><svg><use href="#i-habit"/></svg><span>习惯</span></button><button data-nav="media"><svg><use href="#i-media"/></svg><span>书影音</span></button></nav>
+  <button class="mobile-voice-btn" id="mobileVoiceBtn" type="button" aria-label="语音速记" title="点击开始语音速记"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg></button>
+  <div class="settings-backdrop" hidden="" id="habitSettings">
+    <section aria-labelledby="habitSettingsTitle" aria-modal="true" class="settings-sheet" role="dialog">
+      <div class="settings-head"><div><p class="eyebrow">习惯设置</p><h2 id="habitSettingsTitle">新增自己的习惯</h2></div><button aria-label="关闭" class="sheet-close" data-action="close-habit-settings">×</button></div>
+      <form id="habitSettingsForm">
+        <label class="field"><span>习惯名称</span><input maxlength="18" name="name" placeholder="例如：早睡、拉伸、背单词" required=""></input></label>
+        <div class="form-row"><label class="field"><span>打卡方式</span><select id="habitTypeSelect" name="type"><option value="check">完成 / 未完成</option><option value="counter">计数累加</option><option value="number">填写数值</option></select></label><label class="field"><span>主题色</span><select name="tone"><option value="sage">鼠尾草绿</option><option value="plum">暮色紫</option><option value="terracotta">陶土橙</option><option value="sand">燕麦色</option></select></label></div>
+        <div class="form-row" id="habitTargetFields"><label class="field"><span>每日目标</span><input max="999" min="0.1" name="target" required="" step="0.1" type="number" value="1"></input></label><label class="field"><span>单位</span><input maxlength="6" name="unit" placeholder="次 / 分钟 / 页" value="次"></input></label></div>
+        <div class="custom-list-head"><span>当前习惯</span><small>删除后历史打卡也会一起移除</small></div><div class="custom-manage-list" id="habitManageList"></div>
+        <div class="sheet-actions"><button class="btn ghost" data-action="close-habit-settings" type="button">取消</button><button class="btn primary" type="submit">添加习惯</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div class="settings-backdrop" hidden="" id="planSettings">
+    <section aria-labelledby="planSettingsTitle" aria-modal="true" class="settings-sheet" role="dialog">
+      <div class="settings-head"><div><p class="eyebrow">周计划</p><h2 id="planSettingsTitle">添加运动或饮食计划</h2></div><button aria-label="关闭" class="sheet-close" data-action="close-plan-settings">×</button></div>
+      <form id="planSettingsForm">
+        <div class="form-row"><label class="field"><span>类别</span><select name="group"><option>运动</option><option>饮食</option><option>恢复</option><option>其他</option></select></label><label class="field"><span>计划名称</span><input maxlength="28" name="title" placeholder="例如：慢跑 2 次" required=""></input></label></div>
+        <label class="field"><span>补充说明</span><input maxlength="60" name="note" placeholder="频次、时长或具体做法"></input></label>
+        <div class="custom-list-head"><span>现有周计划</span><small>可随时删除不再需要的项目</small></div><div class="custom-manage-list" id="planManageList"></div>
+        <div class="sheet-actions"><button class="btn ghost" data-action="close-plan-settings" type="button">取消</button><button class="btn primary" type="submit">添加计划</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div class="settings-backdrop" hidden="" id="fitnessProfileSettings">
+    <section aria-labelledby="fitnessProfileTitle" aria-modal="true" class="settings-sheet fitness-profile-sheet" role="dialog">
+      <div class="settings-head"><div><p class="eyebrow">减脂档案</p><h2 id="fitnessProfileTitle">目标设置</h2></div><button aria-label="关闭" class="sheet-close" data-action="close-fitness-profile">×</button></div>
+      <form id="fitnessProfileForm">
+        <div class="form-row"><label class="field"><span>身高 cm</span><input max="230" min="100" name="height" placeholder="175" required="" type="number"></input></label><label class="field"><span>初始体重 kg</span><input max="300" min="20" name="startWeight" placeholder="70" required="" step="0.1" type="number"></input></label></div>
+        <div class="form-row"><label class="field"><span>目标 kg</span><input max="300" min="20" name="target" placeholder="60" required="" step="0.1" type="number"></input></label><label class="field"><span>年龄</span><input max="100" min="14" name="age" placeholder="25" required="" type="number"></input></label></div>
+        <div class="form-row"><label class="field"><span>生理性别</span><select name="sex"><option value="female">女</option><option value="male">男</option></select></label><label class="field"><span>日常活动</span><select name="activity"><option value="1.2">久坐</option><option value="1.375">轻度活动</option><option value="1.55">中度活动</option><option value="1.725">高强度活动</option></select></label></div>
+        <div class="sheet-actions"><button class="btn ghost" data-action="close-fitness-profile" type="button">取消</button><button class="btn primary" type="submit">保存目标</button></div>
+      </form>
+    </section>
+  </div>
+
+  <div class="settings-backdrop" hidden="" id="brandSettings">
+    <section aria-labelledby="brandSettingsTitle" aria-modal="true" class="settings-sheet" role="dialog">
+      <div class="settings-head"><div><p class="eyebrow">工作台设置与提醒</p><h2 id="brandSettingsTitle">偏好与通知设置</h2></div><button aria-label="关闭" class="sheet-close" data-action="close-brand">×</button></div>
+      <div class="brand-preview"><div class="brand-mark"><svg viewBox="0 0 150 150"><path d="m141.6 109.1-24.3-20.8v-29.3l24.9-21.3c0.3-0.4 0.1-0.4 0.1-2.1v-31.6c0-1.5-1.6-2-2.6-1.1l-50.9 39.9c-0.4 0.4-0.6 0.8-0.6 1.2v8.8h-25.9v-9.4c0-0.5-0.3-0.9-0.6-1.1l-51.4-39.5c-1-0.8-2.7-0.1-2.7 1.2v31.9c0 0.5 0.2 1 0.6 1.3l24.7 21.1v29.8l-24.8 21.1c-0.4 0.3-0.5 0.7-0.5 1.2v35.6c0 1.5 1.9 2.2 2.9 1.3l51.2-43.6c0.4-0.3 0.6-0.8 0.6-1.2v-19.5l13.1 10.6 12.8-10.4v19.1c0 0.5 0.2 1 0.6 1.3l50.5 43.6c1 1 3.1 0.4 3.1-1.1v-35.7c0-0.5-0.4-1-0.8-1.3zm-50.2-64.5 47.6-36.9v28.4l-47.6 40.4v-31.9zm-80.7-37.3 48.4 36.8v32l-48.4-41.1v-27.7zm25.5 53.8 14.9 12.5-15 11.9 0.1-24.4zm22.9 40.3-48.4 41.2v-31.5l43-35.3 5.4 4.4v21.2zm16.2-11.8-13-10.8v-22.6h25.9v22.9l-12.9 10.5zm16.1-9 5.7-4.7 41.9 35.2v31.4l-47.6-41.2v-20.7zm22.9 5-14.7-11.7 14.7-12.3v24z"/></svg></div><div id="previewAvatar" style="display:none"></div><div><strong id="previewName">日常集</strong><span id="previewTagline">生活有迹可循</span></div></div>
+      <form id="brandForm">
+        <div class="form-row"><label class="field"><span>页面名称</span><input maxlength="12" name="name" placeholder="日常集" required=""></input></label><label class="field" style="display:none;"><span>头像文字</span><input maxlength="2" name="avatar" placeholder="日" value="日"></input></label></div>
+        <label class="field"><span>副标题</span><input maxlength="20" name="tagline" placeholder="生活有迹可循"></input></label>
+        <div class="field" style="display:none;"><span>主题色</span><div class="theme-swatches"><label><input name="theme" type="radio" value="plum" checked></input><i></i></label></div></div>
+
+        <!-- 🔔 系统级多端通知提醒配置 -->
+        <div style="margin: 1.25rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line, #e2e8f0);">
+          <div style="margin-bottom: 0.75rem;">
+            <p class="eyebrow" style="margin:0 0 2px;">双端提醒联动</p>
+            <h3 style="font-size: 0.95rem; font-weight: 600; margin: 0;">🔔 日程与 DDL 到期通知</h3>
+          </div>
+
+          <!-- 1. 网页端 Windows 原生桌面弹窗 -->
+          <div style="background: var(--surface-card, rgba(0,0,0,0.03)); border: 1px solid var(--line, #e2e8f0); border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.75rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div>
+                <strong style="font-size: 0.85rem; display: block;">💻 网页端 Windows 原生通知</strong>
+                <span id="winNotifyStatusText" style="font-size: 0.75rem; color: var(--muted, #64748b);">提前 15 分钟在电脑右下角横幅弹窗并响铃</span>
+              </div>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn ghost compact" id="btnReqWinNotify" onclick="window.testWindowsNotificationDirect()" style="font-size: 0.75rem; padding: 4px 10px; white-space: nowrap;">开启通知权限</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. iOS 方式一：苹果原生系统日历（0成本 · 免装任何App） -->
+          <div style="background: var(--surface-card, rgba(0,0,0,0.03)); border: 1px solid var(--line, #e2e8f0); border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.75rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+              <div>
+                <strong style="font-size: 0.85rem; display: block;">📅 iPhone 原生系统日历（推荐 · 零成本）</strong>
+                <span style="font-size: 0.75rem; color: var(--muted, #64748b);">免下载任何 App，系统自带提前 15 分钟锁屏横幅与手表震动</span>
+              </div>
+              <button type="button" class="btn ghost compact" id="btnModalCalSync" style="font-size: 0.75rem; padding: 4px 10px; white-space: nowrap;">同步日历</button>
+            </div>
+          </div>
+
+          <!-- 3. iOS 方式二：微信免费推送 / 免费版 Bark -->
+          <div style="background: var(--surface-card, rgba(0,0,0,0.03)); border: 1px solid var(--line, #e2e8f0); border-radius: 10px; padding: 0.75rem 0.9rem;">
+            <div style="margin-bottom: 0.5rem;">
+              <strong style="font-size: 0.85rem;">💬 微信推送 / Bark 推送</strong>
+            </div>
+            <label class="field" style="margin-bottom: 0.35rem;">
+              <span>推送 Token / Webhook 链接</span>
+              <input type="text" id="settingBarkWebhook" name="push_webhook" placeholder="例如: PushPlus Token 或 Server酱 Key 或 Bark 链接" style="font-size: 0.82rem; font-family: monospace;">
+            </label>
+            <p class="mini-note" style="font-size: 0.72rem; color: var(--muted, #64748b); line-height: 1.45; margin: 0;">
+              💡 <strong>支持微信免费推送</strong>：前往 <code>pushplus.plus</code> 用微信扫码即可免费获取 Token，粘贴在此，日程提前 15 分钟直接弹出微信通知！（若用 Bark，请认准作者为“Chuanlin Fin”的开源免费版，勿下收费的美国家长监控 App）。
+            </p>
+          </div>
+        </div>
+
+        <div class="sheet-actions" style="margin-top: 1.25rem;"><button class="btn ghost" data-action="reset-brand" type="button">恢复默认</button><button class="btn primary" type="submit">保存设置</button></div>
+      </form>
+    </section>
+  </div>
+  <div aria-live="polite" class="toast" id="toast" role="status"></div>
+  <div aria-hidden="true" class="confetti" id="confetti"></div>
+
+  <!-- AI 语音速记与确认修改浮层 -->
+  <div class="voice-modal-backdrop" id="voiceModal" hidden>
+    <section class="voice-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="voiceModalTitle">
+      <div class="voice-sheet-head">
+        <div class="voice-pulse-ring-wrap" id="voicePulseRingWrap">
+          <span class="voice-pulse-ring" id="voicePulseRing"></span>
+          <svg class="voice-mic-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/>
+          </svg>
+        </div>
+        <div class="voice-title-box">
+          <p class="eyebrow" id="voiceStatusEyebrow">AI 语音速记</p>
+          <h2 id="voiceModalTitle">正在倾听...</h2>
+        </div>
+        <button class="sheet-close" id="voiceCloseBtn" type="button" aria-label="关闭">×</button>
+      </div>
+
+      <!-- 第一步：语音录制与原文字修改 -->
+      <div class="voice-step-view" id="voiceStepRecord">
+        <div class="voice-sheet-body">
+          <div class="voice-input-wrapper">
+            <textarea id="voiceLiveTextarea" class="voice-live-textarea" placeholder="请说出或输入你要记录的事情，例如：&#10;“买咖啡花了 18 块钱”&#10;“明天下午 3 点提醒我开会”&#10;“今天跑了 30 分钟步”"></textarea>
+            <button class="voice-re-mic-btn" id="voiceToggleMicBtn" type="button" title="点击暂停/继续录音">
+              <span id="voiceMicStatusDot"></span><span id="voiceMicStatusText">正在录音</span>
+            </button>
+          </div>
+          <div class="voice-hints">
+            <span>💡 提示：说话内容可直接用键盘二次修改，满意后点击下一步</span>
+          </div>
+        </div>
+        <div class="voice-sheet-actions">
+          <button class="btn ghost" id="voiceCancelBtn" type="button">取消</button>
+          <button class="btn primary" id="voiceToParseBtn" type="button" disabled>
+            <span>AI 智能解析 ➔</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 第二步：AI 拆解明细确认与修改卡片 -->
+      <div class="voice-step-view" id="voiceStepConfirm" hidden>
+        <div class="voice-sheet-body">
+          <div class="voice-confirm-scroll" id="voiceConfirmContainer">
+            <!-- 动态注入各分类确认表单 -->
+          </div>
+          <div class="voice-hints">
+            <span>💡 核对要素无误后，点击右下方【✓ 确认存盘】即可入库保存并同步</span>
+          </div>
+        </div>
+        <div class="voice-sheet-actions">
+          <button class="btn ghost" id="voiceBackToRecordBtn" type="button">← 重新说话</button>
+          <button class="btn primary" id="voiceCommitBtn" type="button">
+            <span>✓ 确认存盘</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 📅 iPhone / Mac 系统日历自动同步弹窗 -->
+  <div class="voice-modal-backdrop" id="calendarModal" onclick="if(event.target === this) closeCalendarModal()" hidden>
+    <section class="voice-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="calModalTitle" style="max-width: 480px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; padding: 18px 20px 16px;">
+      <div class="voice-sheet-head" style="margin-bottom: 8px;">
+        <div class="voice-title-box">
+          <p class="eyebrow">从工作台单向更新到 iPhone · 0 额外软件</p>
+          <h2 id="calModalTitle">📅 苹果 iPhone 原生日历同步</h2>
+        </div>
+        <button class="sheet-close" id="calCloseBtn" type="button" onclick="closeCalendarModal()" aria-label="关闭" style="width: 44px; height: 44px; font-size: 28px; line-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 12px; flex-shrink: 0; touch-action: manipulation;">×</button>
+      </div>
+      <div class="voice-sheet-body" style="padding-top: 0.5rem; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1;">
+        <!-- 特色亮点解释 -->
+        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 10px; padding: 0.85rem; margin-bottom: 1rem;">
+          <strong style="color: #059669; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
+            <span>✨ 为什么会自动更新？（Subscribed Calendar）</span>
+          </strong>
+          <p style="font-size: 0.78rem; color: var(--text, #334155); margin: 6px 0 0; line-height: 1.55;">
+            订阅后，iPhone 日历会定期读取工作台日程。你在工作台新增或完成的事项会在下次刷新后更新到手机；这是只读订阅，不能从 iPhone 日历反向修改工作台。提醒是否显示取决于 iPhone 的日历与通知设置。
+          </p>
+        </div>
+
+        <!-- 方案二：分类独立订阅（支持 iPhone 多色区分！） -->
+        <div style="margin-bottom: 1.1rem; background: var(--surface-card, #f8fafc); border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 10px;">
+          <label style="font-size: 0.82rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 4px;">🎨 方案二：分类独立订阅（实现 iPhone 真正多色圆点）</label>
+          <p style="font-size: 0.72rem; color: var(--muted, #64748b); margin: 0 0 8px; line-height: 1.45;">
+            按需分别订阅，每条日历在 iPhone 中选择不同颜色。若已订阅下方的全量日历，请将它取消或隐藏，避免日程重复显示。
+          </p>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('学习')" style="padding: 8px 12px; background: #2563eb; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
+              <span style="display: flex; flex-direction: column; min-width: 0;">
+                <span style="font-size: 0.84rem; font-weight: 700;">📚 学习专属日历</span>
+                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选蓝色</span>
+              </span>
+              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            </button>
+            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('生活')" style="padding: 8px 12px; background: #059669; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
+              <span style="display: flex; flex-direction: column; min-width: 0;">
+                <span style="font-size: 0.84rem; font-weight: 700;">🌿 生活专属日历</span>
+                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选绿色</span>
+              </span>
+              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            </button>
+            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('工作')" style="padding: 8px 12px; background: #d97706; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
+              <span style="display: flex; flex-direction: column; min-width: 0;">
+                <span style="font-size: 0.84rem; font-weight: 700;">💼 工作专属日历</span>
+                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选橙色</span>
+              </span>
+              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            </button>
+            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('家庭')" style="padding: 8px 12px; background: #7c3aed; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
+              <span style="display: flex; flex-direction: column; min-width: 0;">
+                <span style="font-size: 0.84rem; font-weight: 700;">🏠 家庭专属日历</span>
+                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选紫色</span>
+              </span>
+              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            </button>
+            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('个人')" style="padding: 8px 12px; background: #db2777; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
+              <span style="display: flex; flex-direction: column; min-width: 0;">
+                <span style="font-size: 0.84rem; font-weight: 700;">🎯 个人专属日历</span>
+                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选粉色</span>
+              </span>
+              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            </button>
+            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('纪念日')" style="padding: 8px 12px; background: #e11d48; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
+              <span style="display: flex; flex-direction: column; min-width: 0;">
+                <span style="font-size: 0.84rem; font-weight: 700;">🎂 生日纪念日历</span>
+                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选红色</span>
+              </span>
+              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 全量订阅 -->
+        <div style="margin-bottom: 1.1rem;">
+          <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 6px;">或者：订阅【全部合一日历】（所有事项混排单色）</label>
+          <button type="button" class="btn ghost full" id="btnLaunchWebcal" style="padding: 9px; font-size: 0.82rem; border-color: var(--line, #cbd5e1);">
+            📲 一键调起全量日历订阅 (全部日程)
+          </button>
+        </div>
+
+        <!-- 选项 2：手动复制链接 -->
+        <div style="margin-bottom: 1.1rem;">
+          <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 6px;">方式二：复制日历订阅链接</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="text" id="calSubscribeUrlInput" readonly style="flex: 1; font-size: 0.78rem; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line, #cbd5e1); background: var(--surface-card, #f8fafc); font-family: monospace;">
+            <button type="button" class="btn ghost compact" id="btnCopyCalUrl">复制</button>
+          </div>
+          <span style="font-size: 0.72rem; color: var(--muted, #64748b); display: block; margin-top: 4px;">
+            * 可在 iPhone「设置」➔「日历」➔「账户」➔「添加已订阅的日历」中粘贴此链接。
+          </span>
+        </div>
+
+        <!-- 选项 3：下载单个文件 -->
+        <div style="border-top: 1px solid var(--line, #e2e8f0); padding-top: 0.75rem; margin-bottom: 0.9rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 0.75rem; color: var(--muted, #64748b);">只需要单次静态导入？</span>
+            <a href="/api/calendar.ics?download=1" download="atom_planner.ics" class="btn ghost compact" style="font-size: 0.72rem; text-decoration: none;">下载 .ics 文件</a>
+          </div>
+        </div>
+
+        <!-- 选项 4：iOS 桌面大组件看板 -->
+        <div style="border-top: 1px solid var(--line, #e2e8f0); padding-top: 0.75rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span style="font-size: 0.82rem; font-weight: 700; color: #1e293b;">📱 iPhone 桌面大组件看板 (4×4)</span>
+            <a href="/ios_widget_large.js" target="_blank" class="btn ghost compact" style="font-size: 0.72rem; text-decoration: none; color: #d97706; border-color: #fde68a;">查看/复制脚本代码</a>
+          </div>
+          <span style="font-size: 0.72rem; color: var(--muted, #64748b); display: block; line-height: 1.4;">
+            支持在 iPhone 桌面放置 4×4 大看板，展示今日日程区间、习惯打卡、喝水进度与睡眠备忘（配合免费 Scriptable App 使用）。
+          </span>
+        </div>
+
+        <!-- 底部大按钮：便于手机单手关闭 -->
+        <div style="margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--line, #e2e8f0);">
+          <button type="button" class="btn ghost full" onclick="closeCalendarModal()" style="padding: 12px; font-size: 0.9rem; font-weight: 600; border-radius: 10px; width: 100%; cursor: pointer;">✕ 关闭窗口 / 返回</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ✏️ 日程事项快捷编辑弹窗 -->
+  <div class="voice-modal-backdrop" id="taskEditModal" onclick="if(event.target === this) closeTaskEditModal()" hidden>
+    <section class="voice-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="taskEditModalTitle" style="max-width: 440px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; padding: 18px 20px 16px;">
+      <div class="voice-sheet-head" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <div class="voice-title-box">
+          <p class="eyebrow" style="margin: 0 0 2px;">精准调整日程安排</p>
+          <h2 id="taskEditModalTitle" style="margin: 0; font-size: 1.15rem; font-weight: 700;">✏️ 编辑日程待办</h2>
+        </div>
+        <button class="sheet-close" type="button" onclick="closeTaskEditModal()" aria-label="关闭" style="width: 40px; height: 40px; font-size: 26px; line-height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 10px; border: none; background: rgba(0,0,0,0.06); flex-shrink: 0; touch-action: manipulation;">×</button>
+      </div>
+      <form id="taskEditForm" style="display: flex; flex-direction: column; gap: 11px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; padding-right: 4px;">
+        <div class="field">
+          <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">待办内容</label>
+          <input type="text" name="title" required placeholder="要做什么事情..." style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.92rem;">
+        </div>
+        <!-- 第1排：开始时间 + 结束时间 (2列宽裕布局) -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div class="field">
+            <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">开始时间</label>
+            <input type="time" name="startTime" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+          </div>
+          <div class="field">
+            <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">结束时间</label>
+            <input type="time" name="endTime" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+          </div>
+        </div>
+        <!-- 第2排：持续时长 + 优先级 (2列) -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div class="field">
+            <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">持续 (分钟)</label>
+            <input type="number" name="duration" min="0" step="5" placeholder="如 60" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+          </div>
+          <div class="field">
+            <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">优先级</label>
+            <select name="priority" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+              <option value="normal">常规优先级</option>
+              <option value="high">🔥 高优先级</option>
+              <option value="low">🌱 暂缓 / 低优先级</option>
+            </select>
+          </div>
+        </div>
+        <!-- 第3排：日期 + 分类清单 (2列) -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div class="field">
+            <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">日期</label>
+            <input type="date" name="date" required style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+          </div>
+          <div class="field">
+            <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">分类清单</label>
+            <select name="list" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+              <option value="生活">🌿 生活</option>
+              <option value="学习">📚 学习</option>
+              <option value="工作">💼 工作</option>
+              <option value="家庭">🏠 家庭</option>
+              <option value="个人">🎯 个人</option>
+            </select>
+          </div>
+        </div>
+        <!-- 第4排：提醒选项 (全宽) -->
+        <div class="field" style="margin-top: -2px;">
+          <label class="checkbox-label" style="font-size: 0.85rem; display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer;">
+            <input type="checkbox" name="remind" value="1" checked style="width: 18px; height: 18px; accent-color: var(--plum);">
+            <span>🔔 到期前 15 分钟系统提醒通知</span>
+          </label>
+        </div>
+        <div class="field">
+          <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">补充备注 / 说明</label>
+          <input type="text" name="note" placeholder="地点、准备事项或补充备注..." style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line, #e2e8f0);">
+          <button type="button" class="btn ghost compact" onclick="closeTaskEditModal()" style="min-height: 38px; padding: 8px 16px; border-radius: 8px; cursor: pointer;">取消</button>
+          <button type="submit" class="btn primary compact" style="min-height: 38px; padding: 8px 22px; border-radius: 8px; cursor: pointer; font-weight: 600;">保存日程修改</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <script src="/lunar.js?v=1"></script>
+  <script src="/planner-recurrence.js?v=1"></script>
+  <script src="/finance.js?v=7"></script>
+  <script src="/app.js?v=49"></script>
+</body>
+</html>

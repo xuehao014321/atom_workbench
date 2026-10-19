@@ -1,0 +1,17 @@
+{
+  "name": "日常集 · ATOM LAB",
+  "short_name": "日常集",
+  "description": "阿童木简约黑白集成式生活工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#EAEAEF",
+  "theme_color": "#EAEAEF",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

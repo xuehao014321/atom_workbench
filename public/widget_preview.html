@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>日常集 · iOS 原生液态毛玻璃黑白看板 (4×4 大组件 & 全屏看板)</title>
+  <style>
+    /* iOS 真实毛玻璃设计规范 (Apple Glassmorphism + Backdrop Filter) */
+    :root {
+      --glass-base: rgba(18, 18, 22, 0.72);
+      --glass-card: rgba(255, 255, 255, 0.08);
+      --glass-card-hover: rgba(255, 255, 255, 0.12);
+      --glass-border: rgba(255, 255, 255, 0.18);
+      --glass-border-subtle: rgba(255, 255, 255, 0.09);
+      --text-main: #FFFFFF;
+      --text-muted: rgba(255, 255, 255, 0.65);
+      --text-sub: rgba(255, 255, 255, 0.4);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #08080A;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 16px 50px;
+      color: #FFF;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .header-box {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .header-box h1 {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 5px;
+    }
+    .header-box p {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    /* 选项卡切换按钮 */
+    .switch-bar {
+      display: flex;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 4px;
+      border-radius: 14px;
+      border: 1px solid var(--glass-border-subtle);
+      margin-bottom: 26px;
+      gap: 4px;
+    }
+    .switch-btn {
+      padding: 7px 18px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .switch-btn.active {
+      background: rgba(255, 255, 255, 0.16);
+      color: #FFF;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    /* 带有 iPhone 极光/壁纸光斑背景的舞台 (最能体现透明毛玻璃效果) */
+    .iphone-stage {
+      position: relative;
+      background: 
+        radial-gradient(circle at 10% 20%, rgba(120, 119, 198, 0.28), transparent 45%),
+        radial-gradient(circle at 90% 80%, rgba(255, 255, 255, 0.15), transparent 45%),
+        radial-gradient(circle at 50% 50%, rgba(50, 50, 60, 0.35), transparent 60%),
+        #0C0C0F;
+      border-radius: 54px;
+      padding: 16px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.12);
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* =========================================================
+       1. 4×4 SystemLarge 大组件毛玻璃容器
+       ========================================================= */
+    .canvas-4x4 {
+      width: 382px;
+      height: 382px;
+    }
+
+    .glass-widget {
+      width: 100%;
+      height: 100%;
+      background: var(--glass-base);
+      backdrop-filter: blur(35px) saturate(180%);
+      -webkit-backdrop-filter: blur(35px) saturate(180%);
+      border-radius: 38px;
+      padding: 18px 20px 16px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+      position: relative;
+    }
+
+    /* =========================================================
+       2. 全屏 4×6 占满整页看板
+       ========================================================= */
+    .canvas-fullscreen {
+      width: 390px;
+      height: 844px;
+      display: flex;
+      flex-direction: column;
+    }
+    .dynamic-island {
+      width: 120px;
+      height: 32px;
+      background: #000;
+      border-radius: 20px;
+      margin: 0 auto 12px;
+      z-index: 10;
+    }
+    .glass-fullpage {
+      flex: 1;
+      background: var(--glass-base);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-radius: 40px;
+      padding: 22px 20px 24px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--glass-border);
+      overflow-y: auto;
+      gap: 16px;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25);
+    }
+
+    /* ---------------- 通用组件头部 ---------------- */
+    .widget-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding-bottom: 11px;
+      border-bottom: 1px solid var(--glass-border-subtle);
+    }
+    .head-left {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .head-daynum {
+      font-size: 26px;
+      font-weight: 800;
+      color: #FFF;
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+    .head-daytext {
+      font-size: 14px;
+      font-weight: 700;
+      color: #FFF;
+    }
+    .head-pill {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #000;
+      background: #FFF;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-left: 4px;
+      letter-spacing: 0.5px;
+    }
+    .head-date {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* ---------------- 左右分栏核心结构 (4x4) ---------------- */
+    .widget-grid {
+      display: grid;
+      grid-template-columns: 53% 1px 45%;
+      gap: 0;
+      flex: 1;
+      min-height: 0;
+      margin-top: 10px;
+    }
+    .v-divider {
+      background: var(--glass-border-subtle);
+      width: 1px;
+      height: 100%;
+    }
+
+    /* 左栏：iPhone 时间轴 */
+    .col-timeline {
+      padding-right: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      overflow: hidden;
+    }
+    .col-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-sub);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 3px;
+    }
+    .timeline-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1;
+      justify-content: space-between;
+    }
+    .t-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .t-axis {
+      width: 34px;
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .t-block {
+      flex: 1;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      border-left: 3px solid #FFFFFF;
+      border-radius: 9px;
+      padding: 5px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      backdrop-filter: blur(10px);
+    }
+    .t-block.subtle {
+      border-left-color: rgba(255, 255, 255, 0.4);
+      opacity: 0.7;
+    }
+    .t-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+    .t-time {
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* 右栏：习惯全家桶 + 喝水 + 睡眠 */
+    .col-habits {
+      padding-left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    /* 喝水毛玻璃卡片 */
+    .water-box {
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      border-radius: 12px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      backdrop-filter: blur(10px);
+    }
+    .water-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    .water-bar {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .water-fill {
+      width: 75%;
+      height: 100%;
+      background: #FFFFFF;
+      border-radius: 3px;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+    }
+
+    /* 习惯项 */
+    .habit-row {
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      border-radius: 10px;
+      padding: 6px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      backdrop-filter: blur(10px);
+    }
+    .habit-row.done {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.05);
+    }
+    .habit-name {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .habit-pill {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #FFF;
+    }
+    .habit-row.done .habit-pill {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+    }
+
+    /* 睡眠备忘卡片 */
+    .sleep-card {
+      margin-top: auto;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      border-radius: 12px;
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      backdrop-filter: blur(10px);
+    }
+    .sleep-title {
+      font-size: 10px;
+      font-weight: 700;
+      color: #FFF;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sleep-desc {
+      font-size: 8.5px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* =========================================================
+       全屏页专属模块排版样式
+       ========================================================= */
+    .fp-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+    .fp-timeline-full {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .fp-time-item {
+      display: flex;
+      align-items: stretch;
+      gap: 12px;
+    }
+    .fp-axis-box {
+      width: 44px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding-top: 10px;
+    }
+    .fp-card {
+      flex: 1;
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      border-left: 3px solid #FFFFFF;
+      border-radius: 14px;
+      padding: 11px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      backdrop-filter: blur(12px);
+    }
+    .fp-card.dimmed {
+      border-left-color: rgba(255, 255, 255, 0.3);
+      opacity: 0.6;
+    }
+    .fp-card-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .fp-card-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .fp-habits-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .fp-habit-box {
+      background: var(--glass-card);
+      border: 1px solid var(--glass-border-subtle);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 78px;
+      backdrop-filter: blur(12px);
+    }
+    .fp-habit-box.done {
+      background: rgba(255, 255, 255, 0.04);
+      opacity: 0.65;
+    }
+
+    .action-row {
+      margin-top: 28px;
+      display: flex;
+      gap: 12px;
+    }
+    .btn-action {
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFF;
+      border: 1px solid var(--glass-border);
+      padding: 10px 20px;
+      border-radius: 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      backdrop-filter: blur(15px);
+    }
+    .btn-action:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-box">
+    <h1>📱 iOS 原生液态毛玻璃黑白看板</h1>
+    <p>完美适配 iPhone 视网膜屏 · 半透明模糊高斯滤镜 + 极简纯白光感</p>
+  </div>
+
+  <div class="switch-bar">
+    <button class="switch-btn active" onclick="setMode('4x4')">4×4 桌面大组件 (方形半屏)</button>
+    <button class="switch-btn" onclick="setMode('full')">4×6 占满整页看板 (全屏负一屏)</button>
+  </div>
+
+  <!-- 真实展示舞台 -->
+  <div class="iphone-stage">
+    
+    <!-- 4x4 组件视图 -->
+    <div class="canvas-4x4" id="view4x4">
+      <div class="glass-widget">
+        <!-- 头部 -->
+        <div class="widget-head">
+          <div class="head-left">
+            <span class="head-daynum" id="dNum">11</span>
+            <span class="head-daytext" id="dDay">周日</span>
+            <span class="head-pill">日常集</span>
+          </div>
+          <div class="head-date" id="dFull">10月11日 · 2026</div>
+        </div>
+
+        <!-- 左右清晰双栏 -->
+        <div class="widget-grid">
+          <!-- 左侧每小时时间轴 -->
+          <div class="col-timeline">
+            <div class="col-title">时间轴 · 日程</div>
+            <div class="timeline-rows">
+              <div class="t-row">
+                <div class="t-axis">14:00</div>
+                <div class="t-block">
+                  <div class="t-title">讨论人工智能大作业</div>
+                  <div class="t-time">14:00 - 15:30 · 90m</div>
+                </div>
+              </div>
+
+              <div class="t-row">
+                <div class="t-axis">16:30</div>
+                <div class="t-block">
+                  <div class="t-title">健身房力量训练</div>
+                  <div class="t-time">16:30 - 17:30 · 60m</div>
+                </div>
+              </div>
+
+              <div class="t-row">
+                <div class="t-axis">20:00</div>
+                <div class="t-block subtle">
+                  <div class="t-title">日常集代码 Review</div>
+                  <div class="t-time">20:00 - 21:00 · 待办</div>
+                </div>
+              </div>
+
+              <div class="t-row">
+                <div class="t-axis">22:00</div>
+                <div class="t-block subtle" style="border-left-style: dashed;">
+                  <div class="t-title">睡前阅读与备忘</div>
+                  <div class="t-time">22:00 开始</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 1px 微光分割线 -->
+          <div class="v-divider"></div>
+
+          <!-- 右侧习惯健康 -->
+          <div class="col-habits">
+            <div class="col-title">习惯 · 健康</div>
+
+            <!-- 喝水 -->
+            <div class="water-box">
+              <div class="water-top">
+                <span>💧 喝水打卡</span>
+                <span>1500/2000ml</span>
+              </div>
+              <div class="water-bar">
+                <div class="water-fill"></div>
+              </div>
+            </div>
+
+            <!-- 习惯 1 -->
+            <div class="habit-row done">
+              <div class="habit-name">
+                <span>📖</span>
+                <span>背单词</span>
+              </div>
+              <span class="habit-pill">达成 ✓</span>
+            </div>
+
+            <!-- 习惯 2 -->
+            <div class="habit-row">
+              <div class="habit-name">
+                <span>🧘</span>
+                <span>正念冥想</span>
+              </div>
+              <span class="habit-pill">0/1次</span>
+            </div>
+
+            <!-- 习惯 3 -->
+            <div class="habit-row">
+              <div class="habit-name">
+                <span>⚡</span>
+                <span>戒奶茶</span>
+              </div>
+              <span class="habit-pill">坚持中</span>
+            </div>
+
+            <!-- 睡眠备忘 -->
+            <div class="sleep-card">
+              <div class="sleep-title">
+                <span>🌙</span>
+                <span>睡眠备忘</span>
+              </div>
+              <div class="sleep-desc">
+                今晚建议 23:30 前入睡，保证 8 小时充沛精力。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 全屏 4x6 视图 -->
+    <div class="canvas-fullscreen" id="viewFull" style="display: none;">
+      <div class="dynamic-island"></div>
+      
+      <div class="glass-fullpage">
+        <!-- 头部 -->
+        <div class="widget-head" style="padding-bottom: 14px;">
+          <div class="head-left">
+            <span class="head-daynum" style="font-size: 32px;" id="fNum">11</span>
+            <span class="head-daytext" style="font-size: 16px;" id="fDay">周日</span>
+            <span class="head-pill" style="font-size: 10px; padding: 3px 8px;">日常集 · 全景看板</span>
+          </div>
+          <div class="head-date" style="font-size: 13px;" id="fFull">10月11日 · 2026</div>
+        </div>
+
+        <!-- 1. 全天时间轴日程 (纵向舒展大卡片) -->
+        <div>
+          <div class="fp-section-title">⏱️ 今日完整日程时间轴</div>
+          <div class="fp-timeline-full">
+            <div class="fp-time-item">
+              <div class="fp-axis-box">10:00</div>
+              <div class="fp-card dimmed">
+                <div class="fp-card-title">跟爷爷奶奶去浇水</div>
+                <div class="fp-card-meta">10:00 - 11:00 · 已完成 ✓</div>
+              </div>
+            </div>
+
+            <div class="fp-time-item">
+              <div class="fp-axis-box">14:00</div>
+              <div class="fp-card">
+                <div class="fp-card-title">讨论人工智能大作业</div>
+                <div class="fp-card-meta">14:00 - 15:30 · 持续 90 分钟 · 学习</div>
+              </div>
+            </div>
+
+            <div class="fp-time-item">
+              <div class="fp-axis-box">16:30</div>
+              <div class="fp-card">
+                <div class="fp-card-title">健身房力量训练</div>
+                <div class="fp-card-meta">16:30 - 17:30 · 持续 60 分钟 · 运动</div>
+              </div>
+            </div>
+
+            <div class="fp-time-item">
+              <div class="fp-axis-box">20:00</div>
+              <div class="fp-card">
+                <div class="fp-card-title">日常集代码 Review</div>
+                <div class="fp-card-meta">20:00 - 21:00 · 待完成 · 工作</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 喝水进度专属大卡 -->
+        <div>
+          <div class="fp-section-title">💧 今日饮水追踪</div>
+          <div class="fp-card" style="border-left-width: 1px; padding: 14px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
+              <span style="font-size: 13px; font-weight: 700;">每日饮水目标</span>
+              <span style="font-size: 16px; font-weight: 800;">1500 <small style="font-size: 12px; color: var(--text-muted);">/ 2000 ml</small></span>
+            </div>
+            <div class="water-bar" style="height: 8px;">
+              <div class="water-fill" style="width: 75%;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 习惯打卡全家桶 (网格铺开) -->
+        <div>
+          <div class="fp-section-title">🎯 习惯健康全家桶</div>
+          <div class="fp-habits-grid">
+            <div class="fp-habit-box done">
+              <div style="font-size: 13px; font-weight: 700;">📖 背单词</div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted);">目标 50 词</span>
+                <span class="habit-pill" style="background:rgba(255,255,255,0.06); color:var(--text-muted);">已达成 ✓</span>
+              </div>
+            </div>
+
+            <div class="fp-habit-box">
+              <div style="font-size: 13px; font-weight: 700;">🧘 正念冥想</div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted);">目标 15 分钟</span>
+                <span class="habit-pill">0 / 1 次</span>
+              </div>
+            </div>
+
+            <div class="fp-habit-box">
+              <div style="font-size: 13px; font-weight: 700;">⚡ 不喝奶茶</div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted);">健康轻断糖</span>
+                <span class="habit-pill">坚持中</span>
+              </div>
+            </div>
+
+            <div class="fp-habit-box">
+              <div style="font-size: 13px; font-weight: 700;">🏃 晚间慢跑</div>
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted);">目标 3 公里</span>
+                <span class="habit-pill">未开始</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 睡眠备忘卡片 -->
+        <div class="sleep-card" style="padding: 12px 14px; margin-top: 4px;">
+          <div class="sleep-title" style="font-size: 12px;">
+            <span>🌙</span>
+            <span>今晚睡眠备忘录</span>
+          </div>
+          <div class="sleep-desc" style="font-size: 11px;">
+            建议 23:30 前准时入睡，保证 8 小时睡眠周期。22:30 后建议远离手机屏幕蓝光。
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <div class="action-row">
+    <a href="/ios_widget_large.js" target="_blank" class="btn-action">📋 查看 Scriptable 脚本源码</a>
+    <a href="/" class="btn-action">🏠 返回日常集</a>
+  </div>
+
+  <script>
+    const d = new Date();
+    const days = ['周日','周一','周二','周三','周四','周五','周六'];
+    const num = d.getDate();
+    const day = days[d.getDay()];
+    const full = `${d.getMonth()+1}月${d.getDate()}日 · ${d.getFullYear()}`;
+
+    document.getElementById('dNum').innerText = num;
+    document.getElementById('dDay').innerText = day;
+    document.getElementById('dFull').innerText = full;
+
+    document.getElementById('fNum').innerText = num;
+    document.getElementById('fDay').innerText = day;
+    document.getElementById('fFull').innerText = full;
+
+    function setMode(m) {
+      const btns = document.querySelectorAll('.switch-btn');
+      btns.forEach(b => b.classList.remove('active'));
+      if (m === '4x4') {
+        btns[0].classList.add('active');
+        document.getElementById('view4x4').style.display = 'block';
+        document.getElementById('viewFull').style.display = 'none';
+      } else {
+        btns[1].classList.add('active');
+        document.getElementById('view4x4').style.display = 'none';
+        document.getElementById('viewFull').style.display = 'flex';
+      }
+    }
+  </script>
+</body>
+</html>

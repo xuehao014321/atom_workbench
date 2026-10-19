@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Local databases and backups (Contains private financial & calendar data)
+*.sqlite
+*.sqlite-journal
+*.sqlite.bak*
+*.db
+*.db-journal
+
+# Temporary files and scratch scripts
+.scratch/
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+
+# Environment variables
+.env
+.env.*
+!.env.example
