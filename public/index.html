@@ -152,10 +152,12 @@
         <div class="module-layout">
           <div class="sticky-stack">
             <article class="panel form-panel static"><div class="panel-head"><div><p class="eyebrow">每日记录</p><h2>体重与体脂</h2></div><span class="draft-status" data-draft-for="fitnessForm">草稿自动保存</span></div><form data-draft="fitnessForm" id="fitnessForm">
+              <input type="hidden" name="fitness_id" id="fitnessEditId">
               <div class="form-row"><label class="field"><span>体重 kg</span><input inputmode="decimal" max="300" min="20" name="weight" required="" step="0.1" type="number"></input></label><label class="field"><span>体脂率 %</span><input inputmode="decimal" max="70" min="2" name="bodyFat" step="0.1" type="number"></input></label></div>
               <div class="form-row"><label class="field"><span>摄入热量 kcal</span><input inputmode="numeric" max="10000" min="0" name="calories" type="number"></input></label><label class="field"><span>运动分钟</span><input inputmode="numeric" max="1440" min="0" name="duration" type="number"></input></label></div>
               <label class="field"><span>日期</span><input name="date" required="" type="date"></input></label><label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="睡眠、饮食或身体感受"></input></label>
-              <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>保存今日数据</button>
+              <button class="btn primary full" type="submit" id="fitnessSubmitBtn"><svg><use href="#i-plus"/></svg><span>保存今日数据</span></button>
+              <button class="btn ghost full" type="button" id="fitnessCancelEditBtn" style="display:none;margin-top:8px;">取消编辑</button>
             </form></article>
           </div>
           <div class="module-main">

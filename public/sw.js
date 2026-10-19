@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atom-v43';
+const CACHE_NAME = 'atom-v50';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   '/finance.js',
   '/finance.css',
   '/planner-recurrence.js',
+  '/lunar.js',
   '/manifest.json',
   '/favicon.svg'
 ];
@@ -56,7 +57,7 @@ self.addEventListener('fetch', event => {
   }
   
   // Refresh application code and HTML online; retain a cached fallback offline.
-  if (/\/(?:app|finance|planner-recurrence)\.js(?:\?|$)/.test(event.request.url) || (event.request.headers.get('accept') && event.request.headers.get('accept').includes('text/html'))) {
+  if (/\/(?:app|finance|planner-recurrence|lunar)\.js(?:\?|$)/.test(event.request.url) || (event.request.headers.get('accept') && event.request.headers.get('accept').includes('text/html'))) {
     event.respondWith(
       fetch(event.request).then(response => {
         if (response && response.status === 200) {
