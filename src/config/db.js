@@ -1,20 +1,34 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
+const { AsyncLocalStorage } = require('node:async_hooks');
 
+const dbContext = new AsyncLocalStorage();
 const dbPath = process.env.ATOM_DB_PATH || path.join(__dirname, '..', '..', 'database.sqlite');
-const db = new sqlite3.Database(dbPath, (err) => {
+const rawDb = new sqlite3.Database(dbPath, (err) => {
     if (err) {
         console.error('Error opening database:', err.message);
     } else {
         console.log('Connected to the SQLite database.');
-        initDb();
+        initDb(rawDb);
     }
 });
 
-function initDb() {
-    db.serialize(() => {
+const db = new Proxy(rawDb, {
+    get(target, prop) {
+        if (prop === 'close') {
+            return target.close.bind(target);
+        }
+        const store = dbContext.getStore();
+        const activeDb = (store && store.db) ? store.db : target;
+        const val = activeDb[prop];
+        return typeof val === 'function' ? val.bind(activeDb) : val;
+    }
+});
+
+function initDb(targetDb = rawDb) {
+    targetDb.serialize(() => {
         // settings
-        db.run(`CREATE TABLE IF NOT EXISTS settings (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             brand_name TEXT DEFAULT '日常集',
             brand_tagline TEXT DEFAULT 'ATOMIC LIFE',
@@ -24,7 +38,7 @@ function initDb() {
         )`);
 
         // money_records
-        db.run(`CREATE TABLE IF NOT EXISTS money_records (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS money_records (
             id TEXT PRIMARY KEY,
             flow TEXT,
             amount REAL,
@@ -35,7 +49,7 @@ function initDb() {
         )`);
 
         // habits
-        db.run(`CREATE TABLE IF NOT EXISTS habits (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS habits (
             id TEXT PRIMARY KEY,
             name TEXT,
             mode TEXT,
@@ -46,7 +60,7 @@ function initDb() {
         )`);
 
         // habit_logs
-        db.run(`CREATE TABLE IF NOT EXISTS habit_logs (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS habit_logs (
             id TEXT PRIMARY KEY,
             habit_id TEXT,
             date TEXT,
@@ -56,7 +70,7 @@ function initDb() {
         )`);
 
         // fitness_logs
-        db.run(`CREATE TABLE IF NOT EXISTS fitness_logs (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS fitness_logs (
             id TEXT PRIMARY KEY,
             date TEXT,
             weight REAL,
@@ -68,7 +82,7 @@ function initDb() {
         )`);
 
         // planner_tasks
-        db.run(`CREATE TABLE IF NOT EXISTS planner_tasks (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS planner_tasks (
             id TEXT PRIMARY KEY,
             title TEXT,
             date TEXT,
@@ -89,12 +103,12 @@ function initDb() {
         )`);
 
         // Migrate existing tables to ensure all columns exist
-        db.all('PRAGMA table_info(planner_tasks)', [], (err, cols) => {
+        targetDb.all('PRAGMA table_info(planner_tasks)', [], (err, cols) => {
             if (!err && cols) {
                 const names = new Set(cols.map(c => (c.name || '').toLowerCase()));
                 const safeAdd = (col, type) => {
                     if (!names.has(col.toLowerCase())) {
-                        db.run(`ALTER TABLE planner_tasks ADD COLUMN ${col} ${type}`, (alterErr) => {
+                        targetDb.run(`ALTER TABLE planner_tasks ADD COLUMN ${col} ${type}`, (alterErr) => {
                             // ignore duplicate column errors gracefully
                         });
                     }
@@ -114,7 +128,7 @@ function initDb() {
         });
 
         // shopping_items
-        db.run(`CREATE TABLE IF NOT EXISTS shopping_items (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS shopping_items (
             id TEXT PRIMARY KEY,
             name TEXT,
             quantity TEXT,
@@ -127,16 +141,16 @@ function initDb() {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
-        db.all('PRAGMA table_info(shopping_items)', [], (err, cols) => {
+        targetDb.all('PRAGMA table_info(shopping_items)', [], (err, cols) => {
             if (err) return;
             const names = new Set(cols.map(col => col.name));
-            for (const name of ['quantity', 'priority']) if (!names.has(name)) db.run(`ALTER TABLE shopping_items ADD COLUMN ${name} TEXT`, [], error => {
+            for (const name of ['quantity', 'priority']) if (!names.has(name)) targetDb.run(`ALTER TABLE shopping_items ADD COLUMN ${name} TEXT`, [], error => {
                 if (error && !/duplicate column/i.test(error.message)) console.error('Shopping migration:', error.message);
             });
         });
 
         // media_records
-        db.run(`CREATE TABLE IF NOT EXISTS media_records (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS media_records (
             id TEXT PRIMARY KEY,
             title TEXT,
             type TEXT,
@@ -149,7 +163,7 @@ function initDb() {
         )`);
 
         // anniversaries (家人生日与纪念日 - 支持公历与农历)
-        db.run(`CREATE TABLE IF NOT EXISTS anniversaries (
+        targetDb.run(`CREATE TABLE IF NOT EXISTS anniversaries (
             id TEXT PRIMARY KEY,
             name TEXT,
             title TEXT,
@@ -172,13 +186,13 @@ function initDb() {
             'is_leap INTEGER DEFAULT 0'
         ];
         annivCols.forEach(col => {
-            db.run(`ALTER TABLE anniversaries ADD COLUMN ${col}`, () => {});
+            targetDb.run(`ALTER TABLE anniversaries ADD COLUMN ${col}`, () => {});
         });
         
         // Initialize default settings if empty
-        db.get('SELECT COUNT(*) as count FROM settings', (err, row) => {
+        targetDb.get('SELECT COUNT(*) as count FROM settings', (err, row) => {
             if (row && row.count === 0) {
-                db.run(`INSERT INTO settings (brand_name, brand_tagline) VALUES ('日常集', 'ATOMIC LIFE')`);
+                targetDb.run(`INSERT INTO settings (brand_name, brand_tagline) VALUES ('日常集', 'ATOMIC LIFE')`);
             }
         });
 
@@ -193,7 +207,7 @@ function initDb() {
             { id: 'habit-mindful', name: '正念呼吸与冥想', mode: 'duration', target: 15, unit: '分钟', icon: '🧘', order_idx: 7 }
         ];
         defaultHabits.forEach(h => {
-            db.run(`INSERT OR IGNORE INTO habits (id, name, mode, target, unit, icon, order_idx) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            targetDb.run(`INSERT OR IGNORE INTO habits (id, name, mode, target, unit, icon, order_idx) VALUES (?, ?, ?, ?, ?, ?, ?)`,
                 [h.id, h.name, h.mode, h.target, h.unit, h.icon, h.order_idx]
             );
         });
@@ -202,5 +216,7 @@ function initDb() {
 
 module.exports = {
     db,
-    initDb
+    rawDb,
+    initDb,
+    dbContext
 };

@@ -5,6 +5,7 @@ const { db, initDb } = require('./src/config/db');
 const { initScheduler } = require('./src/services/scheduler');
 
 // Routes
+const { router: authRouter, authMiddleware } = require('./src/routes/auth');
 const crudRouter = require('./src/routes/crud');
 const calendarRouter = require('./src/routes/calendar');
 const voiceRouter = require('./src/routes/voice');
@@ -21,14 +22,18 @@ app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Mount API Routes
+// Mount Auth & Multi-Tenant Isolation Gate
+app.use('/api/auth', authRouter);
+app.use('/api/shortcut', shortcutRouter);
+app.use('/api', authMiddleware);
+
+// Mount Protected API Routes
 app.use('/api', financeRouter);
 app.use('/api', plannerRouter);
 app.use('/api', crudRouter);
 app.use('/api', calendarRouter);
 app.use('/api', voiceRouter);
 app.use('/api', notifyRouter);
-app.use('/api/shortcut', shortcutRouter);
 
 // Initialize DB schema & background cron jobs
 initDb();

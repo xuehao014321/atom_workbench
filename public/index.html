@@ -6,6 +6,7 @@
   <title>日常集 · ATOM LAB</title>
   <link rel="stylesheet" href="/style.css?v=33">
   <link rel="stylesheet" href="/finance.css?v=4">
+  <link rel="stylesheet" href="/auth.css?v=1">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#EAEAEF">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
@@ -80,12 +81,14 @@
         <div class="nav-label">数据</div>
         <button class="nav-item" data-nav="archive"><svg><use href="#i-archive"/></svg><span>时光档案</span></button>
       </nav>
+      <div class="auth-sidebar-footer" id="sidebarAuthMount"></div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
         <div><p class="eyebrow" id="todayLabel"></p><h1 id="viewTitle">今天，慢慢来</h1></div>
         <div class="top-actions">
+          <div id="topbarAuthMount"></div>
           <button class="btn ghost voice-trigger-btn" id="desktopVoiceBtn" title="语音速记" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg><span>语音速记</span></button>
           <span class="save-state"><span></span><b id="saveText">已自动保存</b></span>
           <button class="btn ghost" id="clearSamplesBtn" title="清空示例"><svg><use href="#i-trash"/></svg><span>清空示例</span></button>
@@ -715,7 +718,7 @@
         <div style="border-top: 1px solid var(--line, #e2e8f0); padding-top: 0.75rem; margin-bottom: 0.9rem;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 0.75rem; color: var(--muted, #64748b);">只需要单次静态导入？</span>
-            <a href="/api/calendar.ics?download=1" download="atom_planner.ics" class="btn ghost compact" style="font-size: 0.72rem; text-decoration: none;">下载 .ics 文件</a>
+            <a href="/api/calendar.ics?download=1" id="calStaticDownloadLink" download="atom_planner.ics" class="btn ghost compact" style="font-size: 0.72rem; text-decoration: none;">下载 .ics 文件</a>
           </div>
         </div>
 
@@ -815,9 +818,10 @@
     </section>
   </div>
 
+  <script src="/auth.js?v=1"></script>
   <script src="/lunar.js?v=1"></script>
   <script src="/planner-recurrence.js?v=1"></script>
   <script src="/finance.js?v=7"></script>
-  <script src="/app.js?v=49"></script>
+  <script src="/app.js?v=50"></script>
 </body>
 </html>

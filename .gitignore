@@ -2,8 +2,11 @@
 node_modules/
 
 # Local databases and backups (Contains private financial & calendar data)
+data/
 *.sqlite
 *.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite.bak*
 *.db
 *.db-journal
