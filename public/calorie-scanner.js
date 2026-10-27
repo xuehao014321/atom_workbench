@@ -1,6 +1,12 @@
 /**
  * Calorie Vision Scanner Component
  * Multi-modal food photo recognition, portion adjustment & calorie/macro calculation
+ * Features:
+ * - Desktop drag-and-drop file upload
+ * - Clipboard image paste (Ctrl + V)
+ * - Automatic image compression before upload
+ * - Real-time ingredient portion sliders
+ * - Dual-route resilient API dispatch
  */
 
 (function () {
@@ -20,8 +26,8 @@
       <div class="calorie-modal-container">
         <div class="calorie-modal-header">
           <div>
-            <h3>📸 AI 拍照识别食物热量</h3>
-            <p>基于视觉特征提取与中国营养学会数据库 · 自动估算热量与三大营养素</p>
+            <h3>📸 AI 拍照与拖拽识算卡路里</h3>
+            <p>基于视觉多模态分析与中国营养学会数据库 · 自动估算热量与三大营养素</p>
           </div>
           <button type="button" class="calorie-modal-close" id="calorieModalCloseBtn">&times;</button>
         </div>
@@ -29,13 +35,16 @@
         <div class="calorie-modal-body">
           <input type="file" id="calorieFileInput" accept="image/*" capture="environment" style="display:none;" />
 
-          <div class="calorie-viewfinder" id="calorieViewfinder" title="点击拍摄或上传食物照片">
+          <div class="calorie-viewfinder" id="calorieViewfinder" title="点击选择照片，或直接将食物图片拖拽至此">
             <div class="calorie-scanner-laser"></div>
             <img id="caloriePreviewImg" alt="食物照片预览" />
             <div class="calorie-viewfinder-placeholder">
               <span class="cam-icon">📷</span>
-              <strong>点击拍摄或从相册选择餐食照片</strong>
-              <small>支持盘装减脂餐、便当、沙拉、面食、早餐等</small>
+              <strong>点击拍摄、选择照片，或直接将图片拖拽至此</strong>
+              <small>支持桌面拖拽图片文件，或直接 Ctrl + V 粘贴截图</small>
+            </div>
+            <div class="calorie-drop-overlay">
+              <span>📂 松开鼠标立即识别</span>
             </div>
           </div>
 
@@ -134,12 +143,30 @@
     });
   }
 
+  async function handleFile(file) {
+    if (!file || !file.type.startsWith('image/')) {
+      alert('请选择或拖入有效的图片文件（JPG, PNG, WebP 等）');
+      return;
+    }
+    const viewfinder = document.getElementById('calorieViewfinder');
+    const previewImg = document.getElementById('caloriePreviewImg');
+    try {
+      const compressedBase64 = await compressImage(file);
+      selectedBase64 = compressedBase64;
+      previewImg.src = compressedBase64;
+      viewfinder.classList.add('has-image');
+      performScan();
+    } catch (err) {
+      console.error('Image compression failed:', err);
+      alert('图片处理失败，请重试');
+    }
+  }
+
   function bindModalEvents() {
     const closeBtn = document.getElementById('calorieModalCloseBtn');
     const cancelBtn = document.getElementById('btnCancelScan');
     const viewfinder = document.getElementById('calorieViewfinder');
     const fileInput = document.getElementById('calorieFileInput');
-    const previewImg = document.getElementById('caloriePreviewImg');
     const startScanBtn = document.getElementById('btnStartScan');
     const hintInput = document.getElementById('calorieHintInput');
     const applyBtn = document.getElementById('btnApplyCalorie');
@@ -158,20 +185,57 @@
       fileInput.click();
     });
 
-    fileInput.addEventListener('change', async (e) => {
+    fileInput.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
-      if (!file) return;
+      if (file) handleFile(file);
+    });
 
-      try {
-        const compressedBase64 = await compressImage(file);
-        selectedBase64 = compressedBase64;
-        previewImg.src = compressedBase64;
-        viewfinder.classList.add('has-image');
-        // Auto trigger scan on selection
-        performScan();
-      } catch (err) {
-        console.error('Image compression failed:', err);
-        alert('图片处理失败，请重试');
+    // 🖥️ 电脑端拖拽图片支持 (Drag & Drop)
+    ['dragenter', 'dragover'].forEach(name => {
+      viewfinder.addEventListener(name, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        viewfinder.classList.add('is-dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(name => {
+      viewfinder.addEventListener(name, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        viewfinder.classList.remove('is-dragover');
+      });
+    });
+
+    viewfinder.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleFile(file);
+    });
+
+    // 弹窗整体容器支持拖放
+    const modalContainer = modalOverlay.querySelector('.calorie-modal-container');
+    if (modalContainer) {
+      modalContainer.addEventListener('dragover', (e) => e.preventDefault());
+      modalContainer.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleFile(file);
+      });
+    }
+
+    // 📋 剪贴板粘贴图片支持 (Ctrl + V)
+    document.addEventListener('paste', (e) => {
+      if (!modalOverlay.classList.contains('active')) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.indexOf('image') !== -1) {
+          const file = item.getAsFile();
+          if (file) {
+            handleFile(file);
+            break;
+          }
+        }
       }
     });
 
@@ -211,22 +275,34 @@
     startScanBtn.innerHTML = '<span>⏳ 识别中...</span>';
 
     try {
-      const resp = await fetch('/api/fitness/ai-calorie-scan', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': window.ATOM_AUTH && window.ATOM_AUTH.token ? `Bearer ${window.ATOM_AUTH.token}` : ''
-        },
-        body: JSON.stringify({
-          imageBase64: selectedBase64 || '',
-          hint: hint
-        })
+      const reqHeaders = {
+        'Content-Type': 'application/json',
+        'Authorization': window.ATOM_AUTH && window.ATOM_AUTH.token ? `Bearer ${window.ATOM_AUTH.token}` : ''
+      };
+      const reqBody = JSON.stringify({
+        imageBase64: selectedBase64 || '',
+        hint: hint
       });
+
+      // 弹性双路由保障：优先请求 /api/fitness/ai-calorie-scan，404时自动降级到 /api/ai-calorie-scan
+      let resp = await fetch('/api/fitness/ai-calorie-scan', {
+        method: 'POST',
+        headers: reqHeaders,
+        body: reqBody
+      });
+
+      if (resp.status === 404) {
+        resp = await fetch('/api/ai-calorie-scan', {
+          method: 'POST',
+          headers: reqHeaders,
+          body: reqBody
+        });
+      }
 
       if (!resp.ok) {
         const text = await resp.text();
         let errJson = null;
-        try { errJson = JSON.parse(text); } catch(e) {}
+        try { errJson = JSON.parse(text); } catch (e) {}
         throw new Error(errJson?.error || `接口响应异常 (HTTP ${resp.status})`);
       }
 
@@ -299,7 +375,6 @@
     let totalF = 0;
 
     currentResult.items.forEach(it => {
-      // ratio against standard portion
       const grams = it.grams || 100;
       const factor = grams / 100;
       const baseCal = (it.calories / (it.prevGrams || grams)) * 100 || 120;
@@ -319,4 +394,29 @@
     onCompleteCallback = callback;
     modalOverlay.classList.add('active');
   };
+
+  // 支持从主界面减脂表单直接拖拽图片激活弹窗
+  document.addEventListener('DOMContentLoaded', () => {
+    const fitnessForm = document.getElementById('fitnessForm');
+    if (fitnessForm) {
+      fitnessForm.addEventListener('dragover', (e) => e.preventDefault());
+      fitnessForm.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file && file.type.startsWith('image/')) {
+          e.preventDefault();
+          window.openCalorieScanner((res) => {
+            if (fitnessForm.elements.calories) {
+              fitnessForm.elements.calories.value = res.total_calories || '';
+            }
+            if (fitnessForm.elements.note) {
+              const cur = (fitnessForm.elements.note.value || '').trim();
+              const mealTag = `[饮食] ${res.summary} (${res.total_calories}kcal)`;
+              fitnessForm.elements.note.value = cur ? `${cur} · ${mealTag}` : mealTag;
+            }
+          });
+          handleFile(file);
+        }
+      });
+    }
+  });
 })();

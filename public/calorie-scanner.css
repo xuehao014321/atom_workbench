@@ -118,6 +118,43 @@
   background: #fbf9f6;
 }
 
+.calorie-viewfinder.is-dragover {
+  border-color: #16a34a !important;
+  background: rgba(22, 163, 74, 0.08) !important;
+  transform: scale(1.015);
+}
+
+.calorie-drop-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(22, 163, 74, 0.12);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: 10;
+}
+
+.calorie-drop-overlay span {
+  background: #16a34a;
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 700;
+  padding: 8px 18px;
+  border-radius: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.calorie-viewfinder.is-dragover .calorie-drop-overlay {
+  opacity: 1;
+}
+
 .calorie-viewfinder.has-image {
   border-style: solid;
   border-color: var(--border, #e5ded4);

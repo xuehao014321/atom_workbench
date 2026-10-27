@@ -6,7 +6,7 @@ const foodService = require('../services/food-calorie');
  * POST /api/fitness/ai-calorie-scan
  * Analyze food image and return calories, macros, ingredient breakdown & advice
  */
-router.post('/ai-calorie-scan', async (req, res) => {
+router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) => {
   try {
     const { imageBase64, mimeType, hint } = req.body || {};
     const result = await foodService.analyzeFoodImage({
@@ -30,7 +30,7 @@ router.post('/ai-calorie-scan', async (req, res) => {
  * POST /api/fitness/calculate-macros
  * Recalculate totals and macros when user adjusts portion sliders
  */
-router.post('/calculate-macros', (req, res) => {
+router.post(['/calculate-macros', '/fitness/calculate-macros'], (req, res) => {
   try {
     const { items, summary, advice } = req.body || {};
     if (!Array.isArray(items)) {
@@ -65,7 +65,7 @@ router.post('/calculate-macros', (req, res) => {
  * GET /api/fitness/food-presets
  * Popular fitness meals for quick selection
  */
-router.get('/food-presets', (req, res) => {
+router.get(['/food-presets', '/fitness/food-presets'], (req, res) => {
   res.json({
     success: true,
     presets: foodService.PRESET_MEALS,

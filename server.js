@@ -49,6 +49,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Mount Auth & Multi-Tenant Isolation Gate
 app.use('/api/auth', authRouter);
 app.use('/api/shortcut', shortcutRouter);
+app.use('/api/fitness', calorieRouter);
+app.use('/api', calorieRouter);
 app.use('/api', authMiddleware);
 
 // Mount Protected API Routes
@@ -58,7 +60,6 @@ app.use('/api', crudRouter);
 app.use('/api', calendarRouter);
 app.use('/api', voiceRouter);
 app.use('/api', notifyRouter);
-app.use('/api/fitness', calorieRouter);
 
 // Initialize DB schema & background cron jobs
 initDb();
