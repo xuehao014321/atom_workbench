@@ -4,9 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>日常集 · ATOM LAB</title>
-  <link rel="stylesheet" href="/style.css?v=54">
+  <link rel="stylesheet" href="/style.css?v=55">
   <link rel="stylesheet" href="/finance.css?v=4">
   <link rel="stylesheet" href="/auth.css?v=3">
+  <link rel="stylesheet" href="/calorie-scanner.css?v=55">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#EAEAEF">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
@@ -158,6 +159,11 @@
               <input type="hidden" name="fitness_id" id="fitnessEditId">
               <div class="form-row"><label class="field"><span>体重 kg</span><input inputmode="decimal" max="300" min="20" name="weight" required="" step="0.1" type="number"></input></label><label class="field"><span>体脂率 %</span><input inputmode="decimal" max="70" min="2" name="bodyFat" step="0.1" type="number"></input></label></div>
               <div class="form-row"><label class="field"><span>摄入热量 kcal</span><input inputmode="numeric" max="10000" min="0" name="calories" type="number"></input></label><label class="field"><span>运动分钟</span><input inputmode="numeric" max="1440" min="0" name="duration" type="number"></input></label></div>
+              <div style="margin:-4px 0 10px; display:flex; justify-content:flex-start;">
+                <button type="button" class="btn ghost btn-sm" id="btnOpenCalorieScanner" style="gap:5px;font-size:12px;padding:5px 12px;border-radius:10px;color:var(--plum);border-color:rgba(77,48,69,0.3);background:rgba(77,48,69,0.06);display:inline-flex;align-items:center;cursor:pointer;">
+                  <span>📸</span><strong>拍照识算卡路里</strong><small style="opacity:0.8;">(AI 视觉识别)</small>
+                </button>
+              </div>
               <label class="field"><span>日期</span><input name="date" required="" type="date"></input></label><label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="睡眠、饮食或身体感受"></input></label>
               <button class="btn primary full" type="submit" id="fitnessSubmitBtn"><svg><use href="#i-plus"/></svg><span>保存今日数据</span></button>
               <button class="btn ghost full" type="button" id="fitnessCancelEditBtn" style="display:none;margin-top:8px;">取消编辑</button>
@@ -167,7 +173,19 @@
             <div class="metric-row"><article class="metric" data-action="quick-realtime-weight" style="cursor:pointer;position:relative;" title="点击直接修改当前实时体重"><span>当前体重 <i style="font-style:normal;font-size:11px;color:var(--plum);background:var(--plum-soft);padding:1px 6px;border-radius:99px;margin-left:4px;">✏️ 实时改重</i></span><strong id="latestWeight">60 kg</strong></article><article class="metric"><span>距离目标</span><strong id="weightRemain">10 斤</strong></article><article class="metric"><span>当前 BMI</span><strong id="currentBmi">22.0</strong></article></div>
             <article class="panel target-progress"><div class="panel-head"><div><p class="eyebrow">目标进度</p><h2 id="fitnessEstimate">稳稳向 55 kg 前进</h2></div><span id="fitnessPercent">0%</span></div><div class="large-progress sage-bar"><span id="fitnessProgressBar"></span></div><div class="progress-label"><span id="fitnessStartText">起点 60 kg</span><span id="fitnessTargetText">目标 55 kg</span></div><p class="health-note" id="calorieAdvice"></p></article>
             <article class="panel"><div class="panel-head"><div><p class="eyebrow">体重趋势</p><h2>日波动与 7 天平均</h2></div><div class="legend-inline"><span><i class="dot-weight"></i>体重</span><span><i class="dot-average"></i>7 日平均</span></div></div><div class="line-chart-wrap"><svg class="line-chart" id="weightChart" preserveAspectRatio="xMidYMid meet" viewBox="0 0 760 280"></svg></div></article>
-            <article class="panel"><div class="panel-head"><div><p class="eyebrow">本周计划</p><h2>运动与三餐安排</h2></div><div class="panel-actions"><span class="mini-note" id="planProgress"></span><button class="btn ghost compact" data-action="open-plan-settings"><svg><use href="#i-plus"/></svg>新增计划</button></div></div><div class="weekly-plan" id="weeklyPlan"></div></article>
+            <article class="panel workout-dock-panel" id="fitnessWorkoutDockPanel">
+              <div class="panel-head">
+                <div>
+                  <p class="eyebrow">专项运动计划 · 都是 90 分钟</p>
+                  <h2>向右轻滑或拖拽卡片，快速排入今日/指定日</h2>
+                </div>
+                <div class="panel-actions">
+                  <span class="mini-note" id="planProgress"></span>
+                </div>
+              </div>
+              <div class="workout-slider-dock" id="workoutSliderDock"></div>
+              <div class="workout-week-board" id="workoutWeekBoard"></div>
+            </article>
             <article class="panel"><div class="panel-head"><div><p class="eyebrow">身体日志 · 点击 ✏️ 可改任意历史体重，点击 🗑 立即删除</p><h2>最近记录</h2></div><div class="panel-actions"><button class="btn ghost compact" type="button" data-action="clean-bogus-fitness" title="一键清除 0kg 异常记录与内置示例数据">🧹 清理异常/示例</button></div></div><div class="record-list" id="fitnessList"></div></article>
           </div>
         </div>
@@ -319,6 +337,13 @@
           </article>
           <div class="module-main">
             <div class="metric-row"><article class="metric"><span>今天</span><strong id="plannerToday">0</strong></article><article class="metric"><span>已逾期</span><strong id="plannerOverdue">0</strong></article><article class="metric"><span>未来 7 天</span><strong id="plannerWeek">0</strong></article></div>
+            <div class="planner-workout-dock" id="plannerWorkoutDock">
+              <div class="planner-dock-head">
+                <span class="planner-dock-title">⚡ 专属运动排程坞（都是 90 分钟 · 向右滑入或拖入日历某天）</span>
+                <span class="planner-dock-hint">手机轻滑 · 电脑拖拽</span>
+              </div>
+              <div class="planner-workout-slider-row" id="plannerWorkoutSliderRow"></div>
+            </div>
             <article class="panel calendar-panel" id="plannerCalendarPanel">
               <div class="calendar-header">
                 <div class="cal-nav-left">
@@ -822,6 +847,7 @@
   <script src="/lunar.js?v=2"></script>
   <script src="/planner-recurrence.js?v=2"></script>
   <script src="/finance.js?v=7"></script>
-  <script src="/app.js?v=54"></script>
+  <script src="/calorie-scanner.js?v=55"></script>
+  <script src="/app.js?v=55"></script>
 </body>
 </html>

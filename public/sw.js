@@ -1,8 +1,10 @@
-const CACHE_NAME = 'atom-v54';
+const CACHE_NAME = 'atom-v55';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/style.css',
+  '/calorie-scanner.css',
+  '/calorie-scanner.js',
   '/auth.css',
   '/auth.js',
   '/app.js',

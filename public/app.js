@@ -787,6 +787,14 @@ window.__SMART_PAGE__ = {
   ];
   const resolveHabitName = def => (LANG==='en'&&def.nameEn)?def.nameEn:def.name;
   const resolveHabitUnit = def => (LANG==='en'&&def.unitEn)?def.unitEn:def.unit;
+  const WORKOUT_PRESETS = [
+    { id: 'wo-basketball', key: 'basketball', icon: '🏀', name: '篮球', nameEn: 'Basketball', duration: 90, calories: 650, tone: 'terracotta', desc: '全场对战 / 半场对抗 · 90分钟' },
+    { id: 'wo-badminton', key: 'badminton', icon: '🏸', name: '打羽毛球', nameEn: 'Badminton', duration: 90, calories: 500, tone: 'sage', desc: '单双打拉吊 / 核心步伐 · 90分钟' },
+    { id: 'wo-cardio', key: 'gym_cardio', icon: '🏃', name: '健身房有氧', nameEn: 'Gym Cardio', duration: 90, calories: 600, tone: 'plum', desc: '跑步机 / 爬楼机 / 椭圆机 · 90分钟' },
+    { id: 'wo-chest', key: 'gym_chest', icon: '🏋️', name: '健身房胸', nameEn: 'Gym Chest', duration: 90, calories: 450, tone: 'sand', desc: '卧推 / 绳索夹胸 / 双杠 · 90分钟' },
+    { id: 'wo-back', key: 'gym_back', icon: '🏋️', name: '健身房背', nameEn: 'Gym Back', duration: 90, calories: 450, tone: 'plum', desc: '引体向上 / 高位下拉 / 划船 · 90分钟' },
+    { id: 'wo-legs', key: 'gym_legs', icon: '🦵', name: '健身房腿', nameEn: 'Gym Legs', duration: 90, calories: 550, tone: 'terracotta', desc: '深蹲 / 倒蹬 / 腿弯举 · 90分钟' }
+  ];
   const DEFAULT_PLAN = [
     {id:'move-1',group:'运动',title:'力量训练 2 次',titleEn:'Strength training ×2',note:'每次 30–40 分钟',noteEn:'30–40 min each',done:false},
     {id:'move-2',group:'运动',title:'中低强度有氧 3 次',titleEn:'Moderate cardio ×3',note:'快走、骑行或游泳',noteEn:'Walk / cycle / swim',done:false},
@@ -1205,6 +1213,273 @@ window.__SMART_PAGE__ = {
     const labelEvery=Math.max(1,Math.ceil(points.length/5)),labels=points.map((r,i)=>(i%labelEvery===0||i===points.length-1)?`<text x="${x(i)}" y="${h-12}" text-anchor="middle" fill="#81776d" font-size="10" font-weight="500" font-family="Inter, PingFang SC, sans-serif">${r.date.slice(5).replace('-','/')}</text>`:'').join('');
     svg.innerHTML=`${grid}<path d="${path(values)}" fill="none" stroke="var(--plum)" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="${path(averages)}" fill="none" stroke="#b65f42" stroke-width="2.5" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/>${values.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="var(--plum)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}${labels}`;
   }
+  function scheduleWorkoutToDay(workoutKeyOrId, targetDate, customTime) {
+    const preset = WORKOUT_PRESETS.find(p => p.id === workoutKeyOrId || p.key === workoutKeyOrId) || WORKOUT_PRESETS[0];
+    const date = targetDate || isoDate();
+    const startTime = customTime || '19:00';
+    const [h, m] = startTime.split(':').map(Number);
+    const endTotalMin = (isNaN(h) ? 19 : h) * 60 + (isNaN(m) ? 0 : m) + 90;
+    const endH = String(Math.floor(endTotalMin / 60) % 24).padStart(2, '0');
+    const endM = String(endTotalMin % 60).padStart(2, '0');
+    const endTime = `${endH}:${endM}`;
+
+    const newTaskId = uid();
+    const taskRecord = {
+      id: newTaskId,
+      type: 'planner',
+      date: date,
+      createdAt: Date.now(),
+      sample: false,
+      data: {
+        title: `${preset.icon} ${preset.name} (90分钟)`,
+        duration: 90,
+        time: startTime,
+        startTime: startTime,
+        endTime: endTime,
+        list: '生活',
+        category: 'workout',
+        workoutKey: preset.key,
+        calories: preset.calories,
+        priority: 'high',
+        status: 'pending',
+        done: false,
+        remind: true,
+        note: `专项运动 90 分钟 · 预估消耗 ${preset.calories} kcal`
+      }
+    };
+
+    state.records.push(taskRecord);
+
+    dbAdd(DB_PLAN, {
+      title: taskRecord.data.title,
+      date: date,
+      time: startTime,
+      start_time: startTime,
+      end_time: endTime,
+      duration: 90,
+      list: '生活',
+      category: 'workout',
+      priority: 'high',
+      status: 'pending',
+      done: 0,
+      remind: 1,
+      note: taskRecord.data.note
+    }, function(remoteId) {
+      if (remoteId) taskRecord.remoteId = remoteId;
+    });
+
+    saveState();
+    renderAll();
+    celebrate();
+    toast(`已将「${preset.icon} ${preset.name} (90分钟)」排入 ${date} 日程！`);
+    return taskRecord;
+  }
+
+  function renderWorkoutSliderDock() {
+    const dockEl = document.getElementById('workoutSliderDock');
+    if (dockEl) {
+      dockEl.innerHTML = WORKOUT_PRESETS.map(p => `
+        <div class="workout-slider-card" data-workout-id="${p.id}" draggable="true" title="按住可拖入日历，或向右滑入今日">
+          <div class="workout-card-top">
+            <div class="workout-card-icon">${p.icon}</div>
+            <div class="workout-card-meta">
+              <strong>${p.name}</strong>
+              <small>${p.desc}</small>
+            </div>
+            <span class="workout-duration-tag">⏱ 90m</span>
+          </div>
+          <div class="workout-slide-track" data-action="slide-workout-track" data-id="${p.id}" title="向右轻滑立即排入今日日程">
+            <div class="workout-slide-thumb">
+              <span class="slide-arrow">➔</span>
+            </div>
+            <span class="workout-slide-hint">向右滑入今日日程 ➔</span>
+          </div>
+        </div>
+      `).join('');
+      bindWorkoutSlideEvents(dockEl);
+    }
+
+    const plannerDockEl = document.getElementById('plannerWorkoutSliderRow');
+    if (plannerDockEl) {
+      plannerDockEl.innerHTML = WORKOUT_PRESETS.map(p => `
+        <div class="planner-workout-chip" data-workout-id="${p.id}" draggable="true" title="拖拽到下方日历格子排期，或点击直接排入当前日期">
+          <span style="font-size:16px;">${p.icon}</span>
+          <span>${p.name}</span>
+          <span class="planner-chip-action">+ 90m</span>
+        </div>
+      `).join('');
+      bindPlannerWorkoutChipEvents(plannerDockEl);
+    }
+  }
+
+  function renderWorkoutWeekBoard() {
+    const boardEl = document.getElementById('workoutWeekBoard');
+    if (!boardEl) return;
+
+    const now = new Date();
+    const curDay = (now.getDay() + 6) % 7;
+    const monday = new Date(now);
+    monday.setDate(now.getDate() - curDay);
+
+    const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const todayStr = isoDate();
+    const weekDays = [];
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      const dateStr = isoDate(d);
+
+      const dayWorkouts = state.records.filter(r =>
+        r.type === 'planner' &&
+        r.date === dateStr &&
+        (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name)))
+      );
+
+      weekDays.push({
+        name: dayNames[i],
+        date: dateStr,
+        isToday: dateStr === todayStr,
+        dayNum: `${d.getMonth() + 1}/${d.getDate()}`,
+        workouts: dayWorkouts
+      });
+    }
+
+    boardEl.innerHTML = weekDays.map(day => `
+      <div class="workout-week-day-col ${day.isToday ? 'is-today' : ''}" data-date="${day.date}">
+        <div class="workout-day-title">${day.name} <small style="font-size:10px;color:var(--muted);">${day.dayNum}</small></div>
+        <div class="workout-day-items">
+          ${day.workouts.length ? day.workouts.map(w => `
+            <div class="workout-day-item-tag ${w.data.done ? 'done' : ''}" title="${escapeHtml(w.data.title)} · 点击切换完成状态" data-action="toggle-planner-task" data-id="${w.id}" style="cursor:pointer;">
+              <span>${escapeHtml(w.data.title.replace(' (90分钟)', ''))}</span>
+              <span>${w.data.done ? '✅' : '⏳'}</span>
+            </div>
+          `).join('') : '<small style="font-size:10.5px;color:var(--muted);text-align:center;margin:auto;">休息日</small>'}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function bindWorkoutSlideEvents(container) {
+    if (!container) return;
+    container.querySelectorAll('.workout-slide-track').forEach(track => {
+      const thumb = track.querySelector('.workout-slide-thumb');
+      const workoutId = track.dataset.id;
+      if (!thumb || !workoutId) return;
+
+      let isDragging = false;
+      let startX = 0;
+      let maxDist = 0;
+
+      const startSlide = (clientX) => {
+        isDragging = true;
+        startX = clientX;
+        maxDist = track.clientWidth - thumb.clientWidth - 6;
+        thumb.style.transition = 'none';
+      };
+
+      const moveSlide = (clientX) => {
+        if (!isDragging || maxDist <= 0) return;
+        const delta = Math.max(0, Math.min(maxDist, clientX - startX));
+        thumb.style.transform = `translateX(${delta}px)`;
+      };
+
+      const endSlide = (clientX) => {
+        if (!isDragging) return;
+        isDragging = false;
+        const delta = Math.max(0, Math.min(maxDist, clientX - startX));
+        thumb.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)';
+        if (delta >= maxDist * 0.45) {
+          thumb.style.transform = `translateX(${maxDist}px)`;
+          scheduleWorkoutToDay(workoutId, isoDate());
+          setTimeout(() => {
+            thumb.style.transform = 'translateX(0px)';
+          }, 380);
+        } else {
+          thumb.style.transform = 'translateX(0px)';
+        }
+      };
+
+      thumb.addEventListener('mousedown', e => {
+        e.stopPropagation();
+        startSlide(e.clientX);
+        const onMouseMove = (ev) => moveSlide(ev.clientX);
+        const onMouseUp = (ev) => {
+          endSlide(ev.clientX);
+          document.removeEventListener('mousemove', onMouseMove);
+          document.removeEventListener('mouseup', onMouseUp);
+        };
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+      });
+
+      thumb.addEventListener('touchstart', e => {
+        if (e.touches.length > 0) startSlide(e.touches[0].clientX);
+      }, { passive: true });
+
+      thumb.addEventListener('touchmove', e => {
+        if (isDragging && e.touches.length > 0) moveSlide(e.touches[0].clientX);
+      }, { passive: true });
+
+      thumb.addEventListener('touchend', e => {
+        if (e.changedTouches.length > 0) endSlide(e.changedTouches[0].clientX);
+      });
+    });
+
+    container.querySelectorAll('.workout-slider-card').forEach(card => {
+      card.addEventListener('dragstart', e => {
+        const id = card.dataset.workoutId;
+        e.dataTransfer.setData('text/plain', id);
+        card.style.opacity = '0.5';
+      });
+      card.addEventListener('dragend', () => {
+        card.style.opacity = '1';
+      });
+    });
+  }
+
+  function bindPlannerWorkoutChipEvents(container) {
+    if (!container) return;
+    container.querySelectorAll('.planner-workout-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const id = chip.dataset.workoutId;
+        const targetDate = calState.selectedDate || isoDate();
+        scheduleWorkoutToDay(id, targetDate);
+      });
+
+      chip.addEventListener('dragstart', e => {
+        const id = chip.dataset.workoutId;
+        e.dataTransfer.setData('text/plain', id);
+        chip.style.opacity = '0.5';
+      });
+      chip.addEventListener('dragend', () => {
+        chip.style.opacity = '1';
+      });
+    });
+  }
+
+  function bindCalendarCellDropEvents() {
+    const grid = document.getElementById('plannerGridBody');
+    if (!grid) return;
+    grid.querySelectorAll('.cal-cell').forEach(cell => {
+      cell.addEventListener('dragover', e => {
+        e.preventDefault();
+        cell.classList.add('cal-drop-hover');
+      });
+      cell.addEventListener('dragleave', () => {
+        cell.classList.remove('cal-drop-hover');
+      });
+      cell.addEventListener('drop', e => {
+        e.preventDefault();
+        cell.classList.remove('cal-drop-hover');
+        const workoutId = e.dataTransfer.getData('text/plain');
+        if (workoutId && cell.dataset.date) {
+          scheduleWorkoutToDay(workoutId, cell.dataset.date);
+        }
+      });
+    });
+  }
+
   function renderFitness(){
     const s=fitnessStats();
     const allFitness = sortedRecords('fitness', false);
@@ -1254,9 +1529,9 @@ window.__SMART_PAGE__ = {
     alert.innerHTML=!today?'<div><strong>今天还没称重</strong><span>尽量在相似时间、相似状态下记录，关注 7 天平均线。</span></div>':planLeft?`<div><strong>本周计划还有 ${planLeft} 项</strong><span>不用追赶，选一项适合今天状态的完成。</span></div>`:'<div><strong>今天已记录，本周计划也完成了</strong><span>做得很好，记得给身体留恢复时间。</span></div>';
     
     drawWeightChart(s.records);
-    const donePlan=state.settings.weeklyPlan.filter(x=>x.done).length;
+    renderWorkoutSliderDock(); renderWorkoutWeekBoard(); const thisWeekWorkouts = state.records.filter(r => r.type === 'planner' && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name)))); const doneWorkouts = thisWeekWorkouts.filter(x => x.data.done).length; const progressEl = document.getElementById('planProgress'); if (progressEl) progressEl.textContent = '专项运动 · 已达成 ' + doneWorkouts + ' 次 (各90m)'; const donePlan = doneWorkouts;
     document.getElementById('planProgress').textContent=LANG==='en'?`${donePlan} / ${state.settings.weeklyPlan.length} completed`:`${donePlan} / ${state.settings.weeklyPlan.length} 已完成`;
-    document.getElementById('weeklyPlan').innerHTML=state.settings.weeklyPlan.length?state.settings.weeklyPlan.map(item=>{const isDefault=DEFAULT_PLAN.some(plan=>plan.id===item.id),title=isDefault?(LANG==='en'&&item.titleEn?item.titleEn:localizedHtml(item.title)):userHtml(item.title),note=isDefault?(LANG==='en'&&item.noteEn?item.noteEn:localizedHtml(item.note)):userHtml(item.note);return`<div class="plan-item ${item.done?'done':''}"><button class="check-btn ${item.done?'checked':''}" data-action="toggle-plan" data-id="${item.id}">${item.done?icon('i-check'):''}</button><span><strong>${title}</strong><small>${t(item.group)} · ${note}</small></span><button class="plan-delete" data-action="delete-plan" data-id="${item.id}" aria-label="${t('删除计划')}">${icon('i-trash')}</button></div>`;}).join(''):empty('还没有周计划，点击右上角新增一项');
+    if (document.getElementById('weeklyPlan')) document.getElementById('weeklyPlan').style.display = 'none';
     
     // 显示所有记录（包含历史记录、无体重或异常记录），支持用户删除和编辑
     document.getElementById('fitnessList').innerHTML=allFitness.length?allFitness.slice(0,30).map(recordRow).join(''):empty('记录体重和体脂，关注趋势而不是单日数字');
@@ -1657,6 +1932,7 @@ window.__SMART_PAGE__ = {
     }
 
     gridBody.innerHTML = html;
+    bindCalendarCellDropEvents();
   }
 
   function renderPlannerDayView(records) {
@@ -1805,6 +2081,7 @@ window.__SMART_PAGE__ = {
   }
 
   function renderPlanner(){
+    renderWorkoutSliderDock();
     const records=sortedRecords('planner'),today=isoDate(),weekEnd=shiftDate(6),filter=state.settings.plannerFilter;
     document.getElementById('plannerToday').textContent=records.filter(r=>r.date===today&&!r.data.done&&r.data.status!=='skipped').length;
     document.getElementById('plannerOverdue').textContent=records.filter(r=>r.date<today&&!r.data.done&&r.data.status!=='skipped').length;
@@ -2425,6 +2702,20 @@ window.__SMART_PAGE__ = {
           });
         }
 
+        if (duration >= 30 || /篮球|羽毛球|有氧|胸|背|腿|跑|球|健身|训练/.test(note)) {
+          const exHabit = state.habits.find(h => h.key === 'exercise' || (h.name && h.name.includes('运动')));
+          if (exHabit) {
+            if (!exHabit.entries) exHabit.entries = {};
+            exHabit.entries[date] = 1;
+            pushHabit(exHabit, date);
+          }
+          const pendingWorkout = state.records.find(r => r.type === 'planner' && r.date === date && !r.data.done && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
+          if (pendingWorkout) {
+            pendingWorkout.data.done = true;
+            pendingWorkout.data.status = 'done';
+            updateRemotePlan(pendingWorkout);
+          }
+        }
         cancelFitnessEdit();
       });
     }
@@ -2432,6 +2723,28 @@ window.__SMART_PAGE__ = {
     const fitnessCancelBtn = document.getElementById('fitnessCancelEditBtn');
     if (fitnessCancelBtn) {
       fitnessCancelBtn.addEventListener('click', cancelFitnessEdit);
+    }
+
+    const btnCalorieScanner = document.getElementById('btnOpenCalorieScanner');
+    if (btnCalorieScanner) {
+      btnCalorieScanner.addEventListener('click', () => {
+        if (typeof window.openCalorieScanner === 'function') {
+          window.openCalorieScanner((res) => {
+            const fForm = document.getElementById('fitnessForm');
+            if (fForm) {
+              if (fForm.elements.calories) {
+                fForm.elements.calories.value = res.total_calories || '';
+              }
+              if (fForm.elements.note) {
+                const cur = (fForm.elements.note.value || '').trim();
+                const mealTag = `[饮食] ${res.summary} (${res.total_calories}kcal)`;
+                fForm.elements.note.value = cur ? `${cur} · ${mealTag}` : mealTag;
+              }
+            }
+            toast(`已识别并填入「${res.summary}」(${res.total_calories} kcal)！`);
+          });
+        }
+      });
     }
 
     const taskEditForm = document.getElementById('taskEditForm');
@@ -2472,7 +2785,46 @@ window.__SMART_PAGE__ = {
     }
   }
 
-  function updateHabit(id,operation,value){const h=state.habits.find(x=>x.id===id);if(!h)return;const today=isoDate(),current=Number(h.entries[today]||0);if(operation==='plus')h.entries[today]=current+1;if(operation==='minus')h.entries[today]=Math.max(0,current-1);if(operation==='toggle')h.entries[today]=habitDone(h)?0:1;if(operation==='quick')h.entries[today]=habitDone(h)?0:Number(h.target||1);if(operation==='number')h.entries[today]=clamp(Number(value||0),0,9999);pushHabit(h,today);const justDone=habitDone(h),saved=saveState();renderAll();if(saved&&justDone){celebrate();const name=HABIT_DEFS.some(def=>def.key===h.key)||h.sample?translateText(h.name):h.name;toast(LANG==='en'?`${name} completed — nicely done`:`${h.name}，完成得漂亮`);}}
+  function updateHabit(id,operation,value){
+    const h=state.habits.find(x=>x.id===id);
+    if(!h)return;
+    const today=isoDate(),current=Number(h.entries[today]||0);
+    if(operation==='plus')h.entries[today]=current+1;
+    if(operation==='minus')h.entries[today]=Math.max(0,current-1);
+    if(operation==='toggle')h.entries[today]=habitDone(h)?0:1;
+    if(operation==='quick')h.entries[today]=habitDone(h)?0:Number(h.target||1);
+    if(operation==='number')h.entries[today]=clamp(Number(value||0),0,9999);
+    pushHabit(h,today);
+    const justDone=habitDone(h);
+
+    // 习惯联动日程与健身：如果运动习惯打卡完成，同步完成今日待办专项运动
+    if (justDone && (h.key === 'exercise' || (h.name && h.name.includes('运动')))) {
+      const pendingWorkout = state.records.find(r => r.type === 'planner' && r.date === today && !r.data.done && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
+      if (pendingWorkout) {
+        pendingWorkout.data.done = true;
+        pendingWorkout.data.status = 'done';
+        updateRemotePlan(pendingWorkout);
+      }
+      let fRec = state.records.find(r => r.type === 'fitness' && r.date === today);
+      if (fRec) {
+        if (!(Number(fRec.data.duration) >= 90)) {
+          fRec.data.duration = Math.max(Number(fRec.data.duration) || 0, 90);
+          updateRemoteFitness(fRec);
+        }
+      } else {
+        const latestW = (state.records.filter(r => r.type === 'fitness').sort((a,b)=>b.date.localeCompare(a.date))[0]?.data?.weight) || 65;
+        addRecord('fitness', today, { weight: latestW, bodyFat: null, calories: 500, duration: 90, note: '[习惯打卡] 专项运动达标' });
+      }
+    }
+
+    const saved=saveState();
+    renderAll();
+    if(saved&&justDone){
+      celebrate();
+      const name=HABIT_DEFS.some(def=>def.key===h.key)||h.sample?translateText(h.name):h.name;
+      toast(LANG==='en'?`${name} completed — nicely done`:`${h.name}，完成得漂亮`);
+    }
+  }
   function toggleTask(id){
     const task=state.records.find(r=>r.id===id&&r.type==='planner');
     if(!task) return;
@@ -2530,6 +2882,56 @@ window.__SMART_PAGE__ = {
         if (wp) {
           wp.done = true;
           linkedNotice += `，周计划【${wp.title}】已达标`;
+        }
+      }
+
+      // 3. 联动减脂健身 (fitness_logs): 增加 90 分钟运动时长与消耗卡路里
+      const isWorkout = task.data.category === 'workout' || WORKOUT_PRESETS.some(p => title.includes(p.name)) || /跑|运动|健身|训练|篮球|羽毛球|有氧|胸|背|腿/.test(title);
+      if (isWorkout) {
+        const durToAdd = Number(task.data.duration || 90);
+        const calToAdd = Number(task.data.calories || (WORKOUT_PRESETS.find(p => title.includes(p.name))?.calories || 500));
+        let fRec = state.records.find(r => r.type === 'fitness' && r.date === taskDate);
+        if (fRec) {
+          fRec.data.duration = (Number(fRec.data.duration) || 0) + durToAdd;
+          fRec.data.calories = (Number(fRec.data.calories) || 0) + calToAdd;
+          const woTag = `[完成] ${title}`;
+          if (!fRec.data.note) fRec.data.note = woTag;
+          else if (!fRec.data.note.includes(woTag)) fRec.data.note += ` · ${woTag}`;
+          updateRemoteFitness(fRec);
+        } else {
+          const latestWeight = (state.records.filter(r => r.type === 'fitness').sort((a,b)=>b.date.localeCompare(a.date))[0]?.data?.weight) || 65;
+          addRecord('fitness', taskDate, {
+            weight: latestWeight,
+            bodyFat: null,
+            calories: calToAdd,
+            duration: durToAdd,
+            note: `[完成] ${title}`
+          });
+        }
+        linkedNotice += `，健身运动时长 +${durToAdd}m (消耗 ${calToAdd}kcal)`;
+      }
+    } else {
+      // 取消完成时的反向联动
+      const isWorkout = task.data.category === 'workout' || WORKOUT_PRESETS.some(p => title.includes(p.name)) || /跑|运动|健身|训练|篮球|羽毛球|有氧|胸|背|腿/.test(title);
+      if (isWorkout) {
+        const durToSub = Number(task.data.duration || 90);
+        const calToSub = Number(task.data.calories || 500);
+        let fRec = state.records.find(r => r.type === 'fitness' && r.date === taskDate);
+        if (fRec) {
+          fRec.data.duration = Math.max(0, (Number(fRec.data.duration) || 0) - durToSub);
+          fRec.data.calories = Math.max(0, (Number(fRec.data.calories) || 0) - calToSub);
+          if (fRec.data.note) {
+            fRec.data.note = fRec.data.note.replace(` · [完成] ${title}`, '').replace(`[完成] ${title}`, '').trim();
+          }
+          updateRemoteFitness(fRec);
+        }
+        const anyOtherDone = state.records.some(r => r.id !== task.id && r.type === 'planner' && r.date === taskDate && r.data.done && (r.data.category === 'workout' || /跑|运动|健身|训练/.test(r.data.title)));
+        if (!anyOtherDone) {
+          const exHabit = state.habits.find(h => h.key === 'exercise' || (h.name && h.name.includes('运动')));
+          if (exHabit && exHabit.entries) {
+            exHabit.entries[taskDate] = 0;
+            pushHabit(exHabit, taskDate);
+          }
         }
       }
     }

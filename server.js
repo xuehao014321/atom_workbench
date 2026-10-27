@@ -13,13 +13,15 @@ const notifyRouter = require('./src/routes/notify');
 const shortcutRouter = require('./src/routes/shortcut');
 const financeRouter = require('./src/routes/finance');
 const plannerRouter = require('./src/routes/planner');
+const calorieRouter = require('./src/routes/calorie');
 
 const app = express();
 const port = process.env.PORT || 3000;
 
 // Middleware
 app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Mount Auth & Multi-Tenant Isolation Gate
@@ -34,6 +36,7 @@ app.use('/api', crudRouter);
 app.use('/api', calendarRouter);
 app.use('/api', voiceRouter);
 app.use('/api', notifyRouter);
+app.use('/api/fitness', calorieRouter);
 
 // Initialize DB schema & background cron jobs
 initDb();
