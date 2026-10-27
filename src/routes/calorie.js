@@ -8,11 +8,14 @@ const foodService = require('../services/food-calorie');
  */
 router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) => {
   try {
-    const { imageBase64, mimeType, hint, visualMetrics } = req.body || {};
+    const { imageBase64, mimeType, hint, textHint, dish, visualMetrics } = req.body || {};
+    const effectiveHint = (hint || textHint || dish || '').trim();
+    console.log(`[calorie router] scan request: hint="${effectiveHint}", hasImage=${!!imageBase64}, deepseekKey=${!!process.env.DEEPSEEK_API_KEY}`);
+
     const result = await foodService.analyzeFoodImage({
       imageBase64,
       mimeType: mimeType || 'image/jpeg',
-      hint: hint || '',
+      hint: effectiveHint,
       visualMetrics: visualMetrics || null
     });
 

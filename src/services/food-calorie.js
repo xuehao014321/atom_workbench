@@ -11,6 +11,25 @@ const http = require('http');
 const { URL } = require('url');
 
 // Comprehensive Nutrition Database (per 100g standard reference)
+// Ensure environment variables are loaded
+if (!process.env.DEEPSEEK_API_KEY) {
+  try {
+    const envPath = path.join(__dirname, '../../.env');
+    if (fs.existsSync(envPath)) {
+      const envContent = fs.readFileSync(envPath, 'utf-8');
+      envContent.split(/\r?\n/).forEach(line => {
+        const trimmed = line.trim();
+        if (trimmed && !trimmed.startsWith('#') && trimmed.includes('=')) {
+          const idx = trimmed.indexOf('=');
+          const key = trimmed.slice(0, idx).trim();
+          const val = trimmed.slice(idx + 1).trim().replace(/^['"](.*)['"]$/, '$1');
+          if (!process.env[key]) process.env[key] = val;
+        }
+      });
+    }
+  } catch (_) {}
+}
+
 const NUTRITION_DB = {
   // 优质蛋白质类
   '鸡胸肉': { calories: 133, protein: 31.0, carbs: 0.0, fat: 2.5, unit: 'g', stdPortion: 180, desc: '香煎/水煮鸡胸肉' },
@@ -247,7 +266,7 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
         'Authorization': `Bearer ${deepseekKey}`,
         'Content-Length': Buffer.byteLength(payload)
       },
-      timeout: 8000
+      timeout: 15000
     };
 
     const aiResult = await new Promise((resolve) => {
@@ -259,17 +278,35 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
           try {
             const body = JSON.parse(data);
             const content = body.choices?.[0]?.message?.content;
-            if (!content) return resolve(null);
-            const cleanJson = content.replace(/```json/g, '').replace(/```/g, '').trim();
-            const parsed = JSON.parse(cleanJson);
+            if (!content) {
+              console.warn('[FoodCalorieService] DeepSeek empty response content:', data);
+              return resolve(null);
+            }
+            // Strip possible thinking tags (<think>...</think>)
+            const withoutThinking = content.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+            // Robust JSON extraction matching first outer { ... }
+            const jsonMatch = withoutThinking.match(/\{[\s\S]*\}/);
+            if (!jsonMatch) {
+              console.warn('[FoodCalorieService] No JSON structure found in DeepSeek output:', withoutThinking);
+              return resolve(null);
+            }
+            const parsed = JSON.parse(jsonMatch[0]);
             resolve(parsed);
           } catch (e) {
+            console.warn('[FoodCalorieService] Failed to parse DeepSeek JSON:', e.message, data);
             resolve(null);
           }
         });
       });
-      req.on('error', () => resolve(null));
-      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.on('error', (err) => {
+        console.warn('[FoodCalorieService] HTTP request error:', err.message);
+        resolve(null);
+      });
+      req.on('timeout', () => {
+        console.warn('[FoodCalorieService] DeepSeek request timed out');
+        req.destroy();
+        resolve(null);
+      });
       req.write(payload);
       req.end();
     });
