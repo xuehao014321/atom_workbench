@@ -276,6 +276,7 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
 
     if (aiResult && aiResult.summary && aiResult.total_calories) {
       aiResult.success = true;
+      aiResult.engine = 'DeepSeek-V3 实时智能解析';
       aiResult.recognized_at = new Date().toISOString();
       return aiResult;
     }
@@ -378,6 +379,7 @@ async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '
 
     if (aiResult && aiResult.summary && aiResult.total_calories) {
       aiResult.success = true;
+      aiResult.engine = '多模态 Vision 图像直读';
       aiResult.recognized_at = new Date().toISOString();
       return aiResult;
     }

@@ -332,7 +332,9 @@
   }
 
   function renderResult(data) {
-    document.getElementById('calorieMealTitle').textContent = data.summary || '餐食识别结果';
+    const engineText = data.engine || (data.visual_metrics ? '视觉色谱像素反推' : 'DeepSeek 智能解析');
+    const safeSummary = String(data.summary || '餐食识别结果').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+    document.getElementById('calorieMealTitle').innerHTML = `${safeSummary} <span style="font-size:11px;font-weight:600;color:#16a34a;background:#eef8f1;border:1px solid #c2e9ca;padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;">⚡ ${engineText}</span>`;
     document.getElementById('calorieMealTime').textContent = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
     document.getElementById('calorieTotalBadge').textContent = `${data.total_calories} kcal`;
     document.getElementById('calorieProteinVal').textContent = `${data.macros.protein}g`;
