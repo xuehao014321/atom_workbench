@@ -3984,6 +3984,7 @@ window.__SMART_PAGE__ = {
 
   // ---- 认证门禁与多账号/游客沙盒回调对接 ---- //
   window.onAtomAuthSuccess = function(user) {
+    try {
     LOCAL_ONLY = false;
     STORAGE_KEY = getActiveStorageKey();
     state = loadState();
@@ -4003,6 +4004,7 @@ window.__SMART_PAGE__ = {
     if (window.FinanceWorkbench) {
       if (typeof window.FinanceWorkbench.init === 'function') window.FinanceWorkbench.init();
       else if (typeof window.FinanceWorkbench.refresh === 'function') window.FinanceWorkbench.refresh();
+    } } catch (e) { console.error('[auth] onAtomAuthSuccess error:', e); } if (0) {
     }
   };
 

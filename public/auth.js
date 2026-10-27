@@ -17,6 +17,8 @@
 
   const initialGuest = sessionStorage.getItem(GUEST_MODE_KEY) === '1';
   const hasToken = Boolean(localStorage.getItem(TOKEN_KEY));
+  let lastAuthSuccessTime = 0;
+  let authDebounceTimer = null;
 
   window.ATOM_AUTH = {
     initialized: false,
@@ -92,14 +94,21 @@
 
     const response = await nativeFetch(input, init);
 
-    // 3. 非 /api/auth/ 返回 401 时，自动唤起锁屏门禁
+    // 3. 非 /api/auth/ 返回 401 时，自动唤起锁屏门禁 (带防抖与刚登录保护)
     if (isApi && !isAuthApi && response.status === 401 && !window.ATOM_AUTH.isGuest) {
-      window.ATOM_AUTH.authenticated = false;
-      window.ATOM_AUTH.user = null;
-      if (typeof window.onAtomAuthRequired === 'function') {
-        window.onAtomAuthRequired();
+      if (Date.now() - lastAuthSuccessTime < 3500) {
+        console.warn('[auth] 忽略刚完成认证时的瞬态 401 并发竞争响应');
+      } else {
+        window.ATOM_AUTH.authenticated = false;
+        window.ATOM_AUTH.user = null;
+        if (typeof window.onAtomAuthRequired === 'function') {
+          window.onAtomAuthRequired();
+        }
+        clearTimeout(authDebounceTimer);
+        authDebounceTimer = setTimeout(() => {
+          openLoginGate('login');
+        }, 120);
       }
-      openLoginGate('login');
     }
 
     return response;
@@ -129,6 +138,9 @@
     gate.id = 'authGateBackdrop';
     gate.className = 'auth-gate-backdrop';
     gate.hidden = true;
+    gate.style.setProperty('display', 'none', 'important');
+    gate.style.setProperty('pointer-events', 'none', 'important');
+    gate.style.setProperty('visibility', 'hidden', 'important');
     gate.innerHTML = `
       <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authCardTitle">
         <div class="auth-brand-header">
@@ -195,6 +207,9 @@
     modal.id = 'authAccountModal';
     modal.className = 'auth-account-modal';
     modal.hidden = true;
+    modal.style.setProperty('display', 'none', 'important');
+    modal.style.setProperty('pointer-events', 'none', 'important');
+    modal.style.setProperty('visibility', 'hidden', 'important');
     modal.innerHTML = `
       <section class="auth-account-sheet" role="dialog" aria-modal="true" aria-labelledby="authAccountModalTitle">
         <div class="auth-account-head">
@@ -319,7 +334,14 @@
     const mode = !window.ATOM_AUTH.initialized ? 'init' : (preferredMode || 'login');
     setGateMode(mode);
     const gate = document.getElementById('authGateBackdrop');
-    if (gate) gate.hidden = false;
+    if (gate) {
+      gate.hidden = false;
+      gate.style.setProperty('display', 'flex', 'important');
+      gate.style.setProperty('pointer-events', 'auto', 'important');
+      gate.style.setProperty('visibility', 'visible', 'important');
+      gate.style.setProperty('opacity', '1', 'important');
+    }
+    document.body.classList.add('auth-locked');
     setTimeout(() => {
       document.getElementById('authUsernameInput')?.focus();
     }, 60);
@@ -327,7 +349,14 @@
 
   function closeLoginGate() {
     const gate = document.getElementById('authGateBackdrop');
-    if (gate) gate.hidden = true;
+    if (gate) {
+      gate.hidden = true;
+      gate.style.setProperty('display', 'none', 'important');
+      gate.style.setProperty('pointer-events', 'none', 'important');
+      gate.style.setProperty('visibility', 'hidden', 'important');
+      gate.style.setProperty('opacity', '0', 'important');
+    }
+    document.body.classList.remove('auth-locked');
   }
 
   function renderUserBadges() {
@@ -409,11 +438,21 @@
     }
 
     modal.hidden = false;
+    modal.style.setProperty('display', 'flex', 'important');
+    modal.style.setProperty('pointer-events', 'auto', 'important');
+    modal.style.setProperty('visibility', 'visible', 'important');
+    modal.style.setProperty('opacity', '1', 'important');
   }
 
   function closeAccountModal() {
     const modal = document.getElementById('authAccountModal');
-    if (modal) modal.hidden = true;
+    if (modal) {
+      modal.hidden = true;
+      modal.style.setProperty('display', 'none', 'important');
+      modal.style.setProperty('pointer-events', 'none', 'important');
+      modal.style.setProperty('visibility', 'hidden', 'important');
+      modal.style.setProperty('opacity', '0', 'important');
+    }
   }
 
   async function loadOwnerUsersList() {
@@ -540,6 +579,7 @@
         window.ATOM_AUTH.authenticated = true;
         window.ATOM_AUTH.isGuest = false;
         window.ATOM_AUTH.user = data.user;
+        lastAuthSuccessTime = Date.now();
 
         closeLoginGate();
         renderUserBadges();
@@ -667,6 +707,7 @@
           window.ATOM_AUTH.authenticated = true;
           window.ATOM_AUTH.isGuest = false;
           window.ATOM_AUTH.user = data.user;
+          lastAuthSuccessTime = Date.now();
           localStorage.setItem(USER_CACHE_KEY, JSON.stringify(data.user));
           closeLoginGate();
           renderUserBadges();

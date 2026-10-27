@@ -16,6 +16,9 @@
 
 .auth-gate-backdrop[hidden] {
   display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
 }
 
 .auth-card {
@@ -370,6 +373,9 @@
 
 .auth-account-modal[hidden] {
   display: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
 }
 
 .auth-account-sheet {
