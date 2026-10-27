@@ -166,6 +166,83 @@ function heuristicAnalyze(hint = '') {
   return assembleMealData(def.summary, def.items, def.advice);
 }
 
+async function analyzeWithDeepSeek(hint) {
+  const deepseekKey = process.env.DEEPSEEK_API_KEY;
+  if (!deepseekKey || !hint) return null;
+  const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+
+  try {
+    const prompt = `你是一位顶尖运动营养师。用户吃了这道餐食："${hint}"。
+请估算其组成食材、克重、卡路里(kcal)以及三大营养素(蛋白质、碳水、脂肪，单位克)。
+请务必以纯JSON格式返回，不要包含markdown标签：
+{
+  "summary": "简短菜品名称",
+  "total_calories": 500,
+  "macros": { "protein": 40.0, "carbs": 50.0, "fat": 12.0 },
+  "items": [
+    { "name": "食材名称", "portion": "150g", "grams": 150, "calories": 200, "protein": 30.0, "carbs": 2.0, "fat": 4.0, "desc": "食材说明" }
+  ],
+  "advice": "针对减脂或增肌的饮食点评与建议"
+}`;
+
+    const payload = JSON.stringify({
+      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+      messages: [
+        { role: 'user', content: prompt }
+      ],
+      max_tokens: 800,
+      temperature: 0.2
+    });
+
+    const parsedUrl = new URL(baseUrl.replace(/\/+$/, '') + '/chat/completions');
+    const options = {
+      hostname: parsedUrl.hostname,
+      port: parsedUrl.port || 443,
+      path: parsedUrl.pathname + parsedUrl.search,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${deepseekKey}`,
+        'Content-Length': Buffer.byteLength(payload)
+      },
+      timeout: 8000
+    };
+
+    const aiResult = await new Promise((resolve) => {
+      const client = parsedUrl.protocol === 'http:' ? http : https;
+      const req = client.request(options, (res) => {
+        let data = '';
+        res.on('data', chunk => { data += chunk; });
+        res.on('end', () => {
+          try {
+            const body = JSON.parse(data);
+            const content = body.choices?.[0]?.message?.content;
+            if (!content) return resolve(null);
+            const cleanJson = content.replace(/```json/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(cleanJson);
+            resolve(parsed);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      });
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.write(payload);
+      req.end();
+    });
+
+    if (aiResult && aiResult.summary && aiResult.total_calories) {
+      aiResult.success = true;
+      aiResult.recognized_at = new Date().toISOString();
+      return aiResult;
+    }
+  } catch (err) {
+    console.warn('[FoodCalorieService] DeepSeek analyze error:', err.message);
+  }
+  return null;
+}
+
 /**
  * Call external Vision AI model if API key exists, otherwise fallback to heuristic
  */
@@ -174,6 +251,10 @@ async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '
   const visionApiUrl = process.env.VISION_API_URL || 'https://api.openai.com/v1/chat/completions';
 
   if (!visionApiKey || !imageBase64) {
+    if (hint && process.env.DEEPSEEK_API_KEY) {
+      const dsResult = await analyzeWithDeepSeek(hint);
+      if (dsResult) return dsResult;
+    }
     return heuristicAnalyze(hint);
   }
 
