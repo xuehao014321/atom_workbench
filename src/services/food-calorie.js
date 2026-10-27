@@ -246,13 +246,18 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
   "advice": "针对减脂或增肌的饮食点评与建议"
 }`;
 
+    const startTime = Date.now();
+    console.log(`[AI-Calorie-Scan] 🤖 正在发起 DeepSeek 请求 [模型: ${process.env.DEEPSEEK_MODEL || 'deepseek-flash'}]...`);
+
     const payload = JSON.stringify({
-      model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+      model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
       messages: [
+        { role: 'system', content: '你是一位顶尖运动营养师与食物智能分析AI。请务必以纯JSON格式返回，不要包含markdown代码块。' },
         { role: 'user', content: prompt }
       ],
-      max_tokens: 800,
-      temperature: 0.2
+      thinking: { type: 'enabled' },
+      reasoning_effort: 'high',
+      stream: false
     });
 
     const parsedUrl = new URL(baseUrl.replace(/\/+$/, '') + '/chat/completions');
@@ -266,7 +271,7 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
         'Authorization': `Bearer ${deepseekKey}`,
         'Content-Length': Buffer.byteLength(payload)
       },
-      timeout: 15000
+      timeout: 30000
     };
 
     const aiResult = await new Promise((resolve) => {
@@ -275,11 +280,19 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
         let data = '';
         res.on('data', chunk => { data += chunk; });
         res.on('end', () => {
+          const duration = Date.now() - startTime;
           try {
             const body = JSON.parse(data);
-            const content = body.choices?.[0]?.message?.content;
+            const message = body.choices?.[0]?.message;
+            const content = message?.content;
+            const reasoning = message?.reasoning_content;
+
+            if (reasoning) {
+              console.log(`[AI-Calorie-Scan] 💡 [DeepSeek 深度思考过程 (${duration}ms)]:\n${reasoning.slice(0, 300)}...`);
+            }
+
             if (!content) {
-              console.warn('[FoodCalorieService] DeepSeek empty response content:', data);
+              console.warn('[AI-Calorie-Scan] ⚠️ DeepSeek 返回内容为空:', data);
               return resolve(null);
             }
             // Strip possible thinking tags (<think>...</think>)
@@ -287,23 +300,28 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
             // Robust JSON extraction matching first outer { ... }
             const jsonMatch = withoutThinking.match(/\{[\s\S]*\}/);
             if (!jsonMatch) {
-              console.warn('[FoodCalorieService] No JSON structure found in DeepSeek output:', withoutThinking);
+              console.warn('[AI-Calorie-Scan] ⚠️ DeepSeek 输出中未检测到有效 JSON:', withoutThinking);
               return resolve(null);
             }
             const parsed = JSON.parse(jsonMatch[0]);
+            console.log(`[AI-Calorie-Scan] ⚡ DeepSeek-Flash 响应成功! 耗时: ${duration}ms`);
+            console.log(`[AI-Calorie-Scan] 🍲 菜品: ${parsed.summary || '未知'} | 总热量: ${parsed.total_calories} kcal`);
+            if (Array.isArray(parsed.items)) {
+              console.log(`[AI-Calorie-Scan] 📋 拆解食材 (${parsed.items.length}项): ${parsed.items.map(it => `${it.name}(${it.portion || it.grams + 'g'}): ${it.calories}kcal`).join(', ')}`);
+            }
             resolve(parsed);
           } catch (e) {
-            console.warn('[FoodCalorieService] Failed to parse DeepSeek JSON:', e.message, data);
+            console.warn('[AI-Calorie-Scan] ⚠️ 解析 DeepSeek JSON 失败:', e.message);
             resolve(null);
           }
         });
       });
       req.on('error', (err) => {
-        console.warn('[FoodCalorieService] HTTP request error:', err.message);
+        console.warn('[AI-Calorie-Scan] ❌ 网络请求失败:', err.message);
         resolve(null);
       });
       req.on('timeout', () => {
-        console.warn('[FoodCalorieService] DeepSeek request timed out');
+        console.warn('[AI-Calorie-Scan] ⏱️ DeepSeek 请求超时 (30s)');
         req.destroy();
         resolve(null);
       });
@@ -313,7 +331,7 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
 
     if (aiResult && aiResult.summary && aiResult.total_calories) {
       aiResult.success = true;
-      aiResult.engine = 'DeepSeek-V3 实时智能解析';
+      aiResult.engine = 'DeepSeek-Flash 实时智能解析';
       aiResult.recognized_at = new Date().toISOString();
       return aiResult;
     }

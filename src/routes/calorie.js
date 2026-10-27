@@ -10,7 +10,12 @@ router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) =
   try {
     const { imageBase64, mimeType, hint, textHint, dish, visualMetrics } = req.body || {};
     const effectiveHint = (hint || textHint || dish || '').trim();
-    console.log(`[calorie router] scan request: hint="${effectiveHint}", hasImage=${!!imageBase64}, deepseekKey=${!!process.env.DEEPSEEK_API_KEY}`);
+
+    console.log('\n================================================================================');
+    console.log(`[AI-Calorie-Scan] 🔔 收到客户端识别请求 | 时间: ${new Date().toLocaleTimeString('zh-CN')}`);
+    console.log(`[AI-Calorie-Scan] 📝 菜品描述 (hint): "${effectiveHint || '(未输入文字，走视觉/通用估算)'}"`);
+    console.log(`[AI-Calorie-Scan] 📸 图片数据: ${imageBase64 ? `已上传 Base64 (${Math.round(imageBase64.length / 1024)} KB)` : '未提供图片'}`);
+    console.log(`[AI-Calorie-Scan] 🔑 DEEPSEEK_KEY: ${process.env.DEEPSEEK_API_KEY ? '已配置 (正常)' : '❌ 未配置'}`);
 
     const result = await foodService.analyzeFoodImage({
       imageBase64,
@@ -19,9 +24,13 @@ router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) =
       visualMetrics: visualMetrics || null
     });
 
+    console.log(`[AI-Calorie-Scan] ✅ 最终返回引擎: [${result.engine || '默认营养库'}]`);
+    console.log('================================================================================\n');
+
     res.json(result);
   } catch (err) {
-    console.error('[calorie router] scan error:', err);
+    console.error('\n[AI-Calorie-Scan] ❌ 处理异常:', err.message);
+    console.log('================================================================================\n');
     res.status(500).json({
       success: false,
       error: '拍照识别热量失败，请稍后重试',
