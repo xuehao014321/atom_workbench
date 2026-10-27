@@ -46,11 +46,21 @@ app.use(express.json({ limit: '25mb' }));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Global request logger for scan / calorie endpoints
+app.use((req, res, next) => {
+  if (req.url.includes('calorie') || req.url.includes('scan')) {
+    console.log(`[Express Incoming Request] ${new Date().toLocaleTimeString()} -> ${req.method} ${req.originalUrl}`);
+  }
+  next();
+});
+
 // Mount Auth & Multi-Tenant Isolation Gate
 app.use('/api/auth', authRouter);
 app.use('/api/shortcut', shortcutRouter);
 app.use('/api/fitness', calorieRouter);
 app.use('/api', calorieRouter);
+app.use('/fitness', calorieRouter);
+app.use('/', calorieRouter);
 app.use('/api', authMiddleware);
 
 // Mount Protected API Routes
