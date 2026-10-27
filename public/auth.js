@@ -19,7 +19,7 @@
   const hasToken = Boolean(localStorage.getItem(TOKEN_KEY));
 
   window.ATOM_AUTH = {
-    initialized: true,
+    initialized: false,
     authenticated: Boolean(hasToken && cachedUser && !initialGuest),
     isGuest: initialGuest,
     user: initialGuest ? null : cachedUser,
@@ -481,8 +481,11 @@
     });
 
     document.getElementById('authSwitchModeBtn')?.addEventListener('click', () => {
-      if (currentGateMode === 'login') setGateMode('register');
-      else setGateMode('login');
+      if (currentGateMode === 'login') {
+        setGateMode(!window.ATOM_AUTH.initialized ? 'init' : 'register');
+      } else {
+        setGateMode('login');
+      }
     });
 
     document.getElementById('authEnterGuestBtn')?.addEventListener('click', () => {
