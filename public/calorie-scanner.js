@@ -153,12 +153,25 @@
     }
     const viewfinder = document.getElementById('calorieViewfinder');
     const previewImg = document.getElementById('caloriePreviewImg');
+    const hintInput = document.getElementById('calorieHintInput');
+    const startScanBtn = document.getElementById('btnStartScan');
     try {
       const compressedBase64 = await compressImage(file);
       selectedBase64 = compressedBase64;
       previewImg.src = compressedBase64;
       viewfinder.classList.add('has-image');
-      performScan();
+
+      if (hintInput && hintInput.value.trim()) {
+        performScan();
+      } else {
+        if (startScanBtn) {
+          startScanBtn.innerHTML = '<span>🚀 开始智能解析 (可先补充菜品)</span>';
+        }
+        if (hintInput) {
+          hintInput.placeholder = '📸 照片已载入！在此输入菜品（如：牛肉面），识别更精准';
+          hintInput.focus();
+        }
+      }
     } catch (err) {
       console.error('Image compression failed:', err);
       alert('图片处理失败，请重试');
@@ -275,7 +288,7 @@
 
     viewfinder.classList.add('is-scanning');
     startScanBtn.disabled = true;
-    startScanBtn.innerHTML = '<span>⏳ 识别中...</span>';
+    startScanBtn.innerHTML = '<span>⚡ 正在调用 DeepSeek-V3 解析...</span>';
 
     try {
       const reqHeaders = {
@@ -284,7 +297,9 @@
       };
       const reqBody = JSON.stringify({
         imageBase64: selectedBase64 || '',
-        hint: hint
+        hint: hint,
+        textHint: hint,
+        visualMetrics: window.__LAST_FOOD_VISUAL_STATS__ || null
       });
 
       // 弹性双路由保障：优先请求 /api/fitness/ai-calorie-scan，404时自动降级到 /api/ai-calorie-scan
@@ -306,11 +321,13 @@
       if (resp.ok) {
         data = await resp.json();
       } else {
-        data = await clientFallbackAnalyze(hint, window.__LAST_FOOD_VISUAL_STATS__);
+        const errDetail = await resp.text().catch(() => '');
+        console.warn(`[CalorieScanner] Server returned HTTP ${resp.status}:`, errDetail);
+        throw new Error(`服务器响应 HTTP ${resp.status}`);
       }
 
       if (!data || !data.success) {
-        data = await clientFallbackAnalyze(hint, window.__LAST_FOOD_VISUAL_STATS__);
+        throw new Error('未获取到有效营养数据');
       }
 
       currentResult = data;
@@ -318,8 +335,9 @@
       resultCard.classList.add('active');
       applyBtn.style.display = 'flex';
     } catch (err) {
-      console.warn('Backend scan fallback to local engine:', err);
+      console.warn('Backend scan failed, running client fallback:', err);
       const fallbackData = await clientFallbackAnalyze(hint, window.__LAST_FOOD_VISUAL_STATS__);
+      fallbackData.advice = `⚠️ 提示：${err.message || '网络连接异常'}。已启用离线视觉反推。请按 Ctrl+F5 刷新网页加载最新版本！`;
       currentResult = fallbackData;
       renderResult(fallbackData);
       resultCard.classList.add('active');
