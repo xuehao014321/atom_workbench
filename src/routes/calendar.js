@@ -21,7 +21,7 @@ router.get('/calendar.ics', (req, res) => {
             : names.has('category')
                 ? "COALESCE(NULLIF(category, ''), '生活')"
                 : "COALESCE(NULLIF(list, ''), '生活')";
-        let taskSql = `SELECT *, ${categorySql} AS calendar_category FROM planner_tasks WHERE (done = 0 OR date >= date('now', '-60 days'))`;
+        let taskSql = `SELECT *, ${categorySql} AS calendar_category FROM planner_tasks WHERE (done = 0 OR date >= date('now', '-90 days'))`;
         const params = [];
         if (filterCat) {
             taskSql += ` AND ${categorySql} = ?`;
@@ -124,7 +124,12 @@ router.get('/calendar.ics', (req, res) => {
 
                 const cat = task.calendar_category || '生活';
                 const catIcon = categoryIcons[cat] || '📌';
-                const isCompleted = task.done === 1 || task.done === true || task.done === '1';
+                const isCompleted = task.done === 1 || task.done === true || task.done === '1' || task.status === 'done';
+                const isSkipped = !isCompleted && task.status === 'skipped';
+                const skipReason = String(task.skip_reason || '').trim();
+                const skipType = String(task.skip_type || '').trim();
+                const todayIso = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+                const isOverdue = !isCompleted && !isSkipped && task.date < todayIso;
                 let rawTitle = task.title || '日程待办';
                 
                 // 如果标题里还没有前置分类标签或 emoji，自动补上生动的分类标识
@@ -132,8 +137,18 @@ router.get('/calendar.ics', (req, res) => {
                 if (!rawTitle.startsWith('[') && !rawTitle.startsWith('【') && !rawTitle.startsWith('📚') && !rawTitle.startsWith('🌿') && !rawTitle.startsWith('💼')) {
                     decoratedTitle = `${catIcon} [${cat}] ${rawTitle}`;
                 }
-                if (isCompleted && !decoratedTitle.startsWith('✅')) {
-                    decoratedTitle = `✅ ${decoratedTitle}`;
+                if (isCompleted) {
+                    if (!decoratedTitle.startsWith('✅')) {
+                        decoratedTitle = `✅ [已完成] ${decoratedTitle}`;
+                    }
+                } else if (isSkipped) {
+                    const skipIcon = skipType === 'subjective' ? '🥀' : '🍃';
+                    const reasonBadge = skipReason ? `未达成·${skipReason}` : '今日翻篇';
+                    decoratedTitle = `${skipIcon} [${reasonBadge}] ${decoratedTitle}`;
+                } else if (isOverdue) {
+                    decoratedTitle = `⚠️ [待复盘] ${decoratedTitle}`;
+                } else {
+                    decoratedTitle = `⏳ ${decoratedTitle}`;
                 }
 
                 const cleanTitle = decoratedTitle.replace(/[\r\n]/g, ' ').replace(/,/g, '\\,');
@@ -176,9 +191,15 @@ router.get('/calendar.ics', (req, res) => {
                 }
                 ics.push(`SUMMARY:${cleanTitle}`);
                 ics.push(`CATEGORIES:${cat}`);
-                ics.push(isCompleted ? 'STATUS:COMPLETED' : 'STATUS:CONFIRMED');
+                // RFC 5545 VEVENT legal status: CONFIRMED or TENTATIVE (never COMPLETED, which hides VEVENT in iOS Calendar)
+                ics.push(isSkipped ? 'STATUS:TENTATIVE' : 'STATUS:CONFIRMED');
                 
-                let descText = cleanNote;
+                const statusLine = isCompleted
+                    ? '状态: ✅ 已完成打卡'
+                    : isSkipped
+                        ? `状态: ${skipType === 'subjective' ? '🥀 未能坚持' : '🍃 客观受阻'} (${skipReason || '今日翻篇'})`
+                        : (isOverdue ? '状态: ⚠️ 已逾期 (点击工作台可一键归因翻篇)' : '状态: ⏳ 待完成');
+                let descText = statusLine + (cleanNote ? `\\n备注: ${cleanNote}` : '');
                 if (startTime) {
                     let timeDisplay = startTime;
                     if (endTime) timeDisplay += ` - ${endTime}`;
@@ -188,13 +209,13 @@ router.get('/calendar.ics', (req, res) => {
                         const durHuman = (h > 0 ? `${h}小时` : '') + (m > 0 ? `${m}分钟` : '');
                         timeDisplay += ` (持续 ${durHuman || duration + '分钟'})`;
                     }
-                    descText = `时间: ${timeDisplay}${descText ? '\\n' + descText : ''}`;
+                    descText = `时间: ${timeDisplay}\\n${descText}`;
                 }
                 if (descText) ics.push(`DESCRIPTION:${descText}`);
                 ics.push(`URL:https://your-atom-server.example.com`);
 
-                // 15-minute advance alarm for iPhone (only if reminder is on and task is not completed)
-                const shouldRemind = !isCompleted && (task.remind === 1 || task.remind === true || task.remind === '1');
+                // 15-minute advance alarm for iPhone (only if reminder is on and task is still pending)
+                const shouldRemind = !isCompleted && !isSkipped && (task.remind === 1 || task.remind === true || task.remind === '1');
                 if (shouldRemind) {
                     ics.push('BEGIN:VALARM');
                     ics.push('TRIGGER:-PT15M');

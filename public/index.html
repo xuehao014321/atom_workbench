@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>日常集 · ATOM LAB</title>
-  <link rel="stylesheet" href="/style.css?v=33">
+  <link rel="stylesheet" href="/style.css?v=53">
   <link rel="stylesheet" href="/finance.css?v=4">
-  <link rel="stylesheet" href="/auth.css?v=1">
+  <link rel="stylesheet" href="/auth.css?v=2">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#EAEAEF">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
@@ -164,11 +164,11 @@
             </form></article>
           </div>
           <div class="module-main">
-            <div class="metric-row"><article class="metric"><span>当前体重</span><strong id="latestWeight">60 kg</strong></article><article class="metric"><span>距离目标</span><strong id="weightRemain">10 斤</strong></article><article class="metric"><span>当前 BMI</span><strong id="currentBmi">22.0</strong></article></div>
+            <div class="metric-row"><article class="metric" data-action="quick-realtime-weight" style="cursor:pointer;position:relative;" title="点击直接修改当前实时体重"><span>当前体重 <i style="font-style:normal;font-size:11px;color:var(--plum);background:var(--plum-soft);padding:1px 6px;border-radius:99px;margin-left:4px;">✏️ 实时改重</i></span><strong id="latestWeight">60 kg</strong></article><article class="metric"><span>距离目标</span><strong id="weightRemain">10 斤</strong></article><article class="metric"><span>当前 BMI</span><strong id="currentBmi">22.0</strong></article></div>
             <article class="panel target-progress"><div class="panel-head"><div><p class="eyebrow">目标进度</p><h2 id="fitnessEstimate">稳稳向 55 kg 前进</h2></div><span id="fitnessPercent">0%</span></div><div class="large-progress sage-bar"><span id="fitnessProgressBar"></span></div><div class="progress-label"><span id="fitnessStartText">起点 60 kg</span><span id="fitnessTargetText">目标 55 kg</span></div><p class="health-note" id="calorieAdvice"></p></article>
             <article class="panel"><div class="panel-head"><div><p class="eyebrow">体重趋势</p><h2>日波动与 7 天平均</h2></div><div class="legend-inline"><span><i class="dot-weight"></i>体重</span><span><i class="dot-average"></i>7 日平均</span></div></div><div class="line-chart-wrap"><svg class="line-chart" id="weightChart" preserveAspectRatio="xMidYMid meet" viewBox="0 0 760 280"></svg></div></article>
             <article class="panel"><div class="panel-head"><div><p class="eyebrow">本周计划</p><h2>运动与三餐安排</h2></div><div class="panel-actions"><span class="mini-note" id="planProgress"></span><button class="btn ghost compact" data-action="open-plan-settings"><svg><use href="#i-plus"/></svg>新增计划</button></div></div><div class="weekly-plan" id="weeklyPlan"></div></article>
-            <article class="panel"><div class="panel-head"><div><p class="eyebrow">身体日志</p><h2>最近记录</h2></div></div><div class="record-list" id="fitnessList"></div></article>
+            <article class="panel"><div class="panel-head"><div><p class="eyebrow">身体日志 · 点击 ✏️ 可改任意历史体重，点击 🗑 立即删除</p><h2>最近记录</h2></div><div class="panel-actions"><button class="btn ghost compact" type="button" data-action="clean-bogus-fitness" title="一键清除 0kg 异常记录与内置示例数据">🧹 清理异常/示例</button></div></div><div class="record-list" id="fitnessList"></div></article>
           </div>
         </div>
       </section>
@@ -402,7 +402,7 @@
               <!-- 兼容占位元素 -->
               <div class="week-strip" id="weekStrip" style="display:none;"></div>
             </article>
-            <article class="panel"><div class="panel-head" style="flex-wrap:wrap; gap:0.5rem;"><div><p class="eyebrow">智能清单</p><h2>我的提醒事项</h2></div><div class="filter-chips" id="plannerFilters"><button class="active" data-planner-filter="all">全部</button><button data-planner-filter="today">今天</button><button data-planner-filter="scheduled">计划内</button><button data-planner-filter="done">已完成</button></div><div style="margin-left:auto; display:flex; gap:0.4rem; align-items:center;"><button class="btn ghost compact" id="btnExportCalendar" type="button" style="font-size:0.75rem; padding:4px 10px;" title="按分类订阅到 iPhone 日历">📅 同步 iPhone 日历</button><button class="btn ghost compact" id="btnPlannerWinNotify" onclick="window.testWindowsNotificationDirect()" type="button" style="font-size:0.75rem; padding:4px 10px;">🔔 开启系统提醒</button></div></div><div class="date-groups" id="plannerList"></div></article>
+            <article class="panel"><div class="panel-head" style="flex-wrap:wrap; gap:0.5rem;"><div><p class="eyebrow">智能清单</p><h2>我的提醒事项</h2></div><div class="filter-chips" id="plannerFilters"><button class="active" data-planner-filter="all">全部</button><button data-planner-filter="today">今天</button><button data-planner-filter="scheduled">计划内</button><button data-planner-filter="done">已完成</button><button data-planner-filter="skipped">已翻篇</button></div><div style="margin-left:auto; display:flex; gap:0.4rem; align-items:center;"><button class="btn ghost compact" id="btnExportCalendar" type="button" style="font-size:0.75rem; padding:4px 10px;" title="按分类订阅到 iPhone 日历">📅 同步 iPhone 日历</button><button class="btn ghost compact" id="btnPlannerWinNotify" onclick="window.testWindowsNotificationDirect()" type="button" style="font-size:0.75rem; padding:4px 10px;">🔔 开启系统提醒</button></div></div><div class="date-groups" id="plannerList"></div></article>
 
             <!-- 纪念日与倒数日专区看板 -->
             <article class="panel" id="plannerAnnivListPanel" style="margin-top: 1rem;">
@@ -818,10 +818,10 @@
     </section>
   </div>
 
-  <script src="/auth.js?v=1"></script>
-  <script src="/lunar.js?v=1"></script>
-  <script src="/planner-recurrence.js?v=1"></script>
+  <script src="/auth.js?v=2"></script>
+  <script src="/lunar.js?v=2"></script>
+  <script src="/planner-recurrence.js?v=2"></script>
   <script src="/finance.js?v=7"></script>
-  <script src="/app.js?v=50"></script>
+  <script src="/app.js?v=53"></script>
 </body>
 </html>

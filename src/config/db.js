@@ -99,6 +99,9 @@ function initDb(targetDb = rawDb) {
             repeat_type TEXT,
             recurring_id TEXT,
             done INTEGER,
+            status TEXT DEFAULT 'pending',
+            skip_reason TEXT DEFAULT '',
+            skip_type TEXT DEFAULT '',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -124,6 +127,9 @@ function initDb(targetDb = rawDb) {
                 safeAdd('remind', 'INTEGER DEFAULT 1');
                 safeAdd('repeat_type', 'TEXT');
                 safeAdd('recurring_id', 'TEXT');
+                safeAdd('status', "TEXT DEFAULT 'pending'");
+                safeAdd('skip_reason', "TEXT DEFAULT ''");
+                safeAdd('skip_type', "TEXT DEFAULT ''");
             }
         });
 

@@ -5,6 +5,7 @@ process.env.ATOM_DB_PATH = ':memory:';
 const { db } = require('../src/config/db');
 const finance = require('../src/services/finance-store');
 const crud = require('../src/routes/crud');
+const calendarRouter = require('../src/routes/calendar');
 
 let server, origin;
 
@@ -13,6 +14,7 @@ before(async () => {
     const app = express();
     app.use(express.json());
     app.use('/api', crud);
+    app.use('/api', calendarRouter);
     server = await new Promise(resolve => {
         const s = app.listen(0, '127.0.0.1', () => resolve(s));
     });
@@ -226,4 +228,80 @@ test('fitness stats: muscle gain (target > start) correctly calculates positive 
     const remaining = Math.abs(current - target); // 3 kg
     const remainingDays = remaining > 0.05 && dailyRate > 0 ? Math.ceil(remaining / dailyRate) : null;
     assert.equal(remainingDays, 15); // 3 / 0.2 = 15 days
+});
+
+test('planner_tasks 4-state lifecycle and Apple Calendar (.ics) persistence without disappearing', async () => {
+    const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+    const doneTaskId = 'plan-done-test-01';
+    const objSkipTaskId = 'plan-skip-obj-01';
+    const subjSkipTaskId = 'plan-skip-subj-01';
+
+    // 1. Create a completed task (e.g. 英语训练)
+    await post('/api/planner_tasks', {
+        id: doneTaskId,
+        date: todayStr,
+        title: '英语训练',
+        category: '学习',
+        priority: 'high',
+        done: 1,
+        status: 'done',
+        skip_reason: '',
+        skip_type: '',
+        start_time: '09:00',
+        duration: 60
+    });
+
+    // 2. Create an objective-skipped task (e.g. 临时急事)
+    await post('/api/planner_tasks', {
+        id: objSkipTaskId,
+        date: todayStr,
+        title: '学习算法',
+        category: '学习',
+        priority: 'medium',
+        done: 0,
+        status: 'skipped',
+        skip_reason: '临时急事',
+        skip_type: 'objective',
+        start_time: '14:00',
+        duration: 90
+    });
+
+    // 3. Create a subjective-skipped task (e.g. 精力耗尽)
+    await post('/api/planner_tasks', {
+        id: subjSkipTaskId,
+        date: todayStr,
+        title: '晚间阅读',
+        category: '生活',
+        priority: 'low',
+        done: 0,
+        status: 'skipped',
+        skip_reason: '精力耗尽',
+        skip_type: 'subjective',
+        start_time: '21:00',
+        duration: 45
+    });
+
+    // Verify DB persistence via GET /api/planner_tasks
+    const tasks = (await get('/api/planner_tasks')).data;
+    const objTask = tasks.find(t => t.id === objSkipTaskId);
+    assert.ok(objTask);
+    assert.equal(objTask.status, 'skipped');
+    assert.equal(objTask.skip_reason, '临时急事');
+    assert.equal(objTask.skip_type, 'objective');
+
+    // Verify Apple Calendar .ics output keeps all 3 tasks visible with RFC 5545 compliant STATUS
+    const icsRes = await fetch(origin + '/api/calendar.ics');
+    assert.equal(icsRes.status, 200);
+    const icsText = await icsRes.text();
+
+    // Must NOT contain invalid VEVENT STATUS:COMPLETED (which causes iOS/macOS Calendar to hide events)
+    assert.ok(!icsText.includes('STATUS:COMPLETED'), 'VEVENT must not emit non-standard STATUS:COMPLETED');
+    // Completed task stays visible with ✅ [已完成] and STATUS:CONFIRMED
+    assert.ok(icsText.includes('SUMMARY:✅ [已完成] 📚 [学习] 英语训练'));
+    assert.ok(icsText.includes('STATUS:CONFIRMED'));
+    // Objective skipped task stays visible with 🍃 [未达成·临时急事] and STATUS:TENTATIVE
+    assert.ok(icsText.includes('SUMMARY:🍃 [未达成·临时急事] 📚 [学习] 学习算法'));
+    assert.ok(icsText.includes('STATUS:TENTATIVE'));
+    // Subjective skipped task stays visible with 🥀 [未达成·精力耗尽]
+    assert.ok(icsText.includes('SUMMARY:🥀 [未达成·精力耗尽] 🌿 [生活] 晚间阅读'));
 });

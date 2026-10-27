@@ -22,7 +22,7 @@ window.__SMART_PAGE__ = {
             p.__money = row;
             p["日期"] = row.date; p["分类"] = row.category; p["金额"] = row.amount; p["备注"] = (row.flow === 'income' ? '收入：' : '') + (row.note || '');
           } else if (epMap[databaseId]==='planner_tasks') {
-            p["日期"] = row.date; p["内容"] = row.title; p["类型"] = row.list || row.category || '生活'; p["状态"] = row.done === 1 ? '已完成' : '待完成'; p["时间"] = row.time || ''; p["开始时间"] = row.start_time || row.time || ''; p["结束时间"] = row.end_time || ''; p["持续时长"] = row.duration || 0; p["备注"] = row.note || row.detail || ''; p["优先级"] = row.priority || 'normal'; p["提醒"] = row.remind === 1 || row.remind === true; p["重复"] = row.repeat_type || 'none'; p["周期ID"] = row.recurring_id || null;
+            p["日期"] = row.date; p["内容"] = row.title; p["类型"] = row.list || row.category || '生活'; p["状态"] = row.done === 1 ? '已完成' : (row.status === 'skipped' ? '已翻篇' : '待完成'); p["status"] = row.status || (row.done === 1 ? 'done' : 'pending'); p["skip_reason"] = row.skip_reason || ''; p["skip_type"] = row.skip_type || ''; p["时间"] = row.time || ''; p["开始时间"] = row.start_time || row.time || ''; p["结束时间"] = row.end_time || ''; p["持续时长"] = row.duration || 0; p["备注"] = row.note || row.detail || ''; p["优先级"] = row.priority || 'normal'; p["提醒"] = row.remind === 1 || row.remind === true; p["重复"] = row.repeat_type || 'none'; p["周期ID"] = row.recurring_id || null;
           } else if (epMap[databaseId]==='fitness_logs') {
             p["日期"] = row.date; p["体重"] = row.weight; p["体脂率"] = row.body_fat; p["备注"] = row.note; p["运动时长"] = row.duration;
             p["热量"] = row.calories;
@@ -63,12 +63,12 @@ window.__SMART_PAGE__ = {
       }
       var ep = '/api/' + epMap[databaseId];
       var p = properties;
-      var payload = { id: Date.now().toString() };
+      var payload = { id: extractVal(p.id) || Date.now().toString() };
       if (epMap[databaseId]==='money_records') {
         payload.date = extractVal(p['日期'] ?? p['date']); payload.amount = extractVal(p['金额'] ?? p['amount']); payload.category = extractVal(p['分类'] ?? p['category']); payload.note = extractVal(p['备注'] ?? p['note']) || ''; payload.flow = payload.note.startsWith('收入') ? 'income' : 'expense';
         Object.assign(payload, p.__money || {});
       } else if (epMap[databaseId]==='planner_tasks') {
-        payload.date = p['日期']?.date || p['日期'] || isoDate(); payload.title = p['要做什么']?.text || p['内容']?.text || p['title'] || ''; payload.start_time = p['开始时间']?.text || p['start_time'] || p['时间']?.text || p['时间'] || ''; payload.end_time = p['结束时间']?.text || p['end_time'] || ''; payload.duration = p['持续时长']?.number || p['duration'] || null; payload.time = p['时间']?.text || p['时间'] || (payload.start_time && payload.end_time ? `${payload.start_time}-${payload.end_time}` : payload.start_time); payload.priority = p['优先级']?.select?.name || p['优先级']?.text || p['优先级'] || 'normal'; payload.list = p['清单']?.select?.name || p['类型']?.select?.name || p['类型']?.text || p['类型'] || '生活'; payload.category = payload.list; payload.note = p['备注']?.text || p['备注'] || ''; payload.detail = payload.note; payload.remind = p['提醒']?.checkbox !== undefined ? (p['提醒'].checkbox ? 1 : 0) : (p['提醒'] ? 1 : 0); payload.repeat_type = p['重复']?.text || p['repeat_type'] || 'none'; payload.recurring_id = p['周期ID']?.text || p['recurring_id'] || null; payload.done = p['完成']?.checkbox || p['状态']?.select?.name === '已完成' || p['状态']?.text === '已完成' ? 1 : 0;
+        payload.date = p['日期']?.date || p['日期'] || isoDate(); payload.title = p['要做什么']?.text || p['内容']?.text || p['title'] || ''; payload.start_time = p['开始时间']?.text || p['start_time'] || p['时间']?.text || p['时间'] || ''; payload.end_time = p['结束时间']?.text || p['end_time'] || ''; payload.duration = p['持续时长']?.number || p['duration'] || null; payload.time = p['时间']?.text || p['时间'] || (payload.start_time && payload.end_time ? `${payload.start_time}-${payload.end_time}` : payload.start_time); payload.priority = p['优先级']?.select?.name || p['优先级']?.text || p['优先级'] || 'normal'; payload.list = p['清单']?.select?.name || p['类型']?.select?.name || p['类型']?.text || p['类型'] || '生活'; payload.category = payload.list; payload.note = p['备注']?.text || p['备注'] || ''; payload.detail = payload.note; payload.remind = p['提醒']?.checkbox !== undefined ? (p['提醒'].checkbox ? 1 : 0) : (p['提醒'] ? 1 : 0); payload.repeat_type = p['重复']?.text || p['repeat_type'] || 'none'; payload.recurring_id = p['周期ID']?.text || p['recurring_id'] || null; payload.done = p['完成']?.checkbox || p['状态']?.select?.name === '已完成' || p['状态']?.text === '已完成' ? 1 : 0; payload.status = p['status'] || (payload.done ? 'done' : (p['状态']?.text === '已翻篇' ? 'skipped' : 'pending')); payload.skip_reason = p['skip_reason'] || ''; payload.skip_type = p['skip_type'] || '';
       } else if (epMap[databaseId]==='fitness_logs') {
         payload.date = extractVal(p['日期'] ?? p['date']) || isoDate(); payload.weight = Number(extractVal(p['体重'] ?? p['weight'])) || 0; const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']); payload.body_fat = bf !== undefined && bf !== null && bf !== '' ? Number(bf) : null; payload.calories = Number(extractVal(p['热量'] ?? p['calories'])) || 0; payload.duration = Number(extractVal(p['运动'] ?? p['运动时长'] ?? p['duration'])) || 0; payload.note = extractVal(p['备注'] ?? p['note']) || '';
       } else if (epMap[databaseId]==='shopping_items') {
@@ -122,7 +122,10 @@ window.__SMART_PAGE__ = {
         if (p['备注'] !== undefined || p['note'] !== undefined) { payload.note = extractVal(p['备注'] ?? p['note']); payload.flow = payload.note.startsWith('收入') ? 'income' : 'expense'; }
         Object.assign(payload, p.__money || {}, { id: recordId });
       } else if (epMap[databaseId]==='planner_tasks') {
-        if (p['状态']?.text !== undefined) payload.done = p['状态'].text === '已完成' ? 1 : 0;
+        if (p['状态']?.text !== undefined) { payload.done = p['状态'].text === '已完成' ? 1 : 0; payload.status = p['状态'].text === '已完成' ? 'done' : (p['状态'].text === '已翻篇' ? 'skipped' : 'pending'); }
+        if (p['status'] !== undefined) payload.status = p['status'];
+        if (p['skip_reason'] !== undefined) payload.skip_reason = p['skip_reason'];
+        if (p['skip_type'] !== undefined) payload.skip_type = p['skip_type'];
         if (p['done'] !== undefined) payload.done = p['done'] ? 1 : 0;
         if (p['内容']?.text !== undefined) payload.title = p['内容'].text;
         if (p['title'] !== undefined) payload.title = p['title'];
@@ -418,7 +421,10 @@ window.__SMART_PAGE__ = {
         data: {
           title: title,
           list: list,
-          done: (status === '已完成'),
+          done: (status === '已完成' || r["status"] === 'done'),
+          status: (status === '已完成' || r["status"] === 'done') ? 'done' : ((status === '已翻篇' || r["status"] === 'skipped') ? 'skipped' : 'pending'),
+          skip_reason: r["skip_reason"] || '',
+          skip_type: r["skip_type"] || '',
           time: time,
           start_time: startTime,
           end_time: endTime,
@@ -454,7 +460,9 @@ window.__SMART_PAGE__ = {
         data: { weight, bodyFat, calories, duration, note }
       };
     });
-    var unsynced = state.records.filter(function(r){ return r.type === 'fitness' && !r.remoteId; });
+    var remoteIds = new Set(remoteRecords.map(function(r){ return r.id; }));
+    var remoteDates = new Set(remoteRecords.map(function(r){ return r.date; }));
+    var unsynced = state.records.filter(function(r){ return r.type === 'fitness' && !r.remoteId && !remoteIds.has(r.id) && !remoteDates.has(r.date) && !(remoteRecords.length > 0 && r.sample); });
     state.records = state.records.filter(function(r){return r.type!=='fitness';}).concat(remoteRecords).concat(unsynced);
   }
 
@@ -513,7 +521,7 @@ window.__SMART_PAGE__ = {
     for (const row of rows) state.records.push({ id: row.id, remoteId: row.id, type: 'planner', date: row.date, sample: false, createdAt: Date.now(), data: {
       title: row.title, time: row.time || '', start_time: row.start_time || '', end_time: row.end_time || '', duration: row.duration,
       list: row.list || row.category || '生活', priority: row.priority || 'normal', note: row.note || row.detail || '',
-      remind: row.remind === 1, repeat_type: row.repeat_type || 'none', recurring_id: row.recurring_id || null, done: row.done === 1
+      remind: row.remind === 1, repeat_type: row.repeat_type || 'none', recurring_id: row.recurring_id || null, done: row.done === 1, status: row.done === 1 ? 'done' : (row.status === 'skipped' ? 'skipped' : 'pending'), skip_reason: row.skip_reason || '', skip_type: row.skip_type || ''
     } });
   }
 
@@ -556,7 +564,8 @@ window.__SMART_PAGE__ = {
     props["提醒"] = { checkbox: Boolean(rec.data.remind) };
     if (rec.data.repeat_type) props["重复"] = { text: rec.data.repeat_type };
     if (rec.data.recurring_id) props["周期ID"] = { text: rec.data.recurring_id };
-    dbAdd(DB_PLAN, props, function(rid){ if(rid) rec.remoteId = rid; });
+    rec.remoteId = rec.id; props.id = rec.id;
+    dbAdd(DB_PLAN, props, function(rid){ if(rid) { rec.remoteId = rid; saveState(); } });
   }
 
   function pushFitness(rec){
@@ -566,7 +575,10 @@ window.__SMART_PAGE__ = {
     props["体重"] = { number: rec.data.weight || 0 };
     props["体脂率"] = { number: rec.data.bodyFat || 0 };
     props["备注"] = { text: rec.data.note || "" };
-    dbAdd(DB_FITNESS, props, function(rid){ if(rid) rec.remoteId = rid; });
+    rec.remoteId = rec.id; props.id = rec.id;
+    props["热量"] = { number: rec.data.calories || 0 };
+    props["运动"] = { number: rec.data.duration || 0 };
+    dbAdd(DB_FITNESS, props, function(rid){ if(rid) { rec.remoteId = rid; saveState(); } });
   }
 
   function pushShopping(rec){
@@ -578,7 +590,8 @@ window.__SMART_PAGE__ = {
     props["预估价格"] = { currency: rec.data.price || 0 };
     props["是否已买"] = { select: rec.data.bought ? "已买" : "待买" };
     props["备注"] = { text: rec.data.note || "" };
-    dbAdd(DB_SHOPPING, props, function(rid){ if(rid) rec.remoteId = rid; });
+    rec.remoteId = rec.id; props.id = rec.id;
+    dbAdd(DB_SHOPPING, props, function(rid){ if(rid) { rec.remoteId = rid; saveState(); } });
   }
 
   function pushMedia(item){
@@ -591,7 +604,8 @@ window.__SMART_PAGE__ = {
     props["状态"] = { select: statusMap[item.status] || "想看" };
     props["评分"] = { number: item.rating || 0 };
     props["短评"] = { text: item.review || "" };
-    dbAdd(DB_MEDIA, props, function(rid){ if(rid) item.remoteId = rid; });
+    item.remoteId = item.id; props.id = item.id;
+    dbAdd(DB_MEDIA, props, function(rid){ if(rid) { item.remoteId = rid; saveState(); } });
   }
 
   function updateRemoteMoney(rec){
@@ -605,7 +619,7 @@ window.__SMART_PAGE__ = {
   }
   function deleteRemoteMoney(rid){ if(rid) dbDelete(DB_MONEY, rid); }
 
-  function updateRemotePlan(rec){
+  function updateRemotePlan(rec){ const rid = rec.remoteId || rec.id; if (!ONLINE || LOCAL_ONLY || !rid) return; const isSk = !rec.data.done && rec.data.status === 'skipped'; dbUpdate(DB_PLAN, rid, { "状态": { text: rec.data.done ? "已完成" : (isSk ? "已翻篇" : "待完成") }, done: rec.data.done ? 1 : 0, status: rec.data.done ? 'done' : (isSk ? 'skipped' : 'pending'), skip_reason: isSk ? (rec.data.skip_reason || '') : '', skip_type: isSk ? (rec.data.skip_type || 'objective') : '', date: rec.date }); return;
     if (!ONLINE || LOCAL_ONLY || !rec.remoteId) return;
     var props = {};
     props["状态"] = { text: rec.data.done ? "已完成" : "待完成" };
@@ -826,7 +840,10 @@ window.__SMART_PAGE__ = {
         {id:uid(),type:'money',date:shiftDate(-3),createdAt:Date.now()-4000,sample:true,data:{flow:'expense',amount:158,category:'购物',note:'买衣服'}},
         {id:uid(),type:'money',date:shiftDate(-4),createdAt:Date.now()-5000,sample:true,data:{flow:'expense',amount:45,category:'娱乐',note:'电影票'}},
         ...sampleFitness(),
-        {id:uid(),type:'planner',date:today,createdAt:Date.now()-6000,sample:true,data:{title:'整理本周生活清单',titleEn:'Review weekly checklist',time:'10:30',priority:'high',list:'生活',note:'先处理最重要的三件事',remind:true,done:false}},
+        {id:uid(),type:'planner',date:today,createdAt:Date.now()-6000,sample:true,data:{title:'英语听力口语训练 45 分钟',titleEn:'English listening & speaking',time:'09:30-10:15',start_time:'09:30',end_time:'10:15',duration:45,priority:'high',list:'学习',note:'影子跟读 + 词汇复盘',remind:true,done:false,status:'pending'}},
+        {id:uid(),type:'planner',date:today,createdAt:Date.now()-6200,sample:true,data:{title:'整理本周生活清单',titleEn:'Review weekly checklist',time:'14:00',start_time:'14:00',priority:'normal',list:'生活',note:'先处理最重要的三件事',remind:true,done:true,status:'done'}},
+        {id:uid(),type:'planner',date:shiftDate(-1),createdAt:Date.now()-6500,sample:true,data:{title:'刷算法动态规划 2 题',titleEn:'Algorithm DP practice',time:'20:00-21:30',start_time:'20:00',end_time:'21:30',duration:90,priority:'high',list:'学习',note:'点击右侧【⚠️ 已逾期 · 翻篇▾】体验一键归因',remind:true,done:false,status:'pending'}},
+        {id:uid(),type:'planner',date:shiftDate(-2),createdAt:Date.now()-6800,sample:true,data:{title:'户外夜跑 5 公里',titleEn:'Outdoor 5km run',time:'19:30',start_time:'19:30',priority:'normal',list:'个人',note:'遇到下雨改在室内拉伸',remind:false,done:false,status:'skipped',skip_reason:'外部受限',skip_type:'objective'}},
         {id:uid(),type:'planner',date:shiftDate(1),createdAt:Date.now()-7000,sample:true,data:{title:'预约牙科检查',titleEn:'Book dental checkup',time:'15:00',priority:'normal',list:'个人',note:'带上医保卡',remind:true,done:false}},
         {id:uid(),type:'planner',date:shiftDate(3),createdAt:Date.now()-8000,sample:true,data:{title:'周末采购',titleEn:'Weekend groceries',time:'11:00',priority:'low',list:'家庭',note:'按待买清单购买',remind:false,done:false}},
         {id:uid(),type:'home',date:today,createdAt:Date.now()-9000,sample:true,data:{name:'燕麦奶',quantity:'2 盒',category:'食品',price:18,priority:'high',note:'无糖款',bought:false}},
@@ -880,7 +897,7 @@ window.__SMART_PAGE__ = {
       if(record.type==='home'){
         data.category=data.category||data.location||'其他'; data.price=Number(data.price||0); data.bought=Boolean(data.bought);
       }
-      if(record.type==='planner'){data.list=data.list||'生活';data.note=data.note||'';data.remind=Boolean(data.remind);}
+      if(record.type==='planner'){data.list=data.list||'生活';data.note=data.note||'';data.remind=Boolean(data.remind);data.status=data.done?'done':(data.status==='skipped'?'skipped':'pending');data.skip_reason=data.skip_reason||'';data.skip_type=data.skip_type||'';}
       return {...record,id:record.id||uid(),data};
     });
     const mediaItems=(Array.isArray(candidate.mediaItems)?candidate.mediaItems:defaults.mediaItems).filter(item=>item&&item.name).map(item=>({id:item.id||uid(),name:String(item.name),type:['电影','剧','书','番'].includes(item.type)?item.type:'电影',status:['想看','在看','看完','弃了'].includes(item.status)?item.status:'想看',rating:clamp(Number(item.rating||0),0,5),review:String(item.review||''),date:/^\d{4}-\d{2}-\d{2}$/.test(item.date||'')?item.date:isoDate(),cover:typeof item.cover==='string'?item.cover:'',sample:Boolean(item.sample)}));
@@ -1014,12 +1031,12 @@ window.__SMART_PAGE__ = {
       }
     }
 
-    if(!confirm(LANG==='en'?`Delete “${titleFor(target)}”? This cannot be undone.`:`确定删除“${titleFor(target)}”吗？删除后无法撤回。`))return;
+    if(target.type!=='fitness' && !confirm(LANG==='en'?`Delete “${titleFor(target)}”? This cannot be undone.`:`确定删除“${titleFor(target)}”吗？删除后无法撤回。`))return;
     const rid = target.remoteId || target.id;
     if(rid){
       if(target.type==='money')deleteRemoteMoney(rid);
       if(target.type==='planner')deleteRemotePlan(rid);
-      if(target.type==='fitness')deleteRemoteFitness(rid);
+      if(target.type==='fitness'){deleteRemoteFitness(rid);if(target.id&&target.id!==rid)deleteRemoteFitness(target.id);const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();const fEdit=document.getElementById('fitnessEditId');if(fEdit)fEdit.value='';}
       if(target.type==='home')deleteRemoteShopping(rid);
     }
     state.records=state.records.filter(r=>r.id!==id);
@@ -1039,12 +1056,33 @@ window.__SMART_PAGE__ = {
     if (start) return `${start}` + (dur ? ` (${dur}m)` : '');
     return t('全天');
   }
-  function detailFor(record){const d=record.data||{};if(record.type==='money')return`${t(d.category||'其他')} · ${t(d.flow==='income'?'收入':'支出')}`;if(record.type==='planner')return`${t(d.list||'生活')} · ${formatTaskTime(d)} · ${t(d.done?'已完成':'待完成')}`;if(record.type==='fitness')return`${d.bodyFat?`${LANG==='en'?'Body fat':'体脂'} ${d.bodyFat}% · `:''}${d.duration?`${d.duration} ${LANG==='en'?'min exercise':'分钟运动'}`:(d.weight?`${d.weight} kg`:'身体记录')}`;if(record.type==='home')return`${record.sample?translateText(d.quantity||'数量未填'):(d.quantity||t('数量未填'))} · ${t(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;return'';}
+  function detailFor(record){const d=record.data||{};if(record.type==='money')return`${t(d.category||'其他')} · ${t(d.flow==='income'?'收入':'支出')}`;if(record.type==='planner')return`${t(d.list||'生活')} · ${formatTaskTime(d)} · ${d.done?t('已完成'):(d.status==='skipped'?`已翻篇(${d.skip_reason||'未达成'})`:t('待完成'))}`;if(record.type==='fitness')return`${d.bodyFat?`${LANG==='en'?'Body fat':'体脂'} ${d.bodyFat}% · `:''}${d.duration?`${d.duration} ${LANG==='en'?'min exercise':'分钟运动'}`:(d.weight?`${d.weight} kg`:'身体记录')}`;if(record.type==='home')return`${record.sample?translateText(d.quantity||'数量未填'):(d.quantity||t('数量未填'))} · ${t(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;return'';}
   function valueFor(record){const d=record.data||{};if(record.type==='money')return`${d.flow==='transfer'?'↔ ':['income','refund'].includes(d.flow)?'+':'−'}${window.FinanceWorkbench?window.FinanceWorkbench.format(d.amount_minor??Math.round(Number(d.amount||0)*(d.currency==='JPY'?1:100)),d.currency||'CNY'):money(d.amount)}${d.status&&d.status!=='confirmed'?' · 待核对':''}`;if(record.type==='fitness')return d.weight?`${d.weight} kg`:(d.duration?`${d.duration}m`:'0 kg');if(record.type==='planner')return formatTaskTime(d);if(record.type==='home')return d.price?money(d.price):'';return'';}
   function recordDetailHtml(record){if(record.type!=='home')return escapeHtml(detailFor(record));const d=record.data||{},quantity=record.sample?localizedHtml(d.quantity||'数量未填'):userHtml(d.quantity||t('数量未填'));return`${quantity} · ${localizedHtml(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;}
   function recordTitleHtml(record){if(record.sample)return localizedHtml(titleFor(record));const raw=titleFor(record);const translated=translateText(raw);return translated!==raw?translated:userHtml(raw);}
   function empty(message){return`<div class="empty-state">${localizedHtml(message)}</div>`;}
-  function taskRow(record,deletable=false){const d=record.data;const overdue=!d.done&&record.date<isoDate(),title=record.sample?(LANG==='en'&&d.titleEn?d.titleEn:localizedHtml(d.title)):userHtml(d.title),note=record.sample?localizedHtml(d.note||''):userHtml(d.note||'');return`<div class="task-row ${d.done?'done':''} ${overdue?'overdue':''}"><button class="check-btn ${d.done?'checked':''}" data-action="toggle-task" data-id="${record.id}" aria-label="${t('切换完成状态')}">${d.done?icon('i-check'):''}</button><span class="task-title" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="点击编辑日程">${title} <i class="list-tag">${localizedHtml(d.list||d.category||'生活')}</i><small>${note}${d.remind?` · ${t('到时提醒')}`:''}</small></span><span class="task-time" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="点击编辑日程">${overdue?t('已逾期'):escapeHtml(formatTaskTime(d))}</span><button type="button" class="task-edit-trigger-btn" data-action="edit-task" data-id="${record.id}" title="编辑日程" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.6;display:inline-flex;align-items:center;">✏️</button><span class="priority-flag ${d.priority==='high'?'high':''}"></span>${deletable?`<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button>`:''}</div>`;}
+  function taskRow(record,deletable=false){
+    const d=record.data||{};
+    const isSkipped=!d.done&&d.status==='skipped';
+    const isSubj=d.skip_type==='subjective';
+    const overdue=!d.done&&!isSkipped&&record.date<isoDate();
+    const title=record.sample?(LANG==='en'&&d.titleEn?d.titleEn:localizedHtml(d.title)):userHtml(d.title);
+    const note=record.sample?localizedHtml(d.note||''):userHtml(d.note||'');
+    const rowCls=`task-row ${d.done?'done':''} ${isSkipped?`skipped ${isSubj?'skipped-subjective':'skipped-objective'}`:''} ${overdue?'overdue':''}`;
+    const checkCls=`check-btn ${d.done?'checked':(isSkipped?'skipped-box':'')}`;
+    const checkInner=d.done?icon('i-check'):(isSkipped?(isSubj?'🥀':'🍃'):'');
+    let statusActionHtml='';
+    if(d.done){
+      statusActionHtml=`<span class="task-status-chip chip-done" data-action="toggle-task" data-id="${record.id}" title="已完成 · 点击可切回待办">✅ 已完成</span>`;
+    }else if(isSkipped){
+      statusActionHtml=`<button type="button" class="task-status-chip ${isSubj?'chip-skipped-subjective':'chip-skipped-objective'}" data-action="open-skip-popover" data-id="${record.id}" title="点击修改未达成原因或恢复待办">${isSubj?'🥀':'🍃'} ${escapeHtml(d.skip_reason||'今日翻篇')} ▾</button>`;
+    }else if(overdue){
+      statusActionHtml=`<button type="button" class="task-status-chip chip-overdue-trigger" data-action="open-skip-popover" data-id="${record.id}" title="点击一键归因翻篇或顺延到明天">⚠️ 已逾期 · 翻篇▾</button>`;
+    }else{
+      statusActionHtml=`<button type="button" class="task-status-chip chip-quick-skip" data-action="open-skip-popover" data-id="${record.id}" title="今日不便完成？一键记录原因或顺延">🍃 翻篇▾</button>`;
+    }
+    return`<div class="${rowCls}" data-task-id="${record.id}"><button class="${checkCls}" data-action="toggle-task" data-id="${record.id}" aria-label="${t('切换完成状态')}" title="${d.done?'点击取消完成':'点击标记完成'}">${checkInner}</button><span class="task-title" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="点击编辑日程">${title} <i class="list-tag">${localizedHtml(d.list||d.category||'生活')}</i><small>${escapeHtml(formatTaskTime(d))}${note?` · ${note}`:''}${d.remind&&!d.done&&!isSkipped?` · ${t('到时提醒')}`:''}</small></span>${statusActionHtml}<button type="button" class="task-edit-trigger-btn" data-action="edit-task" data-id="${record.id}" title="编辑日程" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.6;display:inline-flex;align-items:center;">✏️</button><span class="priority-flag ${d.priority==='high'?'high':''}"></span>${deletable?`<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button>`:''}</div>`;
+  }
   function recordRow(record){const meta=TYPE_META[record.type]||TYPE_META.home;const flowClass=record.type==='money'?record.data.flow:'';const editBtn=record.type==='fitness'?`<button type="button" class="task-edit-trigger-btn" data-action="edit-fitness" data-id="${record.id}" title="编辑记录" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.7;display:inline-flex;align-items:center;">✏️</button>`:'';return`<div class="record-row"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span class="record-main"><strong>${recordTitleHtml(record)}</strong><small>${escapeHtml(formatDateHeading(record.date))} · ${recordDetailHtml(record)}</small></span><span class="record-amount ${flowClass}">${escapeHtml(valueFor(record))}</span>${editBtn}<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`;}
 
   function habitNameHtml(habit){const def=HABIT_DEFS.find(d=>d.key===habit.key);if(def)return escapeHtml(resolveHabitName(def));return habit.sample?localizedHtml(habit.name):userHtml(habit.name);}
@@ -1077,7 +1115,7 @@ window.__SMART_PAGE__ = {
     }
     document.getElementById('habitProgress').textContent=`${completed} / ${state.habits.length}`;
     document.getElementById('habitHint').textContent=completed===state.habits.length?'今天全部完成':'从一件小事开始';
-    document.getElementById('taskProgress').textContent=`${todayTasks.filter(r=>!r.data.done).length} 件`;
+    document.getElementById('taskProgress').textContent=`${todayTasks.filter(r=>!r.data.done&&r.data.status!=='skipped').length} 件`;
     document.getElementById('taskHint').textContent=doneTasks?`已经完成 ${doneTasks} 件`:'节奏刚刚好';
     document.getElementById('dashboardTasks').innerHTML=todayTasks.length?todayTasks.slice(0,4).map(r=>taskRow(r)).join(''):empty('今天还没有待办，给自己留点空间');
     document.getElementById('dashboardHabits').innerHTML=state.habits.slice(0,5).map(h=>`<div class="habit-pill"><span class="habit-dot ${h.tone}"></span><strong>${habitNameHtml(h)}</strong><small>${t(habitDone(h)?'已完成':'待打卡')}</small><button class="check-btn ${habitDone(h)?'checked':''}" data-action="habit-quick" data-id="${h.id}">${habitDone(h)?icon('i-check'):''}</button></div>`).join('');
@@ -1373,7 +1411,7 @@ window.__SMART_PAGE__ = {
     const submitBtn = document.getElementById('annivSubmitBtn');
     if (submitBtn) {
       const span = submitBtn.querySelector('span');
-      if (span) span.textContent = '💾 保存修改';
+      if (span) span.textContent = typeof rec !== 'undefined' ? `💾 保存修改 (${rec.date === isoDate() ? '今日实时' : rec.date})` : '💾 保存修改';
     }
     const cancelBtn = document.getElementById('annivCancelEditBtn');
     if (cancelBtn) cancelBtn.style.display = 'inline-block';
@@ -1550,7 +1588,7 @@ window.__SMART_PAGE__ = {
 
       const isToday = cellDate === today;
       const dayTasks = taskMap[cellDate] || [];
-      const pendingTasks = dayTasks.filter(x => !x.data.done);
+      const pendingTasks = dayTasks.filter(x => !x.data.done && x.data.status !== 'skipped');
 
       // 匹配当天的家人生日与纪念日（公历与农历精准识别）
       const cellMMDD = cellDate.slice(5);
@@ -1590,7 +1628,12 @@ window.__SMART_PAGE__ = {
         else if (cat === '个人' || cat === '运动' || cat === '健身') catClass = 'cat-fitness';
         const title = t.sample ? localizedHtml(d.title) : userHtml(d.title);
         const timeBadge = (d.start_time || d.time) ? `<small style="opacity:0.75;margin-right:2px">${escapeHtml(d.start_time || d.time)}</small>` : '';
-        return `<div class="cal-task-pill ${catClass} ${d.done ? 'is-done' : ''}" title="${escapeHtml(d.title)}">${timeBadge}${title}</div>`;
+        const isSk = !d.done && d.status === 'skipped';
+        const isSubj = d.skip_type === 'subjective';
+        const stateIcon = d.done ? '<span style="margin-right:2px;">✅</span>' : (isSk ? `<span style="margin-right:2px;">${isSubj ? '🥀' : '🍃'}</span>` : '');
+        const stateCls = d.done ? 'is-done' : (isSk ? `is-skipped ${isSubj ? 'is-skipped-subjective' : ''}` : '');
+        const tipText = d.done ? `[已完成] ${d.title}` : (isSk ? `[未达成: ${d.skip_reason || '今日翻篇'}] ${d.title}` : d.title);
+        return `<div class="cal-task-pill ${catClass} ${stateCls}" title="${escapeHtml(tipText)}">${stateIcon}${timeBadge}<span class="pill-title-text">${title}</span></div>`;
       });
 
       // 合并：纪念日药丸置顶
@@ -1634,8 +1677,8 @@ window.__SMART_PAGE__ = {
       const tb = (b.data.start_time || b.data.time || '99:99').trim();
       return ta.localeCompare(tb);
     });
-    const doneCount = dayTasks.filter(r => r.data.done).length;
-    const pendingCount = dayTasks.length - doneCount;
+    const doneCount = dayTasks.filter(r => r.data.done).length, skippedCount = dayTasks.filter(r => !r.data.done && r.data.status === 'skipped').length;
+    const pendingCount = Math.max(0, dayTasks.length - doneCount - skippedCount);
 
     // 匹配当天的家人生日与纪念日（公历与农历精准识别）
     const selMMDD = selDate.slice(5);
@@ -1649,10 +1692,10 @@ window.__SMART_PAGE__ = {
     });
 
     if (headingEl) headingEl.textContent = formatDateHeading(selDate);
-    if (badgeEl) badgeEl.textContent = `${dayTasks.length} 项日程 (${pendingCount} 待办)${hitAnnivs.length ? ' · 🎂重要日子' : ''}`;
+    if (badgeEl) badgeEl.textContent = `${dayTasks.length} 项日程 (${pendingCount} 待办${doneCount ? ` · ${doneCount} 完成` : ''}${skippedCount ? ` · ${skippedCount} 翻篇` : ''})${hitAnnivs.length ? ' · 🎂重要日子' : ''}`;
     if (progressEl) {
       const pct = dayTasks.length ? Math.round((doneCount / dayTasks.length) * 100) : 0;
-      progressEl.textContent = dayTasks.length ? `${pct}% 已完成 (${doneCount}/${dayTasks.length})` : (hitAnnivs.length ? '🎂 今日有重要纪念日' : '暂无待办');
+      progressEl.textContent = dayTasks.length ? `${pct}% 已完成 (${doneCount}/${dayTasks.length}${skippedCount ? `，${skippedCount}项已翻篇` : ''})` : (hitAnnivs.length ? '🎂 今日有重要纪念日' : '暂无待办');
     }
 
     // 渲染置顶纪念日专属卡片
@@ -1763,9 +1806,9 @@ window.__SMART_PAGE__ = {
 
   function renderPlanner(){
     const records=sortedRecords('planner'),today=isoDate(),weekEnd=shiftDate(6),filter=state.settings.plannerFilter;
-    document.getElementById('plannerToday').textContent=records.filter(r=>r.date===today&&!r.data.done).length;
-    document.getElementById('plannerOverdue').textContent=records.filter(r=>r.date<today&&!r.data.done).length;
-    document.getElementById('plannerWeek').textContent=records.filter(r=>r.date>=today&&r.date<=weekEnd&&!r.data.done).length;
+    document.getElementById('plannerToday').textContent=records.filter(r=>r.date===today&&!r.data.done&&r.data.status!=='skipped').length;
+    document.getElementById('plannerOverdue').textContent=records.filter(r=>r.date<today&&!r.data.done&&r.data.status!=='skipped').length;
+    document.getElementById('plannerWeek').textContent=records.filter(r=>r.date>=today&&r.date<=weekEnd&&!r.data.done&&r.data.status!=='skipped').length;
 
     // 渲染全月网格日历与单日双栏联动视图
     renderPlannerMonthView(records);
@@ -1775,9 +1818,9 @@ window.__SMART_PAGE__ = {
 
     // 智能清单过滤
     document.querySelectorAll('[data-planner-filter]').forEach(b=>b.classList.toggle('active',b.dataset.plannerFilter===filter));
-    const filtered=records.filter(r=>filter==='all'||(filter==='today'&&r.date===today&&!r.data.done)||(filter==='scheduled'&&r.date>=today&&!r.data.done)||(filter==='done'&&r.data.done));
+    const filtered=records.filter(r=>filter==='all'||(filter==='today'&&r.date===today)||(filter==='scheduled'&&r.date>=today&&!r.data.done&&r.data.status!=='skipped')||(filter==='done'&&r.data.done)||(filter==='skipped'&&!r.data.done&&r.data.status==='skipped'));
     const groups=groupByDate(filtered);
-    document.getElementById('plannerList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([date,items],i)=>`<details class="date-group" ${i<3?'open':''}><summary><strong>${formatDateHeading(date)}</strong><span>${items.filter(x=>!x.data.done).length} 件待完成</span></summary><div class="group-body">${items.map(r=>taskRow(r,true)).join('')}</div></details>`).join(''):empty('这个智能清单里暂时没有事项');
+    document.getElementById('plannerList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([date,items],i)=>{const pCnt=items.filter(x=>!x.data.done&&x.data.status!=='skipped').length,dCnt=items.filter(x=>x.data.done).length,sCnt=items.filter(x=>!x.data.done&&x.data.status==='skipped').length;return`<details class="date-group" ${i<3?'open':''}><summary><strong>${formatDateHeading(date)}</strong><span>${pCnt} 待办${dCnt?` · ${dCnt} 完成`:''}${sCnt?` · ${sCnt} 翻篇`:''}</span></summary><div class="group-body">${items.map(r=>taskRow(r,true)).join('')}</div></details>`;}).join(''):empty('这个智能清单里暂时没有事项');
   }
 
   function renderHome(){
@@ -1816,6 +1859,7 @@ window.__SMART_PAGE__ = {
     form.elements.startWeight.value=profile.startWeight||defaultStart;
     document.getElementById('fitnessProfileSettings').hidden=false;
     setTimeout(()=>form.elements.startWeight.focus(),80);
+  }
   function closeFitnessProfile(){document.getElementById('fitnessProfileSettings').hidden=true;}
 
   function editFitnessRecord(id) {
@@ -1838,12 +1882,12 @@ window.__SMART_PAGE__ = {
     const submitBtn = document.getElementById('fitnessSubmitBtn');
     if (submitBtn) {
       const span = submitBtn.querySelector('span');
-      if (span) span.textContent = '💾 保存修改';
+      if (span) span.textContent = typeof rec !== 'undefined' ? `💾 保存修改 (${rec.date === isoDate() ? '今日实时' : rec.date})` : '💾 保存修改';
     }
 
     form.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setTimeout(() => {
-      form.elements.weight && form.elements.weight.focus();
+      if (form.elements.weight) { form.elements.weight.focus(); form.elements.weight.select?.(); }
     }, 100);
   }
 
@@ -2433,6 +2477,8 @@ window.__SMART_PAGE__ = {
     const task=state.records.find(r=>r.id===id&&r.type==='planner');
     if(!task) return;
     task.data.done = !task.data.done;
+    task.data.status = task.data.done ? 'done' : 'pending';
+    if (task.data.done) { task.data.skip_reason = ''; task.data.skip_type = ''; }
     updateRemotePlan(task);
 
     let linkedNotice = '';
@@ -2496,6 +2542,133 @@ window.__SMART_PAGE__ = {
     }
   }
 
+  function closeTaskSkipPopover() {
+    document.getElementById('taskSkipPopoverWrap')?.remove();
+  }
+
+  function openTaskSkipPopover(id, anchorEl) {
+    closeTaskSkipPopover();
+    const task = state.records.find(r => r.id === id && r.type === 'planner');
+    if (!task) return;
+    const d = task.data || {};
+    const curReason = d.status === 'skipped' ? (d.skip_reason || '') : '';
+    const objectiveReasons = [
+      { icon: '🚨', label: '临时急事' },
+      { icon: '🤒', label: '身体不适' },
+      { icon: '🔄', label: '优先级让路' },
+      { icon: '🌧️', label: '外部受限' }
+    ];
+    const subjectiveReasons = [
+      { icon: '🔋', label: '精力耗尽' },
+      { icon: '📱', label: '分心摸鱼' },
+      { icon: '🧱', label: '畏难卡壳' },
+      { icon: '😴', label: '犯困早睡' }
+    ];
+
+    const wrap = document.createElement('div');
+    wrap.id = 'taskSkipPopoverWrap';
+    wrap.innerHTML = `
+      <div class="task-skip-popover-backdrop" data-action="close-skip-popover"></div>
+      <div class="task-skip-popover" role="dialog" aria-label="任务状态与未达成归因">
+        <div class="skip-pop-head">
+          <strong>🍃 ${escapeHtml(d.title || '今日事项')} · 翻篇或改期</strong>
+          <button type="button" class="skip-pop-close" data-action="close-skip-popover" aria-label="关闭">✕</button>
+        </div>
+        <button type="button" class="skip-pop-postpone-btn" data-action="postpone-task-tomorrow" data-id="${task.id}">
+          <span>➡️ 顺延到明天做</span>
+          <small style="opacity:0.75;font-weight:500;">一键移至明日日程</small>
+        </button>
+        <div class="skip-pop-section-label">🛡️ 客观受阻（外因打断 · 心安理得翻篇）</div>
+        <div class="skip-pop-grid">
+          ${objectiveReasons.map(r => `<button type="button" class="skip-reason-btn objective ${curReason === r.label ? 'active' : ''}" data-action="select-skip-reason" data-id="${task.id}" data-reason="${r.label}" data-skiptype="objective"><span>${r.icon}</span><span>${r.label}</span></button>`).join('')}
+        </div>
+        <div class="skip-pop-section-label">🪞 未能坚持（诚实复盘 · 明日再战）</div>
+        <div class="skip-pop-grid">
+          ${subjectiveReasons.map(r => `<button type="button" class="skip-reason-btn subjective ${curReason === r.label ? 'active' : ''}" data-action="select-skip-reason" data-id="${task.id}" data-reason="${r.label}" data-skiptype="subjective"><span>${r.icon}</span><span>${r.label}</span></button>`).join('')}
+        </div>
+        <form class="skip-pop-custom-row" id="skipCustomReasonForm">
+          <input type="text" class="skip-pop-custom-input" name="customReason" maxlength="24" placeholder="或写一句话原因，回车即存..." value="${escapeHtml(curReason)}" />
+          <button type="submit" class="skip-pop-custom-save">翻篇</button>
+        </form>
+        ${d.status === 'skipped' ? `<div class="skip-pop-footer-actions"><button type="button" class="skip-pop-restore-btn" data-action="restore-task-pending" data-id="${task.id}">↩️ 恢复为「待完成」状态</button></div>` : ''}
+      </div>
+    `;
+    document.body.appendChild(wrap);
+
+    const pop = wrap.querySelector('.task-skip-popover');
+    if (pop && anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      const popW = 308;
+      const popH = pop.offsetHeight || 310;
+      let left = rect.right - popW;
+      if (left < 12) left = 12;
+      if (left + popW > window.innerWidth - 12) left = window.innerWidth - popW - 12;
+      let top = rect.bottom + 8;
+      if (top + popH > window.innerHeight - 12) {
+        top = Math.max(12, rect.top - popH - 8);
+      }
+      pop.style.left = `${left}px`;
+      pop.style.top = `${top}px`;
+    }
+
+    const customForm = wrap.querySelector('#skipCustomReasonForm');
+    if (customForm) {
+      customForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const val = (customForm.elements['customReason'].value || '').trim() || '今日翻篇';
+        setTaskSkipReason(task.id, val, 'objective');
+      });
+    }
+  }
+
+  function setTaskSkipReason(id, reason, skipType = 'objective') {
+    const task = state.records.find(r => r.id === id && r.type === 'planner');
+    if (!task) return;
+    task.data.done = false;
+    task.data.status = 'skipped';
+    task.data.skip_reason = reason || '今日翻篇';
+    task.data.skip_type = skipType;
+    closeTaskSkipPopover();
+    updateRemotePlan(task);
+    saveState();
+    renderAll();
+    const prefix = skipType === 'subjective' ? '🪞 已诚实记录' : '🍃 已为你翻篇';
+    toast(`${prefix}：${task.data.skip_reason}（日历已同步保留）`);
+  }
+
+  function postponeTaskToTomorrow(id) {
+    const task = state.records.find(r => r.id === id && r.type === 'planner');
+    if (!task) return;
+    const baseDate = task.date && task.date >= isoDate() ? task.date : isoDate();
+    const dObj = new Date(`${baseDate}T00:00:00`);
+    dObj.setDate(dObj.getDate() + 1);
+    const nextDate = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}-${String(dObj.getDate()).padStart(2, '0')}`;
+    task.date = nextDate;
+    task.data.done = false;
+    task.data.status = 'pending';
+    task.data.skip_reason = '';
+    task.data.skip_type = '';
+    closeTaskSkipPopover();
+    updateRemotePlan(task);
+    saveState();
+    renderAll();
+    toast(`➡️ 已顺延至明天 (${nextDate})`);
+  }
+
+  function restoreTaskPending(id) {
+    const task = state.records.find(r => r.id === id && r.type === 'planner');
+    if (!task) return;
+    task.data.done = false;
+    task.data.status = 'pending';
+    task.data.skip_reason = '';
+    task.data.skip_type = '';
+    closeTaskSkipPopover();
+    updateRemotePlan(task);
+    saveState();
+    renderAll();
+    toast('↩️ 已恢复为待完成状态');
+  }
+
   function bindEvents(){
     document.getElementById('brandSettingsBtn').addEventListener('click',openBrandSettings);
     document.getElementById('brandForm').addEventListener('input',updateBrandPreview);
@@ -2536,8 +2709,15 @@ window.__SMART_PAGE__ = {
       const quick=event.target.closest('[data-quick]');if(quick){switchView(quick.dataset.quick);setTimeout(()=>document.querySelector(`#view-${quick.dataset.quick} input:not([type="radio"])`)?.focus(),200);}
       const action=event.target.closest('[data-action]');if(!action)return;const id=action.dataset.id,type=action.dataset.action;
       if(type==='delete')deleteRecord(id);if(type==='toggle-task')toggleTask(id);
+      if(type==='open-skip-popover'){event.stopPropagation();openTaskSkipPopover(id,action);}
+      if(type==='select-skip-reason'){event.stopPropagation();setTaskSkipReason(id,action.dataset.reason,action.dataset.skiptype||'objective');}
+      if(type==='postpone-task-tomorrow'){event.stopPropagation();postponeTaskToTomorrow(id);}
+      if(type==='restore-task-pending'){event.stopPropagation();restoreTaskPending(id);}
+      if(type==='close-skip-popover'){event.stopPropagation();closeTaskSkipPopover();}
       if(type==='edit-task')openTaskEdit(id);
       if(type==='edit-fitness')editFitnessRecord(id);
+      if(type==='quick-realtime-weight'){const todayRec=state.records.find(r=>r.type==='fitness'&&r.date===isoDate());if(todayRec){editFitnessRecord(todayRec.id);}else{cancelFitnessEdit();const fForm=document.getElementById('fitnessForm');if(fForm){if(fForm.elements.date)fForm.elements.date.value=isoDate();fForm.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{fForm.elements.weight?.focus();fForm.elements.weight?.select?.();},80);}}toast('✏️ 请直接输入最新实时体重并保存');}
+      if(type==='clean-bogus-fitness'){const bogus=state.records.filter(r=>r.type==='fitness'&&(r.sample||!(Number(r.data?.weight)>0)));if(!bogus.length){toast('当前没有异常或示例体重记录');return;}bogus.forEach(r=>{const rid=r.remoteId||r.id;if(rid)deleteRemoteFitness(rid);if(r.id&&r.id!==rid)deleteRemoteFitness(r.id);});state.records=state.records.filter(r=>!(r.type==='fitness'&&(r.sample||!(Number(r.data?.weight)>0))));const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();saveState();renderAll();toast(`🧹 已清理 ${bogus.length} 条异常/示例体重记录`);}
       if(type==='close-task-edit')closeTaskEditModal();
       if(type==='habit-plus')updateHabit(id,'plus');if(type==='habit-minus')updateHabit(id,'minus');if(type==='habit-toggle')updateHabit(id,'toggle');if(type==='habit-quick')updateHabit(id,'quick');
       if(type==='toggle-plan'){const item=state.settings.weeklyPlan.find(x=>x.id===id);if(item){item.done=!item.done;const saved=saveState();renderFitness();if(saved&&item.done)celebrate();}}
