@@ -218,42 +218,60 @@ function heuristicAnalyze(hint = '', visualMetrics = null) {
   return res;
 }
 
-async function analyzeWithDeepSeek(hint, visualMetrics = null) {
+async function analyzeWithDeepSeek({ hint = '', imageBase64 = '', mimeType = 'image/jpeg', visualMetrics = null } = {}) {
   const deepseekKey = process.env.DEEPSEEK_API_KEY;
-  if (!deepseekKey || (!hint && !visualMetrics)) return null;
+  if (!deepseekKey || (!hint && !imageBase64 && !visualMetrics)) return null;
   const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
 
   try {
     const cvContext = visualMetrics
-      ? `\n【Nutrition5k 计算机视觉像素分割实测指标】：
-- 餐盘食物覆盖率 (Plate Occupancy): ${visualMetrics.plateOccupancyPct}%
-- 视觉几何反推餐盘食物总克重: 约 ${visualMetrics.estimatedTotalGrams}g
-- HSV 像素色相聚类占比: 蛋白质/焦褐肉类区域 ${visualMetrics.proteinPct}%、碳水/浅色主食区域 ${visualMetrics.carbPct}%、绿叶蔬菜膳食纤维区域 ${visualMetrics.vegPct}%、高光油脂估算 ${visualMetrics.oilGrams || 6}g
-请严格结合上述餐盘覆盖率与总克重 (${visualMetrics.estimatedTotalGrams}g 左右)，按比例分配各食材的具体克重(grams)！`
+      ? `\n【Nutrition5k 计算机视觉像素分割指标参考】：
+- 餐盘食物覆盖率: ${visualMetrics.plateOccupancyPct}%
+- 估算餐盘食物总克重: 约 ${visualMetrics.estimatedTotalGrams}g`
       : '';
 
-    const prompt = `你是一位结合了 Google Nutrition5k 视觉量纲基准的顶尖运动营养师。
-${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张餐食实拍图。'}${cvContext}
-请估算其组成食材、精准克重(grams)、卡路里(kcal)以及三大营养素(蛋白质、碳水、脂肪，单位克)。
-请务必以纯JSON格式返回，不要包含markdown代码块标签：
+    const promptText = `请仔细观察并分析这盘食物实拍图片（若有图片）。
+${hint ? `用户补充说明/菜品信息: "${hint}"。` : '用户未提供文字，请完全依靠多模态视觉能力，从图像中精准辨识菜品名称（如：螺蛳粉、牛肉面、黄焖鸡米饭等）！'}${cvContext}
+请估算其具体的组成食材、精准克重(grams)、卡路里(kcal)以及三大营养素(蛋白质、碳水、脂肪，单位克)。
+请务必以纯JSON格式返回，不要包含markdown代码块：
 {
-  "summary": "简短菜品名称",
-  "total_calories": 500,
-  "macros": { "protein": 40.0, "carbs": 50.0, "fat": 12.0 },
+  "summary": "精确菜品名称（如：柳州螺蛳粉）",
+  "total_calories": 850,
+  "macros": { "protein": 28.0, "carbs": 110.0, "fat": 32.0 },
   "items": [
-    { "name": "食材名称", "portion": "150g", "grams": 150, "calories": 200, "protein": 30.0, "carbs": 2.0, "fat": 4.0, "desc": "食材说明" }
+    { "name": "干米粉", "portion": "120g", "grams": 120, "calories": 420, "protein": 8.0, "carbs": 92.0, "fat": 1.0, "desc": "米粉主料" },
+    { "name": "炸蛋", "portion": "60g", "grams": 60, "calories": 180, "protein": 8.0, "carbs": 1.0, "fat": 15.0, "desc": "吸油炸蛋" }
   ],
   "advice": "针对减脂或增肌的饮食点评与建议"
 }`;
 
+    // 构建符合 OpenAI / DeepSeek 多模态标准的消息体
+    const userContent = [];
+    userContent.push({
+      type: 'text',
+      text: promptText
+    });
+
+    if (imageBase64) {
+      const formattedUrl = imageBase64.startsWith('data:')
+        ? imageBase64
+        : `data:${mimeType};base64,${imageBase64}`;
+      userContent.push({
+        type: 'image_url',
+        image_url: {
+          url: formattedUrl
+        }
+      });
+    }
+
     const startTime = Date.now();
-    console.log(`[AI-Calorie-Scan] 🤖 正在发起 DeepSeek 请求 [模型: ${process.env.DEEPSEEK_MODEL || 'deepseek-flash'}]...`);
+    console.log(`[AI-Calorie-Scan] 🤖 正在发起 DeepSeek 多模态识别 [模型: ${process.env.DEEPSEEK_MODEL || 'deepseek-flash'}, 包含图片: ${!!imageBase64}]...`);
 
     const payload = JSON.stringify({
       model: process.env.DEEPSEEK_MODEL || 'deepseek-flash',
       messages: [
-        { role: 'system', content: '你是一位顶尖运动营养师与食物智能分析AI。请务必以纯JSON格式返回，不要包含markdown代码块。' },
-        { role: 'user', content: prompt }
+        { role: 'system', content: '你是一位具有多模态视觉识别能力的顶尖运动营养师与菜品鉴赏专家。请结合用户上传的实拍照片精准识别菜品。务必以纯JSON格式返回，不要包含markdown代码块。' },
+        { role: 'user', content: userContent }
       ],
       thinking: { type: 'enabled' },
       reasoning_effort: 'high',
@@ -329,9 +347,9 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
       req.end();
     });
 
-    if (aiResult && aiResult.summary && aiResult.total_calories) {
+    if (aiResult && aiResult.summary && aiResult.total_calories !== undefined) {
       aiResult.success = true;
-      aiResult.engine = 'DeepSeek-Flash 实时智能解析';
+      aiResult.engine = 'DeepSeek-Flash 多模态视觉直读';
       aiResult.recognized_at = new Date().toISOString();
       return aiResult;
     }
@@ -345,17 +363,20 @@ ${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张�
  * Call external Vision AI model if API key exists, otherwise fallback to heuristic
  */
 async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '', visualMetrics = null }) {
+  // 1. 优先使用 DeepSeek-Flash 官方多模态视觉识别能力（支持 image_url 图像直读）
+  if (process.env.DEEPSEEK_API_KEY && (imageBase64 || hint)) {
+    const dsResult = await analyzeWithDeepSeek({ hint, imageBase64, mimeType, visualMetrics });
+    if (dsResult) {
+      if (visualMetrics) dsResult.visual_metrics = visualMetrics;
+      return dsResult;
+    }
+  }
+
+  // 2. 备用外部多模态接口 (如单独配置的 VISION_API_KEY / OpenAI / Qwen)
   const visionApiKey = process.env.VISION_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY;
   const visionApiUrl = process.env.VISION_API_URL || 'https://api.openai.com/v1/chat/completions';
 
   if (!visionApiKey || !imageBase64) {
-    if ((hint || visualMetrics) && process.env.DEEPSEEK_API_KEY) {
-      const dsResult = await analyzeWithDeepSeek(hint, visualMetrics);
-      if (dsResult) {
-        if (visualMetrics) dsResult.visual_metrics = visualMetrics;
-        return dsResult;
-      }
-    }
     return heuristicAnalyze(hint, visualMetrics);
   }
 
