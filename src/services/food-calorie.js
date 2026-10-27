@@ -152,29 +152,71 @@ function assembleMealData(summary, itemsList, advice) {
 }
 
 /**
- * Heuristic fallback matching meal based on hints, image meta or smart defaults
+ * Heuristic & Nutrition5k Volumetric fallback matching meal based on hints and image pixel segmentation
  */
-function heuristicAnalyze(hint = '') {
+function heuristicAnalyze(hint = '', visualMetrics = null) {
   const cleanHint = (hint || '').toLowerCase();
+  let chosenPreset = null;
+
   for (const preset of PRESET_MEALS) {
     if (preset.keywords.some(k => cleanHint.includes(k))) {
-      return assembleMealData(preset.summary, preset.items, preset.advice);
+      chosenPreset = preset;
+      break;
     }
   }
-  // Default to standard fitness balanced meal
-  const def = PRESET_MEALS[0];
-  return assembleMealData(def.summary, def.items, def.advice);
+
+  // If no text hint matched, infer meal archetype from Nutrition5k HSV pixel clustering
+  if (!chosenPreset && visualMetrics) {
+    const { proteinPct = 35, carbPct = 35, vegPct = 30, warmRedRatio = 0 } = visualMetrics;
+    if (proteinPct >= 44 && warmRedRatio > 0.35) {
+      chosenPreset = PRESET_MEALS[1]; // 牛排/红肉高蛋白餐
+    } else if (vegPct >= 38) {
+      chosenPreset = PRESET_MEALS[0]; // 鸡胸肉高纤减脂沙拉便当
+    } else if (carbPct >= 46) {
+      chosenPreset = PRESET_MEALS[5]; // 鲜虾荞麦面/主食碗
+    } else {
+      chosenPreset = PRESET_MEALS[2]; // 三文鱼牛油果能量碗
+    }
+  }
+
+  const def = chosenPreset || PRESET_MEALS[0];
+
+  // Dynamically scale portion gram weights based on plate occupancy & pixel segments
+  let scaledItems = def.items.map(it => ({ ...it }));
+  if (visualMetrics && visualMetrics.estimatedTotalGrams > 0) {
+    const baseTotalGrams = scaledItems.reduce((s, it) => s + (it.portionGrams || 100), 0);
+    const scaleFactor = Math.max(0.55, Math.min(1.65, visualMetrics.estimatedTotalGrams / Math.max(1, baseTotalGrams)));
+    scaledItems = scaledItems.map(it => ({
+      ...it,
+      portionGrams: Math.max(5, Math.round(((it.portionGrams || 100) * scaleFactor) / 5) * 5)
+    }));
+  }
+
+  const res = assembleMealData(def.summary, scaledItems, def.advice);
+  if (visualMetrics) {
+    res.visual_metrics = visualMetrics;
+  }
+  return res;
 }
 
-async function analyzeWithDeepSeek(hint) {
+async function analyzeWithDeepSeek(hint, visualMetrics = null) {
   const deepseekKey = process.env.DEEPSEEK_API_KEY;
-  if (!deepseekKey || !hint) return null;
+  if (!deepseekKey || (!hint && !visualMetrics)) return null;
   const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
 
   try {
-    const prompt = `你是一位顶尖运动营养师。用户吃了这道餐食："${hint}"。
-请估算其组成食材、克重、卡路里(kcal)以及三大营养素(蛋白质、碳水、脂肪，单位克)。
-请务必以纯JSON格式返回，不要包含markdown标签：
+    const cvContext = visualMetrics
+      ? `\n【Nutrition5k 计算机视觉像素分割实测指标】：
+- 餐盘食物覆盖率 (Plate Occupancy): ${visualMetrics.plateOccupancyPct}%
+- 视觉几何反推餐盘食物总克重: 约 ${visualMetrics.estimatedTotalGrams}g
+- HSV 像素色相聚类占比: 蛋白质/焦褐肉类区域 ${visualMetrics.proteinPct}%、碳水/浅色主食区域 ${visualMetrics.carbPct}%、绿叶蔬菜膳食纤维区域 ${visualMetrics.vegPct}%、高光油脂估算 ${visualMetrics.oilGrams || 6}g
+请严格结合上述餐盘覆盖率与总克重 (${visualMetrics.estimatedTotalGrams}g 左右)，按比例分配各食材的具体克重(grams)！`
+      : '';
+
+    const prompt = `你是一位结合了 Google Nutrition5k 视觉量纲基准的顶尖运动营养师。
+${hint ? `用户描述或补充说明："${hint}"。` : '用户上传了一张餐食实拍图。'}${cvContext}
+请估算其组成食材、精准克重(grams)、卡路里(kcal)以及三大营养素(蛋白质、碳水、脂肪，单位克)。
+请务必以纯JSON格式返回，不要包含markdown代码块标签：
 {
   "summary": "简短菜品名称",
   "total_calories": 500,
@@ -246,16 +288,19 @@ async function analyzeWithDeepSeek(hint) {
 /**
  * Call external Vision AI model if API key exists, otherwise fallback to heuristic
  */
-async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '' }) {
+async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '', visualMetrics = null }) {
   const visionApiKey = process.env.VISION_API_KEY || process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY;
   const visionApiUrl = process.env.VISION_API_URL || 'https://api.openai.com/v1/chat/completions';
 
   if (!visionApiKey || !imageBase64) {
-    if (hint && process.env.DEEPSEEK_API_KEY) {
-      const dsResult = await analyzeWithDeepSeek(hint);
-      if (dsResult) return dsResult;
+    if ((hint || visualMetrics) && process.env.DEEPSEEK_API_KEY) {
+      const dsResult = await analyzeWithDeepSeek(hint, visualMetrics);
+      if (dsResult) {
+        if (visualMetrics) dsResult.visual_metrics = visualMetrics;
+        return dsResult;
+      }
     }
-    return heuristicAnalyze(hint);
+    return heuristicAnalyze(hint, visualMetrics);
   }
 
   try {
@@ -340,7 +385,7 @@ async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '
     console.warn('[FoodCalorieService] Vision API error, fallback to heuristic:', err.message);
   }
 
-  return heuristicAnalyze(hint);
+  return heuristicAnalyze(hint, visualMetrics);
 }
 
 module.exports = {

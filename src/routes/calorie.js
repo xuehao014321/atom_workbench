@@ -8,11 +8,12 @@ const foodService = require('../services/food-calorie');
  */
 router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) => {
   try {
-    const { imageBase64, mimeType, hint } = req.body || {};
+    const { imageBase64, mimeType, hint, visualMetrics } = req.body || {};
     const result = await foodService.analyzeFoodImage({
       imageBase64,
       mimeType: mimeType || 'image/jpeg',
-      hint: hint || ''
+      hint: hint || '',
+      visualMetrics: visualMetrics || null
     });
 
     res.json(result);
