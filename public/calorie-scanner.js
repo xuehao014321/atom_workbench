@@ -223,6 +223,13 @@
         })
       });
 
+      if (!resp.ok) {
+        const text = await resp.text();
+        let errJson = null;
+        try { errJson = JSON.parse(text); } catch(e) {}
+        throw new Error(errJson?.error || `接口响应异常 (HTTP ${resp.status})`);
+      }
+
       const data = await resp.json();
       if (!data.success) {
         throw new Error(data.error || '识别失败');
