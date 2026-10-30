@@ -79,8 +79,9 @@
         <button class="nav-item" data-nav="planner"><svg><use href="#i-calendar"/></svg><span>日程统筹</span></button>
         <button class="nav-item" data-nav="home"><svg><use href="#i-cart"/></svg><span>待买清单</span></button>
         <button class="nav-item" data-nav="media"><svg><use href="#i-media"/></svg><span>书影音</span></button>
-        <div class="nav-label">数据</div>
+        <div class="nav-label">数据与安全</div>
         <button class="nav-item" data-nav="archive"><svg><use href="#i-archive"/></svg><span>时光档案</span></button>
+        <button class="nav-item" type="button" onclick="window.openTrashModal()" title="查看已删除的历史数据并可一键找回"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:8px;"><path d="M4 7h16M9 3h6l1 4H8zM7 7l1 14h8l1-14"/></svg><span>数据回收站</span></button>
       </nav>
       <div class="auth-sidebar-footer" id="sidebarAuthMount"></div>
     </aside>
@@ -92,6 +93,7 @@
           <div id="topbarAuthMount"></div>
           <button class="btn ghost voice-trigger-btn" id="desktopVoiceBtn" title="语音速记" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:4px;"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4M8 22h8"/></svg><span>语音速记</span></button>
           <span class="save-state"><span></span><b id="saveText">已自动保存</b></span>
+          <button class="btn ghost" id="topbarTrashBtn" onclick="window.openTrashModal()" title="数据回收站（误删一键找回）" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 3h6l1 4H8zM7 7l1 14h8l1-14"/></svg><span>回收站</span></button>
           <button class="btn ghost" id="clearSamplesBtn" title="清空示例"><svg><use href="#i-trash"/></svg><span>清空示例</span></button>
         </div>
       </header>
@@ -482,7 +484,7 @@
         </div>
       </section>
 
-      <section class="view" data-title="时光档案" id="view-archive"><div class="archive-head"><div><p class="eyebrow">所有日常，都有出处</p><h2>按日期折叠的生活记录</h2></div><div class="filter-chips" id="archiveFilters"><button class="active" data-filter="all">全部</button><button data-filter="money">财务</button><button data-filter="fitness">健康</button><button data-filter="planner">日程</button><button data-filter="home">待买</button></div></div><div class="archive-list" id="archiveList"></div></section>
+      <section class="view" data-title="时光档案" id="view-archive"><div class="archive-head"><div><p class="eyebrow">所有日常，都有出处</p><h2>按日期折叠的生活记录</h2></div><div class="filter-chips" id="archiveFilters"><button class="active" data-filter="all">全部</button><button data-filter="money">财务</button><button data-filter="fitness">健康</button><button data-filter="planner">日程</button><button data-filter="home">待买</button></div><button type="button" class="btn ghost compact" onclick="window.openTrashModal()" style="font-size: 0.8rem; padding: 6px 14px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line, #cbd5e1); cursor: pointer; white-space: nowrap;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 3h6l1 4H8zM7 7l1 14h8l1-14"/></svg><span>🗑️ 数据回收站</span></button></div><div class="archive-list" id="archiveList"></div></section>
     </main>
   </div>
 
@@ -578,6 +580,17 @@
               💡 <strong>支持微信免费推送</strong>：前往 <code>pushplus.plus</code> 用微信扫码即可免费获取 Token，粘贴在此，日程提前 15 分钟直接弹出微信通知！（若用 Bark，请认准作者为“Chuanlin Fin”的开源免费版，勿下收费的美国家长监控 App）。
             </p>
           </div>
+
+          <!-- 4. 🗑️ 数据防误删保护与回收站 -->
+          <div style="background: var(--surface-card, rgba(0,0,0,0.03)); border: 1px solid var(--line, #e2e8f0); border-radius: 10px; padding: 0.75rem 0.9rem; margin-top: 0.75rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+              <div>
+                <strong style="font-size: 0.85rem; display: block;">🗑️ 数据回收站（误删一键找回）</strong>
+                <span style="font-size: 0.75rem; color: var(--muted, #64748b);">已删除的日程、记账、物品以“标记删除”完整保留</span>
+              </div>
+              <button type="button" class="btn ghost compact" onclick="window.openTrashModal()" style="font-size: 0.75rem; padding: 4px 10px; white-space: nowrap;">打开回收站</button>
+            </div>
+          </div>
         </div>
 
         <div class="sheet-actions" style="margin-top: 1.25rem;"><button class="btn ghost" data-action="reset-brand" type="button">恢复默认</button><button class="btn primary" type="submit">保存设置</button></div>
@@ -648,119 +661,97 @@
 
   <!-- 📅 iPhone / Mac 系统日历自动同步弹窗 -->
   <div class="voice-modal-backdrop" id="calendarModal" onclick="if(event.target === this) closeCalendarModal()" hidden>
-    <section class="voice-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="calModalTitle" style="max-width: 480px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; padding: 18px 20px 16px;">
-      <div class="voice-sheet-head" style="margin-bottom: 8px;">
+    <section class="voice-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="calModalTitle" style="max-width: 460px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; padding: 18px 18px 14px;">
+      <div class="voice-sheet-head" style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
         <div class="voice-title-box">
-          <p class="eyebrow">从工作台单向更新到 iPhone · 0 额外软件</p>
-          <h2 id="calModalTitle">📅 苹果 iPhone 原生日历同步</h2>
+          <p class="eyebrow" style="margin: 0 0 2px;">单向同步到 iPhone · 0 额外软件</p>
+          <h2 id="calModalTitle" style="margin: 0; font-size: 1.12rem; font-weight: 700;">📅 苹果 iPhone 原生日历同步</h2>
         </div>
-        <button class="sheet-close" id="calCloseBtn" type="button" onclick="closeCalendarModal()" aria-label="关闭" style="width: 44px; height: 44px; font-size: 28px; line-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 12px; flex-shrink: 0; touch-action: manipulation;">×</button>
+        <button class="sheet-close" id="calCloseBtn" type="button" onclick="closeCalendarModal()" aria-label="关闭" style="width: 38px; height: 38px; font-size: 24px; line-height: 38px; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 10px; flex-shrink: 0; border: none; background: rgba(0,0,0,0.05); touch-action: manipulation;">×</button>
       </div>
-      <div class="voice-sheet-body" style="padding-top: 0.5rem; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1;">
-        <!-- 特色亮点解释 -->
-        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 10px; padding: 0.85rem; margin-bottom: 1rem;">
-          <strong style="color: #059669; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
-            <span>✨ 为什么会自动更新？（Subscribed Calendar）</span>
-          </strong>
-          <p style="font-size: 0.78rem; color: var(--text, #334155); margin: 6px 0 0; line-height: 1.55;">
-            订阅后，iPhone 日历会定期读取工作台日程。你在工作台新增或完成的事项会在下次刷新后更新到手机；这是只读订阅，不能从 iPhone 日历反向修改工作台。提醒是否显示取决于 iPhone 的日历与通知设置。
-          </p>
+
+      <div class="voice-sheet-body" style="padding-top: 4px; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; touch-action: pan-y !important; overscroll-behavior: contain !important; flex: 1 1 auto; min-height: 0;">
+        
+        <!-- 精简提示条 -->
+        <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.76rem; color: #047857; line-height: 1.45;">
+          💡 <strong>已完成事项永久一直保留，标题照样带 ✅ 标记</strong>。如果日历订阅失效或未刷新，请在 iPhone「设置」➔「日历」➔「账户」中删掉旧订阅、重新点击下方按钮重新订阅一次即可。
         </div>
 
-        <!-- 方案二：分类独立订阅（支持 iPhone 多色区分！） -->
-        <div style="margin-bottom: 1.1rem; background: var(--surface-card, #f8fafc); border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 10px;">
-          <label style="font-size: 0.82rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 4px;">🎨 方案二：分类独立订阅（实现 iPhone 真正多色圆点）</label>
-          <p style="font-size: 0.72rem; color: var(--muted, #64748b); margin: 0 0 8px; line-height: 1.45;">
-            按需分别订阅，每条日历在 iPhone 中选择不同颜色。若已订阅下方的全量日历，请将它取消或隐藏，避免日程重复显示。
-          </p>
-          <div style="display: flex; flex-direction: column; gap: 8px;">
-            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('学习')" style="padding: 8px 12px; background: #2563eb; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
-              <span style="display: flex; flex-direction: column; min-width: 0;">
-                <span style="font-size: 0.84rem; font-weight: 700;">📚 学习专属日历</span>
-                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选蓝色</span>
-              </span>
-              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+        <!-- 分类独立订阅（紧凑 2 列按钮，省空间） -->
+        <div style="margin-bottom: 12px;">
+          <div style="font-size: 0.8rem; font-weight: 700; color: #1e293b; margin-bottom: 6px;">🎨 分类独立订阅（iPhone 对应多色圆点）</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" onclick="window.subscribeCalCategory('学习')" style="padding: 10px 10px; background: #2563eb; color: #fff; border: none; border-radius: 8px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">📚 学习专属</div>
+                <div style="font-size: 0.68rem; opacity: 0.85;">选蓝色</div>
+              </div>
+              <span style="font-size: 0.75rem; opacity: 0.9;">➔</span>
             </button>
-            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('生活')" style="padding: 8px 12px; background: #059669; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
-              <span style="display: flex; flex-direction: column; min-width: 0;">
-                <span style="font-size: 0.84rem; font-weight: 700;">🌿 生活专属日历</span>
-                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选绿色</span>
-              </span>
-              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            <button type="button" onclick="window.subscribeCalCategory('生活')" style="padding: 10px 10px; background: #059669; color: #fff; border: none; border-radius: 8px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">🌿 生活专属</div>
+                <div style="font-size: 0.68rem; opacity: 0.85;">选绿色</div>
+              </div>
+              <span style="font-size: 0.75rem; opacity: 0.9;">➔</span>
             </button>
-            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('工作')" style="padding: 8px 12px; background: #d97706; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
-              <span style="display: flex; flex-direction: column; min-width: 0;">
-                <span style="font-size: 0.84rem; font-weight: 700;">💼 工作专属日历</span>
-                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选橙色</span>
-              </span>
-              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            <button type="button" onclick="window.subscribeCalCategory('工作')" style="padding: 10px 10px; background: #d97706; color: #fff; border: none; border-radius: 8px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">💼 工作专属</div>
+                <div style="font-size: 0.68rem; opacity: 0.85;">选橙色</div>
+              </div>
+              <span style="font-size: 0.75rem; opacity: 0.9;">➔</span>
             </button>
-            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('家庭')" style="padding: 8px 12px; background: #7c3aed; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
-              <span style="display: flex; flex-direction: column; min-width: 0;">
-                <span style="font-size: 0.84rem; font-weight: 700;">🏠 家庭专属日历</span>
-                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选紫色</span>
-              </span>
-              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            <button type="button" onclick="window.subscribeCalCategory('家庭')" style="padding: 10px 10px; background: #7c3aed; color: #fff; border: none; border-radius: 8px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">🏠 家庭专属</div>
+                <div style="font-size: 0.68rem; opacity: 0.85;">选紫色</div>
+              </div>
+              <span style="font-size: 0.75rem; opacity: 0.9;">➔</span>
             </button>
-            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('个人')" style="padding: 8px 12px; background: #db2777; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
-              <span style="display: flex; flex-direction: column; min-width: 0;">
-                <span style="font-size: 0.84rem; font-weight: 700;">🎯 个人专属日历</span>
-                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选粉色</span>
-              </span>
-              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            <button type="button" onclick="window.subscribeCalCategory('个人')" style="padding: 10px 10px; background: #db2777; color: #fff; border: none; border-radius: 8px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">🎯 个人专属</div>
+                <div style="font-size: 0.68rem; opacity: 0.85;">选粉色</div>
+              </div>
+              <span style="font-size: 0.75rem; opacity: 0.9;">➔</span>
             </button>
-            <button type="button" class="btn compact full" onclick="window.subscribeCalCategory('纪念日')" style="padding: 8px 12px; background: #e11d48; color: #fff; border: none; border-radius: 8px; text-align: left; display: flex; justify-content: space-between; align-items: center; cursor: pointer; box-sizing: border-box; width: 100%;">
-              <span style="display: flex; flex-direction: column; min-width: 0;">
-                <span style="font-size: 0.84rem; font-weight: 700;">🎂 生日纪念日历</span>
-                <span style="font-size: 0.7rem; opacity: 0.85;">iPhone 弹窗选红色</span>
-              </span>
-              <span style="font-size: 0.78rem; opacity: 0.95; flex-shrink: 0; white-space: nowrap; padding-left: 6px;">订阅 ➔</span>
+            <button type="button" onclick="window.subscribeCalCategory('纪念日')" style="padding: 10px 10px; background: #e11d48; color: #fff; border: none; border-radius: 8px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 0.82rem; font-weight: 700;">🎂 生日纪念</div>
+                <div style="font-size: 0.68rem; opacity: 0.85;">选红色</div>
+              </div>
+              <span style="font-size: 0.75rem; opacity: 0.9;">➔</span>
             </button>
           </div>
         </div>
 
         <!-- 全量订阅 -->
-        <div style="margin-bottom: 1.1rem;">
-          <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 6px;">或者：订阅【全部合一日历】（所有事项混排单色）</label>
-          <button type="button" class="btn ghost full" id="btnLaunchWebcal" style="padding: 9px; font-size: 0.82rem; border-color: var(--line, #cbd5e1);">
-            📲 一键调起全量日历订阅 (全部日程)
+        <div style="margin-bottom: 12px;">
+          <div style="font-size: 0.8rem; font-weight: 700; color: #1e293b; margin-bottom: 6px;">或者：订阅【全部合一日历】</div>
+          <button type="button" class="btn ghost full" id="btnLaunchWebcal" style="padding: 9px; font-size: 0.82rem; width: 100%; border-color: var(--line, #cbd5e1);">
+            📲 一键订阅全量日程 (单色混排)
           </button>
         </div>
 
-        <!-- 选项 2：手动复制链接 -->
-        <div style="margin-bottom: 1.1rem;">
-          <label style="font-size: 0.82rem; font-weight: 600; display: block; margin-bottom: 6px;">方式二：复制日历订阅链接</label>
+        <!-- 复制订阅链接 -->
+        <div style="margin-bottom: 10px;">
+          <div style="font-size: 0.8rem; font-weight: 700; color: #1e293b; margin-bottom: 4px;">方式二：手动复制订阅链接</div>
           <div style="display: flex; gap: 6px;">
-            <input type="text" id="calSubscribeUrlInput" readonly style="flex: 1; font-size: 0.78rem; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line, #cbd5e1); background: var(--surface-card, #f8fafc); font-family: monospace;">
-            <button type="button" class="btn ghost compact" id="btnCopyCalUrl">复制</button>
-          </div>
-          <span style="font-size: 0.72rem; color: var(--muted, #64748b); display: block; margin-top: 4px;">
-            * 可在 iPhone「设置」➔「日历」➔「账户」➔「添加已订阅的日历」中粘贴此链接。
-          </span>
-        </div>
-
-        <!-- 选项 3：下载单个文件 -->
-        <div style="border-top: 1px solid var(--line, #e2e8f0); padding-top: 0.75rem; margin-bottom: 0.9rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 0.75rem; color: var(--muted, #64748b);">只需要单次静态导入？</span>
-            <a href="/api/calendar.ics?download=1" id="calStaticDownloadLink" download="atom_planner.ics" class="btn ghost compact" style="font-size: 0.72rem; text-decoration: none;">下载 .ics 文件</a>
+            <input type="text" id="calSubscribeUrlInput" readonly style="flex: 1; font-size: 0.76rem; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line, #cbd5e1); background: var(--surface-card, #f8fafc); font-family: monospace;">
+            <button type="button" class="btn ghost compact" id="btnCopyCalUrl" style="padding: 6px 14px; font-size: 0.78rem;">复制</button>
           </div>
         </div>
 
-        <!-- 选项 4：iOS 桌面大组件看板 -->
-        <div style="border-top: 1px solid var(--line, #e2e8f0); padding-top: 0.75rem;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-            <span style="font-size: 0.82rem; font-weight: 700; color: #1e293b;">📱 iPhone 桌面大组件看板 (4×4)</span>
-            <a href="/ios_widget_large.js" target="_blank" class="btn ghost compact" style="font-size: 0.72rem; text-decoration: none; color: #d97706; border-color: #fde68a;">查看/复制脚本代码</a>
-          </div>
-          <span style="font-size: 0.72rem; color: var(--muted, #64748b); display: block; line-height: 1.4;">
-            支持在 iPhone 桌面放置 4×4 大看板，展示今日日程区间、习惯打卡、喝水进度与睡眠备忘（配合免费 Scriptable App 使用）。
-          </span>
+        <!-- 静态下载 & 小组件看板 -->
+        <div style="border-top: 1px solid var(--line, #e2e8f0); padding-top: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
+          <a href="/api/calendar.ics?download=1" id="calStaticDownloadLink" download="atom_planner.ics" style="font-size: 0.74rem; color: var(--muted, #64748b); text-decoration: underline;">单次下载 .ics 文件</a>
+          <a href="/ios_widget_large.js" target="_blank" style="font-size: 0.74rem; color: #d97706; text-decoration: underline;">📱 iOS 桌面大组件看板</a>
         </div>
 
-        <!-- 底部大按钮：便于手机单手关闭 -->
-        <div style="margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid var(--line, #e2e8f0);">
-          <button type="button" class="btn ghost full" onclick="closeCalendarModal()" style="padding: 12px; font-size: 0.9rem; font-weight: 600; border-radius: 10px; width: 100%; cursor: pointer;">✕ 关闭窗口 / 返回</button>
+        <!-- 底部大按钮：关闭 -->
+        <div style="margin-top: 8px; padding-top: 6px;">
+          <button type="button" class="btn ghost full" onclick="closeCalendarModal()" style="padding: 10px; font-size: 0.88rem; font-weight: 600; border-radius: 8px; width: 100%; cursor: pointer;">✕ 关闭窗口</button>
         </div>
       </div>
     </section>
@@ -840,6 +831,41 @@
           <button type="submit" class="btn primary compact" style="min-height: 38px; padding: 8px 22px; border-radius: 8px; cursor: pointer; font-weight: 600;">保存日程修改</button>
         </div>
       </form>
+    </section>
+  </div>
+
+  <!-- 🗑️ 数据回收站（误删找回）弹窗 -->
+  <div class="voice-modal-backdrop" id="trashModal" onclick="if(event.target === this) closeTrashModal()" hidden>
+    <section class="voice-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="trashModalTitle" style="max-width: 520px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; padding: 18px 20px 16px;">
+      <div class="voice-sheet-head" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+        <div class="voice-title-box">
+          <p class="eyebrow" style="margin: 0 0 2px;">防误删安全保护 · 标记删除数据留在库中</p>
+          <h2 id="trashModalTitle" style="margin: 0; font-size: 1.15rem; font-weight: 700;">🗑️ 数据回收站（误删找回）</h2>
+        </div>
+        <button class="sheet-close" type="button" onclick="closeTrashModal()" aria-label="关闭" style="width: 38px; height: 38px; font-size: 24px; line-height: 38px; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 10px; border: none; background: rgba(0,0,0,0.06); flex-shrink: 0; touch-action: manipulation;">×</button>
+      </div>
+
+      <!-- 分类过滤选项卡 -->
+      <div style="display: flex; gap: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--line, #e2e8f0); padding-bottom: 8px; overflow-x: auto;">
+        <button type="button" class="btn ghost compact trash-tab-btn active" data-tab="all" onclick="window.switchTrashTab('all')" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 6px; font-weight: 600;">全部</button>
+        <button type="button" class="btn ghost compact trash-tab-btn" data-tab="planner" onclick="window.switchTrashTab('planner')" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;">📅 日程</button>
+        <button type="button" class="btn ghost compact trash-tab-btn" data-tab="money" onclick="window.switchTrashTab('money')" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;">💰 记账</button>
+        <button type="button" class="btn ghost compact trash-tab-btn" data-tab="habits" onclick="window.switchTrashTab('habits')" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;">🌱 习惯</button>
+        <button type="button" class="btn ghost compact trash-tab-btn" data-tab="shopping" onclick="window.switchTrashTab('shopping')" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;">🛒 物品</button>
+        <button type="button" class="btn ghost compact trash-tab-btn" data-tab="anniv" onclick="window.switchTrashTab('anniv')" style="font-size: 0.78rem; padding: 4px 10px; border-radius: 6px;">🎂 纪念日</button>
+      </div>
+
+      <!-- 回收站内容列表 -->
+      <div class="voice-sheet-body" id="trashListContainer" style="padding-top: 4px; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; touch-action: pan-y !important; overscroll-behavior: contain !important; flex: 1 1 auto; min-height: 0;">
+        <div style="text-align: center; color: var(--muted, #64748b); padding: 30px 0; font-size: 0.85rem;">
+          正在载入回收站数据...
+        </div>
+      </div>
+
+      <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #e2e8f0); display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 0.75rem; color: var(--muted, #64748b);">💡 误删的数据点击「一键找回」即可恢复到原清单</span>
+        <button type="button" class="btn ghost compact" onclick="closeTrashModal()" style="padding: 6px 16px; border-radius: 8px;">关闭</button>
+      </div>
     </section>
   </div>
 

@@ -21,10 +21,13 @@ router.get('/calendar.ics', (req, res) => {
             : names.has('category')
                 ? "COALESCE(NULLIF(category, ''), '生活')"
                 : "COALESCE(NULLIF(list, ''), '生活')";
-        let taskSql = `SELECT *, ${categorySql} AS calendar_category FROM planner_tasks WHERE (done = 0 OR date >= date('now', '-90 days'))`;
+        const hasDeletedAt = names.has('deleted_at');
+        // 永久一直保留所有已完成事项与历史待办，不设任何天数过期截断，标题照样带 ✅
+        const whereClause = hasDeletedAt ? "WHERE (deleted_at IS NULL OR deleted_at = '')" : "";
+        let taskSql = `SELECT *, ${categorySql} AS calendar_category FROM planner_tasks ${whereClause}`;
         const params = [];
         if (filterCat) {
-            taskSql += ` AND ${categorySql} = ?`;
+            taskSql += hasDeletedAt ? ` AND ${categorySql} = ?` : ` WHERE ${categorySql} = ?`;
             params.push(filterCat);
         }
         taskSql += " ORDER BY date ASC, COALESCE(NULLIF(start_time, ''), time) ASC";
@@ -128,9 +131,10 @@ router.get('/calendar.ics', (req, res) => {
                 const isSkipped = !isCompleted && task.status === 'skipped';
                 const skipReason = String(task.skip_reason || '').trim();
                 const skipType = String(task.skip_type || '').trim();
+                let rawTitle = task.title || '日程待办';
+                const isPostponed = isSkipped && (skipReason.includes('顺延') || skipReason.includes('改期') || skipReason.includes('延后') || skipReason.includes('明天') || rawTitle.includes('顺延'));
                 const todayIso = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
                 const isOverdue = !isCompleted && !isSkipped && task.date < todayIso;
-                let rawTitle = task.title || '日程待办';
                 
                 // 如果标题里还没有前置分类标签或 emoji，自动补上生动的分类标识
                 let decoratedTitle = rawTitle;
@@ -141,9 +145,13 @@ router.get('/calendar.ics', (req, res) => {
                     if (!decoratedTitle.startsWith('✅')) {
                         decoratedTitle = `✅ [已完成] ${decoratedTitle}`;
                     }
+                } else if (isPostponed) {
+                    const postBadge = skipReason ? `顺延·${skipReason}` : '顺延次日';
+                    decoratedTitle = `⏩ [${postBadge}] ${decoratedTitle}`;
                 } else if (isSkipped) {
                     const skipIcon = skipType === 'subjective' ? '🥀' : '🍃';
-                    const reasonBadge = skipReason ? `未达成·${skipReason}` : '今日翻篇';
+                    const defaultReason = skipType === 'subjective' ? '主观拖延' : '客观受限';
+                    const reasonBadge = skipReason ? `未达成·${skipReason}` : `未达成·${defaultReason}`;
                     decoratedTitle = `${skipIcon} [${reasonBadge}] ${decoratedTitle}`;
                 } else if (isOverdue) {
                     decoratedTitle = `⚠️ [待复盘] ${decoratedTitle}`;

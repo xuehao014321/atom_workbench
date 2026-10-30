@@ -56,7 +56,8 @@ function initDb(targetDb = rawDb) {
             target REAL,
             unit TEXT,
             icon TEXT,
-            order_idx INTEGER
+            order_idx INTEGER,
+            deleted_at TEXT
         )`);
 
         // habit_logs
@@ -66,6 +67,7 @@ function initDb(targetDb = rawDb) {
             date TEXT,
             value REAL,
             done INTEGER,
+            deleted_at TEXT,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -78,6 +80,7 @@ function initDb(targetDb = rawDb) {
             calories INTEGER,
             duration INTEGER,
             note TEXT,
+            deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -102,6 +105,7 @@ function initDb(targetDb = rawDb) {
             status TEXT DEFAULT 'pending',
             skip_reason TEXT DEFAULT '',
             skip_type TEXT DEFAULT '',
+            deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -144,6 +148,7 @@ function initDb(targetDb = rawDb) {
             category TEXT,
             note TEXT,
             bought INTEGER,
+            deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -165,6 +170,7 @@ function initDb(targetDb = rawDb) {
             review TEXT,
             cover_url TEXT,
             finish_date TEXT,
+            deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -181,6 +187,7 @@ function initDb(targetDb = rawDb) {
             lunar_month INTEGER DEFAULT 0,
             lunar_day INTEGER DEFAULT 0,
             is_leap INTEGER DEFAULT 0,
+            deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -194,6 +201,19 @@ function initDb(targetDb = rawDb) {
         annivCols.forEach(col => {
             targetDb.run(`ALTER TABLE anniversaries ADD COLUMN ${col}`, () => {});
         });
+
+        // 迁移补齐软删除 deleted_at 字段，防止物理删除丢失
+        const tablesWithSoftDelete = ['habits', 'habit_logs', 'fitness_logs', 'planner_tasks', 'shopping_items', 'media_records', 'anniversaries'];
+        tablesWithSoftDelete.forEach(tbl => {
+            targetDb.all(`PRAGMA table_info(${tbl})`, [], (err, cols) => {
+                if (!err && cols) {
+                    const hasDeletedAt = cols.some(c => (c.name || '').toLowerCase() === 'deleted_at');
+                    if (!hasDeletedAt) {
+                        targetDb.run(`ALTER TABLE ${tbl} ADD COLUMN deleted_at TEXT`, () => {});
+                    }
+                }
+            });
+        });
         
         // Initialize default settings if empty
         targetDb.get('SELECT COUNT(*) as count FROM settings', (err, row) => {
@@ -202,20 +222,28 @@ function initDb(targetDb = rawDb) {
             }
         });
 
-        // Initialize default habits if missing
-        const defaultHabits = [
-            { id: 'habit-wake', name: '早起晨光 (07:00)', mode: 'boolean', target: 1, unit: '次', icon: '🌅', order_idx: 1 },
-            { id: 'habit-water', name: '喝足好水', mode: 'counter', target: 8, unit: '杯', icon: '💧', order_idx: 2 },
-            { id: 'habit-reading', name: '深度阅读', mode: 'duration', target: 30, unit: '分钟', icon: '📖', order_idx: 3 },
-            { id: 'habit-exercise', name: '核心运动与拉伸', mode: 'boolean', target: 1, unit: '次', icon: '🏃', order_idx: 4 },
-            { id: 'habit-sleep', name: '充足睡眠', mode: 'duration', target: 7.5, unit: '小时', icon: '🌙', order_idx: 5 },
-            { id: 'habit-money_log', name: '每日复盘与记账', mode: 'boolean', target: 1, unit: '次', icon: '📊', order_idx: 6 },
-            { id: 'habit-mindful', name: '正念呼吸与冥想', mode: 'duration', target: 15, unit: '分钟', icon: '🧘', order_idx: 7 }
-        ];
-        defaultHabits.forEach(h => {
-            targetDb.run(`INSERT OR IGNORE INTO habits (id, name, mode, target, unit, icon, order_idx) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-                [h.id, h.name, h.mode, h.target, h.unit, h.icon, h.order_idx]
-            );
+        // Initialize default habits ONLY if habits table is completely empty
+        targetDb.get('SELECT COUNT(*) as count FROM habits', (err, row) => {
+            if (row && row.count === 0) {
+                const defaultHabits = [
+                    { id: 'habit-water', name: '喝水', mode: 'counter', target: 8, unit: '杯', icon: '💧', order_idx: 1 },
+                    { id: 'habit-exercise', name: '运动', mode: 'boolean', target: 1, unit: '次', icon: '🏃', order_idx: 2 },
+                    { id: 'habit-english', name: '英语', mode: 'boolean', target: 1, unit: '次', icon: '📖', order_idx: 3 },
+                    { id: 'habit-finance-story', name: '金融小故事', mode: 'boolean', target: 1, unit: '次', icon: '📊', order_idx: 4 },
+                    { id: 'habit-sleep-8h', name: '睡够8小时', mode: 'boolean', target: 1, unit: '次', icon: '🌙', order_idx: 5 }
+                ];
+                defaultHabits.forEach(h => {
+                    targetDb.run(`INSERT OR IGNORE INTO habits (id, name, mode, target, unit, icon, order_idx) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                        [h.id, h.name, h.mode, h.target, h.unit, h.icon, h.order_idx]
+                    );
+                });
+            } else {
+                // 自动清理多余的非目标习惯（标记为软删除移入回收站），严格保留用户指定的 5 个习惯
+                targetDb.run(
+                    `UPDATE habits SET deleted_at = CURRENT_TIMESTAMP WHERE (deleted_at IS NULL OR deleted_at = '') AND name NOT IN ('喝水', '运动', '英语', '金融小故事', '睡够8小时')`,
+                    () => {}
+                );
+            }
         });
     });
 }

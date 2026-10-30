@@ -13,6 +13,11 @@ router.delete('/finance/transactions/:id', handle(req => finance.remove(req.para
 router.post('/finance/transactions/:id/merge', handle(req => finance.merge(req.params.id, req.body.target_id)));
 router.post('/finance/import/preview', handle(req => finance.preview(req.body)));
 router.post('/finance/import/commit', handle(req => finance.ingest(req.body.rows)));
+router.get('/finance/email/config', handle(() => finance.email.getConfig()));
+router.post('/finance/email/config', handle(req => finance.email.updateConfig(req.body)));
+router.get('/finance/email/sync', handle(req => finance.email.syncEmails(req.query)));
+router.post('/finance/email/sync', handle(req => finance.email.syncEmails(req.body)));
+router.post('/finance/email/unlock', handle(req => finance.email.unlockPendingZip(req.body.password, req.body)));
 router.get('/money_records', handle(() => finance.transactions()));
 router.post('/money_records', handle(async req => {
     const existing = req.body.id ? (await finance.transactions()).find(r => r.id === req.body.id) : null;

@@ -1,10 +1,13 @@
 const { randomUUID } = require('node:crypto');
-const { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseBillText, parseBillTextSmart, csvCandidates, hash, merchantKey, guessCategory } = require('./finance-parser');
+const { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseBillText, parseBillTextSmart, csvCandidates, parseStatementBuffer, hash, merchantKey, guessCategory } = require('./finance-parser');
+const { createFinanceEmailService } = require('./finance-email');
 const COLUMNS = {
     currency: "TEXT DEFAULT 'CNY'", amount_minor: 'INTEGER', account_id: 'TEXT', transfer_account_id: 'TEXT', destination_amount_minor: 'INTEGER',
     merchant: "TEXT DEFAULT ''", source: "TEXT DEFAULT 'manual'", external_id: "TEXT DEFAULT ''", status: "TEXT DEFAULT 'confirmed'",
     warnings: "TEXT DEFAULT '[]'", raw_text: "TEXT DEFAULT ''", refund_of: 'TEXT', duplicate_of: 'TEXT', deleted_at: 'TEXT', updated_at: 'TEXT', original_currency: 'TEXT', original_amount_minor: 'INTEGER',
-    source_app: "TEXT DEFAULT ''", captured_at: 'TEXT', parse_method: "TEXT DEFAULT ''"
+    source_app: "TEXT DEFAULT ''", captured_at: 'TEXT', parse_method: "TEXT DEFAULT ''",
+    payment_method: "TEXT DEFAULT ''", order_status: "TEXT DEFAULT ''", merchant_order_id: "TEXT DEFAULT ''",
+    product_desc: "TEXT DEFAULT ''", discount_info: "TEXT DEFAULT ''"
 };
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -119,25 +122,36 @@ function createFinanceService(db) {
             warnings: JSON.stringify(Array.isArray(data.warnings) ? data.warnings.map(String).slice(0, 12) : []), raw_text: String(data.raw_text || '').slice(0, 20000),
             duplicate_of: data.duplicate_of || null, updated_at: new Date().toISOString(), original_currency, original_amount_minor,
             source_app: String(data.source_app || '').trim().slice(0, 100), captured_at: data.captured_at || null,
-            parse_method: ['rule', 'deepseek', 'review'].includes(data.parse_method) ? data.parse_method : ''
+            parse_method: ['rule', 'deepseek', 'review'].includes(data.parse_method) ? data.parse_method : '',
+            payment_method: String(data.payment_method || existing?.payment_method || '').trim().slice(0, 100),
+            order_status: String(data.order_status || existing?.order_status || '').trim().slice(0, 50),
+            merchant_order_id: String(data.merchant_order_id || existing?.merchant_order_id || '').trim().slice(0, 120),
+            product_desc: String(data.product_desc || existing?.product_desc || '').trim().slice(0, 200),
+            discount_info: String(data.discount_info || existing?.discount_info || '').trim().slice(0, 200)
         };
     }
     function importKey(input) {
-        const scope = input.account_id || input.institution || 'unspecified';
-        if (input.external_id) return `external:${hash(`${scope}:${input.external_id}`)}`;
+        const cleanExternalId = String(input.external_id || '').trim();
+        const scope = input.source_app || input.account_id || input.institution || 'unspecified';
+        if (cleanExternalId) return `external:${hash(`${scope}:${cleanExternalId}`)}`;
         if (input.idempotency_key) return `request:${hash(input.idempotency_key)}`;
         if (input.file_key) return `file:${hash(`${scope}:${input.file_key}`)}`;
         return null;
     }
     async function duplicateCandidate(row) {
         if (!row.amount_minor) return null;
-        const candidates = await all("SELECT * FROM money_records WHERE deleted_at IS NULL AND status = 'confirmed' AND id != ? AND date = ? AND currency = ? AND amount_minor = ? AND flow = ? AND COALESCE(account_id,'') = ?", [row.id, row.date, row.currency, row.amount_minor, row.flow, row.account_id || '']);
+        const candidates = await all(
+            "SELECT * FROM money_records WHERE deleted_at IS NULL AND status = 'confirmed' AND id != ? AND date = ? AND currency = ? AND amount_minor = ? AND flow = ? AND (account_id = ? OR account_id IS NULL OR ? IS NULL OR account_id = '' OR ? = '')",
+            [row.id, row.date, row.currency, row.amount_minor, row.flow, row.account_id || null, row.account_id || null, row.account_id || null]
+        );
         return candidates.find(r => {
-            const sameMerchant = row.merchant && merchantKey(r.merchant) === merchantKey(row.merchant);
+            const rowMerchant = merchantKey(row.merchant);
+            const rMerchant = merchantKey(r.merchant);
+            const sameMerchant = rowMerchant && rMerchant && (rowMerchant === rMerchant || rowMerchant.includes(rMerchant) || rMerchant.includes(rowMerchant));
             const crossedSources = row.source !== r.source && [row.source, r.source].includes('notification');
             const crossedApps = row.source === 'notification' && r.source === 'notification' && row.source_app && r.source_app && row.source_app !== r.source_app;
             const closeInTime = row.captured_at && r.captured_at && Math.abs(Date.parse(row.captured_at) - Date.parse(r.captured_at)) <= 5 * 60 * 1000;
-            return sameMerchant || (crossedSources && (!row.merchant || !r.merchant)) || (crossedApps && row.account_id && closeInTime);
+            return sameMerchant || (crossedSources && (!rowMerchant || !rMerchant || sameMerchant)) || (crossedApps && closeInTime);
         }) || null;
     }
     async function saveInternal(input, imported = false) {
@@ -198,7 +212,7 @@ function createFinanceService(db) {
         const account = input.account_id ? await get('SELECT * FROM finance_accounts WHERE id = ?', [input.account_id]) : null;
         if (input.account_id && !account) throw fail('账户不存在');
         const options = { ...input, currency: currencyCode(input.currency) || account?.currency };
-        const result = input.csv != null ? csvCandidates(input.csv, options) : { rows: [{ ...(await parseBillTextSmart(input.text, options)), account_id: input.account_id || null, idempotency_key: input.idempotency_key, source_app: input.source_app || '', captured_at: input.captured_at || null }] };
+        const result = input.buffer != null ? parseStatementBuffer(input.buffer, options) : input.csv != null ? csvCandidates(input.csv, options) : { rows: [{ ...(await parseBillTextSmart(input.text, options)), account_id: input.account_id || null, idempotency_key: input.idempotency_key, source_app: input.source_app || '', captured_at: input.captured_at || null }] };
         const rules = await all('SELECT * FROM finance_merchant_rules');
         for (const row of result.rows) {
             const rule = rules.find(rule => rule.merchant_key === merchantKey(row.merchant));
@@ -231,12 +245,19 @@ function createFinanceService(db) {
     const merge = (id, targetId) => serial(async () => {
         const source = await get("SELECT * FROM money_records WHERE id = ? AND status = 'needs_review' AND deleted_at IS NULL", [id]);
         const target = await get("SELECT * FROM money_records WHERE id = ? AND status = 'confirmed' AND deleted_at IS NULL", [targetId]);
-        if (!source || !target || id === targetId || source.currency !== target.currency || source.amount_minor !== target.amount_minor || source.flow !== target.flow || (source.account_id || '') !== (target.account_id || '')) throw fail('只能合并相同账户、币种、金额及类型的待确认流水');
+        const accountsMatch = (source?.account_id || '') === (target?.account_id || '') || !source?.account_id || !target?.account_id;
+        if (!source || !target || id === targetId || source.currency !== target.currency || source.amount_minor !== target.amount_minor || source.flow !== target.flow || !accountsMatch) throw fail('只能合并相同账户、币种、金额及类型的待确认流水');
         await run('BEGIN IMMEDIATE');
         try {
             await run('UPDATE finance_import_keys SET transaction_id = ? WHERE transaction_id = ?', [targetId, id]);
             await run('UPDATE money_records SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
             if (!target.external_id && source.external_id) await run('UPDATE money_records SET external_id = ? WHERE id = ?', [source.external_id, targetId]);
+            if (!target.payment_method && source.payment_method) await run('UPDATE money_records SET payment_method = ? WHERE id = ?', [source.payment_method, targetId]);
+            if (!target.order_status && source.order_status) await run('UPDATE money_records SET order_status = ? WHERE id = ?', [source.order_status, targetId]);
+            if (!target.merchant_order_id && source.merchant_order_id) await run('UPDATE money_records SET merchant_order_id = ? WHERE id = ?', [source.merchant_order_id, targetId]);
+            if (!target.product_desc && source.product_desc) await run('UPDATE money_records SET product_desc = ? WHERE id = ?', [source.product_desc, targetId]);
+            if (!target.discount_info && source.discount_info) await run('UPDATE money_records SET discount_info = ? WHERE id = ?', [source.discount_info, targetId]);
+            if (!target.account_id && source.account_id) await run('UPDATE money_records SET account_id = ? WHERE id = ?', [source.account_id, targetId]);
             if (!target.merchant && source.merchant) {
                 const warnings = JSON.parse(target.warnings || '[]').filter(warning => warning !== '交易对象未识别');
                 const automaticNote = `${target.source_app}${target.flow === 'income' ? '收入' : '付款'}，交易对象待补`;
@@ -283,7 +304,8 @@ function createFinanceService(db) {
         await run('UPDATE finance_preferences SET default_currency = ?, display_currency = ?, budgets = ?, rates = ? WHERE id = 1', [currency, display_currency, JSON.stringify(budgets), JSON.stringify(rates)]);
         return preferences();
     });
-    return { ready, preferences, transactions, accounts, save, ingest, preview, remove, merge, saveAccount, savePreferences,
+    const email = createFinanceEmailService(db, { ingest, transactions, accounts });
+    return { ready, preferences, transactions, accounts, save, ingest, preview, remove, merge, saveAccount, savePreferences, email,
         async bootstrap() { const [p, a, t] = await Promise.all([preferences(), accounts(), transactions()]); return { preferences: p, accounts: a, transactions: t, currencies: CURRENCIES, rates: p.rates }; } };
 }
 module.exports = { createFinanceService };

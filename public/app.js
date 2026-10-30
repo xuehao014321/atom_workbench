@@ -219,7 +219,12 @@ window.__SMART_PAGE__ = {
   var ONLINE = false, LOCAL_ONLY = !(window.ATOM_AUTH && window.ATOM_AUTH.authenticated && !window.ATOM_AUTH.isGuest);
   try { if (window.__SMART_PAGE__ && window.__SMART_PAGE__.database) { var db = window.__SMART_PAGE__.database; ONLINE = true; } } catch(e) {}
 
-  function goLocalOnly(reason){ LOCAL_ONLY = true; console.warn("[database] " + reason); }
+  function goLocalOnly(reason){
+    console.warn("[database] " + reason);
+    if (!window.ATOM_AUTH || !window.ATOM_AUTH.authenticated || window.ATOM_AUTH.isGuest) {
+      LOCAL_ONLY = true;
+    }
+  }
 
   function dbFetchAll(databaseId, cb){
     if (!ONLINE || LOCAL_ONLY) { if(cb) cb(null); return; }
@@ -246,7 +251,7 @@ window.__SMART_PAGE__ = {
         }
       }).catch(function(err){
         goLocalOnly("写入失败: " + (err.message || err));
-        if (typeof toast === 'function') toast('云端保存失败，已暂存本地', true);
+        if (typeof toast === 'function') toast('云端保存失败，已暂存本地待同步', true);
         if(cb) cb(null);
       });
     } catch(e){
@@ -271,63 +276,48 @@ window.__SMART_PAGE__ = {
 
   async function syncHabitDefinitions() {
     try {
+      const allowedNames = new Set(['喝水', '运动', '英语', '金融小故事', '睡够8小时']);
       const res = await fetch('/api/habits');
       if (res.ok) {
         const rows = await res.json();
         if (Array.isArray(rows) && rows.length > 0) {
           const modeToType = { 'boolean': 'check', 'check': 'check', 'counter': 'counter', 'duration': 'number', 'number': 'number' };
-          const localById = new Map(state.habits.map(h => [h.id, h]));
-          const localByName = new Map(state.habits.map(h => [h.name, h]));
-
           rows.forEach(rh => {
-            const existing = localById.get(rh.id) || localByName.get(rh.name);
-            const hType = modeToType[rh.mode] || 'check';
+            if (!allowedNames.has(rh.name) || rh.deleted_at) return;
+            const existing = state.habits.find(h => h.name === rh.name);
             if (existing) {
               existing.id = rh.id;
-              existing.name = rh.name || existing.name;
-              existing.type = hType;
               if (rh.target) existing.target = Number(rh.target);
               if (rh.unit) existing.unit = rh.unit;
-              if (rh.icon) existing.tone = rh.icon;
-            } else {
-              state.habits.push({
-                id: rh.id,
-                key: `custom-${rh.id}`,
-                name: rh.name,
-                type: hType,
-                target: Number(rh.target) || 1,
-                unit: rh.unit || (hType === 'check' ? '次' : '次'),
-                tone: rh.icon || 'sage',
-                entries: {},
-                sample: false
-              });
             }
           });
-
-          const remoteIdSet = new Set(rows.map(h => h.id));
-          state.habits.forEach((h, idx) => {
-            if (!remoteIdSet.has(h.id) && !h.sample) {
-              fetch('/api/habits', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  id: h.id,
-                  name: h.name,
-                  mode: h.type === 'check' ? 'boolean' : (h.type === 'counter' ? 'counter' : 'number'),
-                  target: h.target,
-                  unit: h.unit,
-                  icon: h.tone || 'sage',
-                  order_idx: idx + 1
-                })
-              }).catch(() => {});
-            }
-          });
-          saveState();
-          renderHabits();
-          renderHabitManageList();
         }
       }
+      // 严格保证客户端 state.habits 只有这 5 个习惯，多余的坚决剔除
+      state.habits = state.habits.filter(h => allowedNames.has(h.name));
+      saveState();
+      renderHabits();
+      renderHabitManageList();
     } catch(e) {}
+  }
+
+  function purgeSampleData(targetState) {
+    var s = targetState || state;
+    if (!s) return;
+    if (Array.isArray(s.records)) {
+      s.records = s.records.filter(function(r){ return !r.sample; });
+    }
+    if (Array.isArray(s.mediaItems)) {
+      s.mediaItems = s.mediaItems.filter(function(m){ return !m.sample; });
+    }
+    if (Array.isArray(s.habits)) {
+      s.habits.forEach(function(h){
+        if (h.sample) {
+          h.entries = {};
+          h.sample = false;
+        }
+      });
+    }
   }
 
   function pullAllRemote(cb){
@@ -335,7 +325,14 @@ window.__SMART_PAGE__ = {
     if (typeof syncAnniversaries === 'function') syncAnniversaries();
     syncHabitDefinitions();
     var pending = 6, done = 0, changed = false;
-    function oneDone(c){ done++; if(c) changed = true; if(done>=pending && cb) cb(changed); }
+    function oneDone(c){
+      done++;
+      if(c) changed = true;
+      if(done>=pending){
+        syncPendingQueue();
+        if(cb) cb(changed);
+      }
+    }
     dbFetchAll(DB_MONEY, function(rows){ if(rows){ mergeMoney(rows); oneDone(true); } else oneDone(false); });
     dbFetchAll(DB_HABIT, function(rows){ if(rows){ mergeHabit(rows); oneDone(true); } else oneDone(false); });
     dbFetchAll(DB_PLAN, function(rows){ if(rows){ mergePlan(rows); oneDone(true); } else oneDone(false); });
@@ -355,7 +352,8 @@ window.__SMART_PAGE__ = {
       var full = r.__money || {};
       return {id:r.record_id||uid(),type:'money',date:d,createdAt:Date.parse(full.created_at)||Date.now(),sample:false,remoteId:r.record_id,data:{...full,flow:full.flow||(isIncome?'income':'expense'),amount:amt,category:cat,note:full.note??(isIncome?note.slice(3):note),currency:full.currency||'CNY'}};
     });
-    var unsynced = state.records.filter(function(r){ return r.type === 'money' && !r.remoteId; });
+    var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
+    var unsynced = state.records.filter(function(r){ return r.type === 'money' && !r.sample && (!r.remoteId || r._syncPending || !remoteIds.has(r.remoteId)); });
     state.records = state.records.filter(function(r){return r.type!=='money';}).concat(remoteRecords).concat(unsynced);
   }
 
@@ -390,6 +388,9 @@ window.__SMART_PAGE__ = {
       if(remote){
         if(!h.entries) h.entries = {};
         Object.assign(h.entries, remote);
+        h.sample = false;
+      } else if (h.sample) {
+        h.entries = {};
         h.sample = false;
       }
     });
@@ -437,7 +438,8 @@ window.__SMART_PAGE__ = {
         }
       };
     });
-    var unsynced = state.records.filter(function(r){ return r.type === 'planner' && !r.remoteId; });
+    var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
+    var unsynced = state.records.filter(function(r){ return r.type === 'planner' && !r.sample && (!r.remoteId || r._syncPending || !remoteIds.has(r.remoteId)); });
     state.records = state.records.filter(function(r){return r.type!=='planner';}).concat(remoteRecords).concat(unsynced);
   }
 
@@ -460,9 +462,8 @@ window.__SMART_PAGE__ = {
         data: { weight, bodyFat, calories, duration, note }
       };
     });
-    var remoteIds = new Set(remoteRecords.map(function(r){ return r.id; }));
-    var remoteDates = new Set(remoteRecords.map(function(r){ return r.date; }));
-    var unsynced = state.records.filter(function(r){ return r.type === 'fitness' && !r.remoteId && !remoteIds.has(r.id) && !remoteDates.has(r.date) && !(remoteRecords.length > 0 && r.sample); });
+    var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
+    var unsynced = state.records.filter(function(r){ return r.type === 'fitness' && !r.sample && (!r.remoteId || r._syncPending || !remoteIds.has(r.remoteId)); });
     state.records = state.records.filter(function(r){return r.type!=='fitness';}).concat(remoteRecords).concat(unsynced);
   }
 
@@ -489,7 +490,8 @@ window.__SMART_PAGE__ = {
         }
       };
     });
-    var unsynced = state.records.filter(function(r){ return r.type === 'home' && !r.remoteId; });
+    var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
+    var unsynced = state.records.filter(function(r){ return r.type === 'home' && !r.sample && (!r.remoteId || r._syncPending || !remoteIds.has(r.remoteId)); });
     state.records = state.records.filter(function(r){return r.type!=='home';}).concat(remoteRecords).concat(unsynced);
   }
 
@@ -497,7 +499,7 @@ window.__SMART_PAGE__ = {
     if(!rows) return;
     var typeMap = {'书':'书','剧':'剧','番':'番','书籍':'书','电影':'电影','电视剧':'剧','动漫':'番', 'book':'书', 'movie':'电影', 'music':'音乐', 'game':'游戏', '游戏':'游戏', '音乐':'音乐'};
     var statusMap = {'想看':'想看','在看':'在看','看过':'看完','看完':'看完','弃了':'弃了', 'wish':'想看', 'doing':'在看', 'done':'看完'};
-    state.mediaItems = rows.map(function(r){
+    var remoteItems = rows.map(function(r){
       var type = typeMap[r["类型"]] || typeMap[r["type"]] || '电影';
       var status = statusMap[r["状态"]] || statusMap[r["status"]] || '想看';
       return {
@@ -513,6 +515,9 @@ window.__SMART_PAGE__ = {
         remoteId: r.record_id || r.id
       };
     });
+    var remoteIds = new Set(remoteItems.map(function(m){ return m.remoteId || m.id; }));
+    var unsynced = (state.mediaItems || []).filter(function(m){ return !m.sample && (!m.remoteId || m._syncPending || !remoteIds.has(m.remoteId)); });
+    state.mediaItems = remoteItems.concat(unsynced);
   }
 
   function applyPlannerRows(rows) {
@@ -525,15 +530,31 @@ window.__SMART_PAGE__ = {
     } });
   }
 
-  function pushMoney(rec){
-    if (!ONLINE || LOCAL_ONLY) return;
+  function pushMoney(rec, cb){
+    if (!ONLINE || LOCAL_ONLY) {
+      rec._syncPending = true;
+      if (cb) cb(false);
+      return;
+    }
     var props = {};
     props["日期"] = { date: rec.date };
     props["分类"] = { text: rec.data.category || "" };
     props["金额"] = { currency: rec.data.amount || 0 };
     props["备注"] = { text: (rec.data.flow==='income'?'收入：':'') + (rec.data.note||"") };
     props.__money = { ...rec.data, id: rec.remoteId || rec.id, date: rec.date, currency: rec.data.currency || 'CNY' };
-    dbAdd(DB_MONEY, props, function(rid){ if(rid) rec.remoteId = rid; });
+    props.id = rec.remoteId || rec.id;
+    dbAdd(DB_MONEY, props, function(rid){
+      if(rid) {
+        rec.remoteId = rid;
+        rec._syncPending = false;
+        saveState();
+        if (cb) cb(true, rid);
+      } else {
+        rec._syncPending = true;
+        saveState();
+        if (cb) cb(false);
+      }
+    });
   }
 
   function pushHabit(h, date){
@@ -548,13 +569,17 @@ window.__SMART_PAGE__ = {
     dbAdd(DB_HABIT, props);
   }
 
-  function pushPlan(rec){
-    if (!ONLINE || LOCAL_ONLY) return;
+  function pushPlan(rec, cb){
+    if (!ONLINE || LOCAL_ONLY) {
+      rec._syncPending = true;
+      if (cb) cb(false);
+      return;
+    }
     var props = {};
     props["日期"] = { date: rec.date };
     props["内容"] = { text: rec.data.title || "" };
     props["类型"] = { text: rec.data.list || "生活" };
-    props["状态"] = { text: rec.data.done ? "已完成" : "待完成" };
+    props["状态"] = { text: rec.data.done ? "已完成" : (rec.data.status === 'skipped' ? "已翻篇" : "待完成") };
     props["时间"] = { text: rec.data.time || "" };
     props["开始时间"] = { text: rec.data.start_time || rec.data.time || "" };
     props["结束时间"] = { text: rec.data.end_time || "" };
@@ -564,25 +589,58 @@ window.__SMART_PAGE__ = {
     props["提醒"] = { checkbox: Boolean(rec.data.remind) };
     if (rec.data.repeat_type) props["重复"] = { text: rec.data.repeat_type };
     if (rec.data.recurring_id) props["周期ID"] = { text: rec.data.recurring_id };
-    rec.remoteId = rec.id; props.id = rec.id;
-    dbAdd(DB_PLAN, props, function(rid){ if(rid) { rec.remoteId = rid; saveState(); } });
+    if (rec.data.status) props["status"] = rec.data.status;
+    if (rec.data.skip_reason) props["skip_reason"] = rec.data.skip_reason;
+    if (rec.data.skip_type) props["skip_type"] = rec.data.skip_type;
+    props.id = rec.remoteId || rec.id;
+    dbAdd(DB_PLAN, props, function(rid){
+      if(rid) {
+        rec.remoteId = rid;
+        rec._syncPending = false;
+        saveState();
+        if (cb) cb(true, rid);
+      } else {
+        rec._syncPending = true;
+        saveState();
+        if (cb) cb(false);
+      }
+    });
   }
 
-  function pushFitness(rec){
-    if (!ONLINE || LOCAL_ONLY) return;
+  function pushFitness(rec, cb){
+    if (!ONLINE || LOCAL_ONLY) {
+      rec._syncPending = true;
+      if (cb) cb(false);
+      return;
+    }
     var props = {};
     props["日期"] = { date: rec.date };
     props["体重"] = { number: rec.data.weight || 0 };
     props["体脂率"] = { number: rec.data.bodyFat || 0 };
     props["备注"] = { text: rec.data.note || "" };
-    rec.remoteId = rec.id; props.id = rec.id;
     props["热量"] = { number: rec.data.calories || 0 };
     props["运动"] = { number: rec.data.duration || 0 };
-    dbAdd(DB_FITNESS, props, function(rid){ if(rid) { rec.remoteId = rid; saveState(); } });
+    props.id = rec.remoteId || rec.id;
+    dbAdd(DB_FITNESS, props, function(rid){
+      if(rid) {
+        rec.remoteId = rid;
+        rec._syncPending = false;
+        saveState();
+        if (cb) cb(true, rid);
+      } else {
+        rec._syncPending = true;
+        saveState();
+        if (cb) cb(false);
+      }
+    });
   }
 
-  function pushShopping(rec){
-    if (!ONLINE || LOCAL_ONLY) return;
+  function pushShopping(rec, cb){
+    if (!ONLINE || LOCAL_ONLY) {
+      rec._syncPending = true;
+      if (cb) cb(false);
+      return;
+    }
     var qty = parseInt(rec.data.quantity) || 0;
     var props = {};
     props["物品名称"] = { text: rec.data.name || "" };
@@ -590,12 +648,27 @@ window.__SMART_PAGE__ = {
     props["预估价格"] = { currency: rec.data.price || 0 };
     props["是否已买"] = { select: rec.data.bought ? "已买" : "待买" };
     props["备注"] = { text: rec.data.note || "" };
-    rec.remoteId = rec.id; props.id = rec.id;
-    dbAdd(DB_SHOPPING, props, function(rid){ if(rid) { rec.remoteId = rid; saveState(); } });
+    props.id = rec.remoteId || rec.id;
+    dbAdd(DB_SHOPPING, props, function(rid){
+      if(rid) {
+        rec.remoteId = rid;
+        rec._syncPending = false;
+        saveState();
+        if (cb) cb(true, rid);
+      } else {
+        rec._syncPending = true;
+        saveState();
+        if (cb) cb(false);
+      }
+    });
   }
 
-  function pushMedia(item){
-    if (!ONLINE || LOCAL_ONLY) return;
+  function pushMedia(item, cb){
+    if (!ONLINE || LOCAL_ONLY) {
+      item._syncPending = true;
+      if (cb) cb(false);
+      return;
+    }
     var typeMap = {'书':'书籍','电影':'电影','剧':'电视剧','番':'动漫'};
     var statusMap = {'想看':'想看','在看':'在看','看完':'看过','弃了':'在看'};
     var props = {};
@@ -604,8 +677,41 @@ window.__SMART_PAGE__ = {
     props["状态"] = { select: statusMap[item.status] || "想看" };
     props["评分"] = { number: item.rating || 0 };
     props["短评"] = { text: item.review || "" };
-    item.remoteId = item.id; props.id = item.id;
-    dbAdd(DB_MEDIA, props, function(rid){ if(rid) { item.remoteId = rid; saveState(); } });
+    props.id = item.remoteId || item.id;
+    dbAdd(DB_MEDIA, props, function(rid){
+      if(rid) {
+        item.remoteId = rid;
+        item._syncPending = false;
+        saveState();
+        if (cb) cb(true, rid);
+      } else {
+        item._syncPending = true;
+        saveState();
+        if (cb) cb(false);
+      }
+    });
+  }
+
+  function syncPendingQueue() {
+    if (!ONLINE || LOCAL_ONLY) return;
+    if (!window.ATOM_AUTH || !window.ATOM_AUTH.authenticated || window.ATOM_AUTH.isGuest) return;
+    if (Array.isArray(state.records)) {
+      state.records.forEach(function(rec) {
+        if (!rec.sample && (!rec.remoteId || rec._syncPending)) {
+          if (rec.type === 'planner') pushPlan(rec);
+          else if (rec.type === 'money') pushMoney(rec);
+          else if (rec.type === 'fitness') pushFitness(rec);
+          else if (rec.type === 'home') pushShopping(rec);
+        }
+      });
+    }
+    if (Array.isArray(state.mediaItems)) {
+      state.mediaItems.forEach(function(item) {
+        if (!item.sample && (!item.remoteId || item._syncPending)) {
+          pushMedia(item);
+        }
+      });
+    }
   }
 
   function updateRemoteMoney(rec){
@@ -780,10 +886,10 @@ window.__SMART_PAGE__ = {
   };
   const HABIT_DEFS = [
     {key:'water',name:'喝水',nameEn:'Drink water',type:'counter',target:8,unit:'杯',unitEn:'cups',tone:'sage'},
-    {key:'sleep',name:'睡觉',nameEn:'Sleep',type:'number',target:7,unit:'小时',unitEn:'hours',tone:'plum'},
     {key:'exercise',name:'运动',nameEn:'Exercise',type:'check',target:1,unit:'次',unitEn:'times',tone:'terracotta'},
-    {key:'reading',name:'看书',nameEn:'Read',type:'check',target:1,unit:'次',unitEn:'times',tone:'sand'},
-    {key:'meditation',name:'冥想',nameEn:'Meditate',type:'check',target:1,unit:'次',unitEn:'times',tone:'sage'}
+    {key:'english',name:'英语',nameEn:'English',type:'check',target:1,unit:'次',unitEn:'times',tone:'sand'},
+    {key:'finance_story',name:'金融小故事',nameEn:'Finance story',type:'check',target:1,unit:'次',unitEn:'times',tone:'plum'},
+    {key:'sleep_8h',name:'睡够8小时',nameEn:'Sleep 8h',type:'check',target:1,unit:'次',unitEn:'times',tone:'plum'}
   ];
   const resolveHabitName = def => (LANG==='en'&&def.nameEn)?def.nameEn:def.name;
   const resolveHabitUnit = def => (LANG==='en'&&def.unitEn)?def.unitEn:def.unit;
@@ -883,15 +989,21 @@ window.__SMART_PAGE__ = {
     const validRecords=candidate.records.every(record=>record&&validTypes.has(record.type)&&/^\d{4}-\d{2}-\d{2}$/.test(record.date)&&record.data&&typeof record.data==='object');
     if(!validRecords) throw new Error('备份中有损坏的记录，请换一份备份重试');
     const defaults=makeInitialState();
-    const existing=(Array.isArray(candidate.habits)?candidate.habits:[]).map(normalizeHabit);
-    const hiddenHabitKeys=new Set(Array.isArray(candidate.settings?.hiddenHabitKeys)?candidate.settings.hiddenHabitKeys:[]);
-    const defaultHabits=HABIT_DEFS.filter(def=>!hiddenHabitKeys.has(def.key)).map(def=>{
-      const match=existing.find(h=>h.key===def.key || h.name===def.name || (def.key==='reading'&&h.name?.includes('阅读')) || (def.key==='water'&&h.name?.includes('水')));
-      return match?{...def,...match,entries:match.entries||{}}:{...def,id:`habit-${def.key}`,entries:{},sample:false};
+    const existing = (Array.isArray(candidate.habits) ? candidate.habits : []).map(normalizeHabit);
+    // 严格锁定并只保留用户指定的 5 个习惯：喝水、运动、英语、金融小故事、睡够8小时
+    const targetHabits = [
+      { key: 'water', name: '喝水', nameEn: 'Drink water', type: 'counter', target: 8, unit: '杯', tone: 'sage' },
+      { key: 'exercise', name: '运动', nameEn: 'Exercise', type: 'check', target: 1, unit: '次', tone: 'terracotta' },
+      { key: 'english', name: '英语', nameEn: 'English', type: 'check', target: 1, unit: '次', tone: 'sand' },
+      { key: 'finance_story', name: '金融小故事', nameEn: 'Finance story', type: 'check', target: 1, unit: '次', tone: 'plum' },
+      { key: 'sleep_8h', name: '睡够8小时', nameEn: 'Sleep 8h', type: 'check', target: 1, unit: '次', tone: 'plum' }
+    ];
+    const habits = targetHabits.map(def => {
+      const match = existing.find(h => h.name === def.name || h.key === def.key || (def.key === 'water' && h.name?.includes('水')));
+      return match
+        ? { ...def, ...match, id: match.id || `habit-${def.key}`, name: def.name, type: def.type, target: def.target, unit: def.unit, entries: match.entries || {} }
+        : { ...def, id: `habit-${def.key}`, entries: {}, sample: false };
     });
-    const defaultIds=new Set(defaultHabits.map(h=>h.id)),defaultKeys=new Set(HABIT_DEFS.map(h=>h.key));
-    const customHabits=existing.filter(h=>!defaultIds.has(h.id)&&!defaultKeys.has(h.key)).map((h,index)=>({...h,key:h.key||`custom-${index}-${uid()}`,type:['check','counter','number'].includes(h.type)?h.type:'check',target:Number(h.target||1),unit:h.unit||'次',entries:h.entries||{},sample:Boolean(h.sample)}));
-    const habits=[...defaultHabits,...customHabits];
     const shouldRefreshSamples=Number(candidate.version||1)<2&&candidate.records.some(record=>record.sample);
     const sourceRecords=shouldRefreshSamples
       ? [...candidate.records.filter(record=>!record.sample),...defaults.records.filter(record=>record.sample)]
@@ -980,15 +1092,20 @@ window.__SMART_PAGE__ = {
   function addRecord(type,date,data){
     state.records.push({id:uid(),type,date:date||isoDate(),createdAt:Date.now(),sample:false,data});
     var rec=state.records[state.records.length-1];
-    if(type==='money')pushMoney(rec);
-    if(type==='planner')pushPlan(rec);
-    if(type==='fitness')pushFitness(rec);
-    if(type==='home')pushShopping(rec);
+    var isAuthUser = window.ATOM_AUTH && window.ATOM_AUTH.authenticated && !window.ATOM_AUTH.isGuest;
+    if(type==='money')pushMoney(rec, function(ok){ if(ok && isAuthUser) toast('已立即同步至云端'); });
+    if(type==='planner')pushPlan(rec, function(ok){ if(ok && isAuthUser) toast('已立即同步至云端'); });
+    if(type==='fitness')pushFitness(rec, function(ok){ if(ok && isAuthUser) toast('已立即同步至云端'); });
+    if(type==='home')pushShopping(rec, function(ok){ if(ok && isAuthUser) toast('已立即同步至云端'); });
     state.settings.recordsSinceExport=Number(state.settings.recordsSinceExport||0)+1;
     if(type==='money') state.settings.moneySinceExport=Number(state.settings.moneySinceExport||0)+1;
     const saved=saveState(true);renderAll();
     if(!saved)return false;
-    toast('已立即保存');
+    if (isAuthUser && (!ONLINE || LOCAL_ONLY)) {
+      toast('网络离线，已暂存本地待同步', true);
+    } else {
+      toast('已立即保存');
+    }
     return true;
   }
   function deleteRecord(id){
@@ -1039,7 +1156,22 @@ window.__SMART_PAGE__ = {
       }
     }
 
-    if(target.type!=='fitness' && !confirm(LANG==='en'?`Delete “${titleFor(target)}”? This cannot be undone.`:`确定删除“${titleFor(target)}”吗？删除后无法撤回。`))return;
+    if(target.type!=='fitness' && !confirm(LANG==='en'?`Delete “${titleFor(target)}”? It can be restored from Recycle Bin.`:`确定删除“${titleFor(target)}”吗？已为您移入数据回收站，可随时找回。`))return;
+    // 加入本地回收站保护，确保离线或本地记录也能立即在回收站找回
+    state.trash = state.trash || [];
+    const itemTitle = titleFor(target);
+    state.trash.unshift({
+      id: target.id,
+      remoteId: target.remoteId,
+      title: itemTitle,
+      name: itemTitle,
+      type: target.type,
+      date: target.date,
+      data: target.data,
+      sample: target.sample,
+      _table: target.type === 'planner' ? 'planner_tasks' : (target.type === 'money' ? 'money_records' : (target.type === 'home' ? 'shopping_items' : 'fitness_logs')),
+      deleted_at: new Date().toISOString()
+    });
     const rid = target.remoteId || target.id;
     if(rid){
       if(target.type==='money')deleteRemoteMoney(rid);
@@ -1050,7 +1182,7 @@ window.__SMART_PAGE__ = {
     state.records=state.records.filter(r=>r.id!==id);
     const saved=saveState();
     renderAll();
-    if(saved)toast('记录已删除');
+    if(saved)toast('已移入数据回收站');
   }
   function switchView(view){const target=document.getElementById(`view-${view}`);if(!target)return;document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el===target));document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===view));document.getElementById('viewTitle').textContent=target.dataset.title||'日常集';if(location.hash!==`#${view}`)history.replaceState(null,'',`#${view}`);scrollTo({top:0,behavior:'smooth'});}
   function formatDateHeading(value){if(value===isoDate())return t('今天');if(value===shiftDate(-1))return t('昨天');const date=new Date(`${value}T00:00:00`);return LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'}).format(date):`${date.getMonth()+1} 月 ${date.getDate()} 日`;}
@@ -1574,7 +1706,20 @@ window.__SMART_PAGE__ = {
       if (res.ok) {
         const rows = await res.json();
         if (Array.isArray(rows)) {
-          state.anniversaries = rows;
+          const remoteMap = new Map(rows.map(r => [r.id || (r.title + '_' + r.date), r]));
+          // 保留本地尚未同步到远端的纪念日，防止意外被旧备份覆盖
+          const localOnly = (state.anniversaries || []).filter(a => !remoteMap.has(a.id) && !remoteMap.has(a.title + '_' + a.date));
+          state.anniversaries = rows.concat(localOnly);
+          // 如果有本地独有的，自动补推到服务器
+          if (localOnly.length > 0 && window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) {
+            for (const item of localOnly) {
+              fetch('/api/anniversaries', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(item)
+              }).catch(() => {});
+            }
+          }
           saveState();
           renderPlanner();
         }
@@ -1612,13 +1757,26 @@ window.__SMART_PAGE__ = {
   }
 
   async function deleteAnniversary(id) {
-    state.anniversaries = state.anniversaries.filter(a => a.id !== id);
+    const item = (state.anniversaries || []).find(a => a.id === id);
+    if (item) {
+      state.trash = state.trash || [];
+      state.trash.unshift({
+        id: item.id,
+        name: item.title || item.name,
+        title: `纪念日：${item.title || item.name}`,
+        type: 'anniv',
+        annivData: item,
+        _table: 'anniversaries',
+        deleted_at: new Date().toISOString()
+      });
+    }
+    state.anniversaries = (state.anniversaries || []).filter(a => a.id !== id);
     saveState();
     try {
       await fetch('/api/anniversaries/' + id, { method: 'DELETE' });
     } catch(e) {}
     renderPlanner();
-    toast('已删除该纪念日');
+    toast('已移入数据回收站');
   }
 
   async function updateAnniversary(id, title, date, type, remind_days, blessing, is_lunar, lunar_month, lunar_day, is_leap) {
@@ -3125,7 +3283,17 @@ window.__SMART_PAGE__ = {
       if(type==='toggle-plan'){const item=state.settings.weeklyPlan.find(x=>x.id===id);if(item){item.done=!item.done;const saved=saveState();renderFitness();if(saved&&item.done)celebrate();}}
       if(type==='delete-habit-custom'){
         const habit=state.habits.find(h=>h.id===id);
-        if(habit&&confirm(LANG==='en'?`Delete the habit “${habit.name}” and all of its history?`:`确定删除习惯“${habit.name}”吗？历史打卡也会一起删除。`)){
+        if(habit&&confirm(LANG==='en'?`Delete the habit “${habit.name}”? It will be moved to Recycle Bin.`:`确定删除习惯“${habit.name}”吗？已为您移入数据回收站，可随时找回。`)){
+          state.trash = state.trash || [];
+          state.trash.unshift({
+            id: habit.id,
+            name: habit.name,
+            title: `习惯：${habit.name}`,
+            type: 'habits',
+            habitData: habit,
+            _table: 'habits',
+            deleted_at: new Date().toISOString()
+          });
           state.habits=state.habits.filter(h=>h.id!==id);
           if(HABIT_DEFS.some(def=>def.key===habit.key)){
             state.settings.hiddenHabitKeys=[...new Set([...(state.settings.hiddenHabitKeys||[]),habit.key])];
@@ -3133,12 +3301,12 @@ window.__SMART_PAGE__ = {
           if(ONLINE && !LOCAL_ONLY){
             fetch('/api/habits/' + encodeURIComponent(id), { method: 'DELETE' }).catch(()=>{});
           }
-          const saved=saveState();renderAll();renderHabitManageList();if(saved)toast('习惯已删除');
+          const saved=saveState();renderAll();renderHabitManageList();if(saved)toast('已移入数据回收站');
         }
       }
-      if(type==='delete-plan'){const item=state.settings.weeklyPlan.find(x=>x.id===id);if(item&&confirm(LANG==='en'?`Delete the plan “${item.title}”?`:`确定删除计划“${item.title}”吗？`)){state.settings.weeklyPlan=state.settings.weeklyPlan.filter(x=>x.id!==id);const saved=saveState();renderFitness();renderPlanManageList();if(saved)toast('计划已删除');}}
+      if(type==='delete-plan'){const item=state.settings.weeklyPlan.find(x=>x.id===id);if(item&&confirm(LANG==='en'?`Delete the plan “${item.title}”?`:`确定删除计划“${item.title}”吗？已为您移入数据回收站，可随时找回。`)){state.trash=state.trash||[];state.trash.unshift({id:item.id,name:item.title,title:`周计划：${item.title}`,type:'plan',planData:item,_table:'weekly_plan',deleted_at:new Date().toISOString()});state.settings.weeklyPlan=state.settings.weeklyPlan.filter(x=>x.id!==id);const saved=saveState();renderFitness();renderPlanManageList();if(saved)toast('已移入数据回收站');}}
       if(type==='toggle-shopping'){const item=state.records.find(r=>r.id===id&&r.type==='home');if(item){item.data.bought=!item.data.bought;item.data.boughtDate=item.data.bought?isoDate():null;updateRemoteShopping(item);const saved=saveState();renderAll();if(saved&&item.data.bought){celebrate();toast('买到了，已移入完成');}}}
-      if(type==='delete-media'){const item=state.mediaItems.find(media=>media.id===id);if(item&&confirm(LANG==='en'?`Remove “${item.name}” from the list?`:`确定从清单中删除“${item.name}”吗？`)){if(item.remoteId)deleteRemoteMedia(item.remoteId);state.mediaItems=state.mediaItems.filter(media=>media.id!==id);const saved=saveState();renderMedia();if(saved)toast('已从书影音清单移除');}}
+      if(type==='delete-media'){const item=state.mediaItems.find(media=>media.id===id);if(item&&confirm(LANG==='en'?`Remove “${item.name}” from the list?`:`确定从清单中删除“${item.name}”吗？已为您移入数据回收站，可随时找回。`)){state.trash=state.trash||[];state.trash.unshift({id:item.id,name:item.name,title:`书影音：${item.name}`,type:'media',mediaData:item,_table:'media_records',deleted_at:new Date().toISOString()});if(item.remoteId)deleteRemoteMedia(item.remoteId);state.mediaItems=state.mediaItems.filter(media=>media.id!==id);const saved=saveState();renderMedia();if(saved)toast('已移入数据回收站');}}
       if(type==='set-media-rating'){const item=state.mediaItems.find(media=>media.id===id);if(item){const targetRating=Number(action.dataset.rating||0);item.rating=(item.rating===targetRating)?0:targetRating;updateRemoteMedia(item);saveState();renderAll();toast(item.rating?`评分已设为 ${item.rating} 星`:'已清除评分');}}
       if(type==='open-habit-settings')openHabitSettings();if(type==='close-habit-settings')closeHabitSettings();if(type==='open-plan-settings')openPlanSettings();if(type==='close-plan-settings')closePlanSettings();if(type==='open-fitness-profile')openFitnessProfile();if(type==='close-fitness-profile')closeFitnessProfile();
       if(type==='export-money')exportExcel('money');if(type==='export-fitness')exportExcel('fitness');if(type==='close-brand')closeBrandSettings();if(type==='reset-brand'){state.settings.brand={name:'日常集',avatar:'日',tagline:'生活有迹可循',theme:'plum'};saveState();applyBrand();openBrandSettings();toast('已恢复默认外观');}
@@ -4384,29 +4552,242 @@ window.__SMART_PAGE__ = {
     setTimeout(checkUpcomingTaskAlerts, 3000);
   }
 
-  // ---- 认证门禁与多账号/游客沙盒回调对接 ---- //
-  window.onAtomAuthSuccess = function(user) {
-    try {
-    LOCAL_ONLY = false;
-    STORAGE_KEY = getActiveStorageKey();
-    state = loadState();
-    if (user && !user.isOwner && !localStorage.getItem(STORAGE_KEY)) {
-      state.records = state.records.filter(r => !r.sample);
-      state.mediaItems = state.mediaItems.filter(item => !item.sample);
-      state.habits.forEach(h => { if (h.sample) { h.entries = {}; h.sample = false; } });
+  // ---- 🗑️ 数据回收站（误删一键找回） ---- //
+  let currentTrashTab = 'all';
+  let cachedTrashItems = [];
+
+  window.openTrashModal = async function() {
+    const modal = document.getElementById('trashModal');
+    if (!modal) return;
+    modal.hidden = false;
+    modal.style.display = 'flex';
+    currentTrashTab = 'all';
+    updateTrashTabsUI();
+    await loadTrashData();
+  };
+
+  window.closeTrashModal = function() {
+    const modal = document.getElementById('trashModal');
+    if (modal) {
+      modal.hidden = true;
+      modal.style.display = 'none';
     }
-    restoreDrafts();
-    renderAll();
-    pullAllRemote(function(ok) {
-      if (ok) {
+  };
+
+  window.switchTrashTab = function(tab) {
+    currentTrashTab = tab;
+    updateTrashTabsUI();
+    renderTrashItems();
+  };
+
+  function updateTrashTabsUI() {
+    document.querySelectorAll('.trash-tab-btn').forEach(btn => {
+      if (btn.getAttribute('data-tab') === currentTrashTab) {
+        btn.classList.add('active');
+        btn.style.background = 'var(--primary, #2563eb)';
+        btn.style.color = '#fff';
+      } else {
+        btn.classList.remove('active');
+        btn.style.background = 'transparent';
+        btn.style.color = 'inherit';
+      }
+    });
+  }
+
+  async function loadTrashData() {
+    const container = document.getElementById('trashListContainer');
+    if (container) {
+      container.innerHTML = '<div style="text-align: center; color: var(--muted, #64748b); padding: 30px 0; font-size: 0.85rem;">⏳ 正在读取回收站记录...</div>';
+    }
+    try {
+      const endpoints = [
+        { table: 'planner_tasks', type: 'planner', name: '日程待办', icon: '📅' },
+        { table: 'money_records', type: 'money', name: '记账记录', icon: '💰' },
+        { table: 'habits', type: 'habits', name: '习惯打卡', icon: '🌱' },
+        { table: 'shopping_items', type: 'shopping', name: '购物清单', icon: '🛒' },
+        { table: 'anniversaries', type: 'anniv', name: '生日纪念', icon: '🎂' },
+        { table: 'media_records', type: 'media', name: '书影音', icon: '🎬' }
+      ];
+
+      const results = await Promise.all(endpoints.map(async ep => {
+        try {
+          const res = await fetch(`/api/${ep.table}?include_deleted=1`);
+          if (res.ok) {
+            const rows = await res.json();
+            return (rows || [])
+              .filter(r => r && (r.deleted_at || r._deleted))
+              .map(r => ({ ...r, _table: ep.table, _typeName: ep.name, _typeKey: ep.type, _icon: ep.icon }));
+          }
+        } catch(e) {}
+        return [];
+      }));
+
+      // 结合本地缓存的 state.trash（确保无论是否联网或示例数据，删完都能立刻在回收站看到）
+      const localTrash = (state.trash || []).map(it => {
+        const typeKey = it.type === 'planner' ? 'planner' : (it.type === 'money' ? 'money' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping' : (it.type === 'anniv' ? 'anniv' : (it.type === 'plan' ? 'habits' : 'all')))));
+        const typeName = it.type === 'planner' ? '日程待办' : (it.type === 'money' ? '记账记录' : (it.type === 'habits' ? '习惯打卡' : (it.type === 'home' ? '购物清单' : (it.type === 'anniv' ? '生日纪念' : '生活记录'))));
+        const icon = it.type === 'planner' ? '📅' : (it.type === 'money' ? '💰' : (it.type === 'habits' ? '🌱' : (it.type === 'home' ? '🛒' : (it.type === 'anniv' ? '🎂' : '📝'))));
+        const tbl = it._table || (it.type === 'planner' ? 'planner_tasks' : (it.type === 'money' ? 'money_records' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping_items' : (it.type === 'anniv' ? 'anniversaries' : 'planner_tasks')))));
+        return {
+          ...it,
+          _table: tbl,
+          _typeName: typeName,
+          _typeKey: typeKey,
+          _icon: icon
+        };
+      });
+
+      const allItems = [...results.flat(), ...localTrash];
+      const seen = new Set();
+      cachedTrashItems = allItems.filter(item => {
+        const key = `${item._table || ''}_${item.id}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }).sort((a, b) => {
+        const da = a.deleted_at || '';
+        const db = b.deleted_at || '';
+        return db.localeCompare(da);
+      });
+
+      renderTrashItems();
+    } catch(err) {
+      if (container) {
+        container.innerHTML = `<div style="text-align: center; color: #ef4444; padding: 20px; font-size: 0.85rem;">加载回收站失败: ${err.message || '网络异常'}</div>`;
+      }
+    }
+  }
+
+  function renderTrashItems() {
+    const container = document.getElementById('trashListContainer');
+    if (!container) return;
+    
+    let items = cachedTrashItems;
+    if (currentTrashTab !== 'all') {
+      items = items.filter(it => it._typeKey === currentTrashTab);
+    }
+
+    if (!items.length) {
+      container.innerHTML = `
+        <div style="text-align: center; color: var(--muted, #64748b); padding: 40px 10px; font-size: 0.85rem;">
+          <div style="font-size: 2rem; margin-bottom: 8px;">✨</div>
+          <strong>回收站为空</strong>
+          <div style="font-size: 0.75rem; margin-top: 4px; opacity: 0.8;">没有已删除的记录</div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = items.map(item => {
+      let title = item.title || item.name || item.remark || item.note || '未命名事项';
+      if (item._typeKey === 'money') {
+        const amt = item.amount != null ? (item.type === 'income' ? `+¥${item.amount}` : `-¥${item.amount}`) : '';
+        title = `${amt} ${item.category || ''} ${title}`.trim();
+      } else if (item._typeKey === 'anniv') {
+        title = `${item.target || item.title || item.name || ''} 的${item.type === 'birthday' ? '生日' : '纪念日'}: ${item.date || ''}`;
+      } else if (item._typeKey === 'habits') {
+        title = `习惯：${item.name || item.title || '习惯'}`;
+        if (item.target) title += ` (目标 ${item.target} ${item.unit || '次'})`;
+      }
+
+      const delTime = item.deleted_at ? String(item.deleted_at).replace('T', ' ').slice(0, 19) : '近期删除';
+
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; margin-bottom: 8px; background: var(--surface-card, #f8fafc); border: 1px solid var(--line, #e2e8f0); border-radius: 8px; gap: 8px;">
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #1e293b);">
+              <span style="margin-right: 4px;">${item._icon}</span>
+              ${escapeHtml(title)}
+            </div>
+            <div style="font-size: 0.72rem; color: var(--muted, #64748b); margin-top: 2px;">
+              <span>类型: ${item._typeName}</span> · <span>删除于: ${delTime}</span>
+            </div>
+          </div>
+          <button type="button" class="btn ghost compact" onclick="window.restoreDeletedItem('${item._table}', '${item.id}')" style="font-size: 0.78rem; padding: 5px 12px; border-color: #10b981; color: #059669; font-weight: 600; white-space: nowrap; flex-shrink: 0; border-radius: 6px; cursor: pointer;">
+            ↩️ 一键找回
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.restoreDeletedItem = async function(table, id) {
+    try {
+      toast('正在找回数据...');
+      // 1. 本地 state.trash 恢复
+      const localIdx = (state.trash || []).findIndex(it => String(it.id) === String(id));
+      if (localIdx >= 0) {
+        const localItem = state.trash[localIdx];
+        state.trash.splice(localIdx, 1);
+        if (localItem.type === 'habits') {
+          const hData = localItem.habitData || { id: localItem.id, name: localItem.name, type: 'check', target: 1, unit: '次', tone: 'sage', entries: {} };
+          if (!state.habits.some(h => h.name === hData.name)) {
+            state.habits.push(hData);
+          }
+          if (Array.isArray(state.settings.hiddenHabitKeys)) {
+            state.settings.hiddenHabitKeys = state.settings.hiddenHabitKeys.filter(k => k !== hData.key);
+          }
+        } else if (localItem.type === 'anniv') {
+          if (!state.anniversaries.some(a => a.id === localItem.id)) {
+            state.anniversaries.push(localItem.annivData || localItem);
+          }
+        } else if (localItem.type === 'plan') {
+          if (!state.settings.weeklyPlan.some(p => p.id === localItem.id)) {
+            state.settings.weeklyPlan.push(localItem.planData || localItem);
+          }
+        } else {
+          if (!state.records.some(r => r.id === localItem.id)) {
+            state.records.unshift(localItem);
+          }
+        }
         saveState();
         renderAll();
       }
-    });
-    if (window.FinanceWorkbench) {
-      if (typeof window.FinanceWorkbench.init === 'function') window.FinanceWorkbench.init();
-      else if (typeof window.FinanceWorkbench.refresh === 'function') window.FinanceWorkbench.refresh();
-    } } catch (e) { console.error('[auth] onAtomAuthSuccess error:', e); } if (0) {
+
+      // 2. 服务器恢复
+      if (table && table !== 'weekly_plan') {
+        try {
+          await fetch(`/api/${table}/${id}/restore`, { method: 'POST' });
+        } catch(e) {}
+      }
+
+      toast('🎉 找回成功！数据已恢复');
+      cachedTrashItems = cachedTrashItems.filter(it => !(it._table === table && String(it.id) === String(id)));
+      renderTrashItems();
+      pullAllRemote(function(ok) {
+        if (ok) {
+          saveState();
+          renderAll();
+        }
+      });
+    } catch(err) {
+      toast('网络请求失败: ' + err.message, true);
+    }
+  };
+
+  // ---- 认证门禁与多账号/游客沙盒回调对接 ---- //
+  window.onAtomAuthSuccess = function(user) {
+    try {
+      LOCAL_ONLY = false;
+      STORAGE_KEY = getActiveStorageKey();
+      state = loadState();
+      if (user) {
+        purgeSampleData(state);
+      }
+      restoreDrafts();
+      renderAll();
+      pullAllRemote(function(ok) {
+        if (ok) {
+          saveState();
+          renderAll();
+        }
+      });
+      if (window.FinanceWorkbench) {
+        if (typeof window.FinanceWorkbench.init === 'function') window.FinanceWorkbench.init();
+        else if (typeof window.FinanceWorkbench.refresh === 'function') window.FinanceWorkbench.refresh();
+      }
+    } catch (e) {
+      console.error('[auth] onAtomAuthSuccess error:', e);
     }
   };
 
@@ -4426,7 +4807,16 @@ window.__SMART_PAGE__ = {
     }
   };
 
-  function init(){const now=new Date(),weekdays=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];document.getElementById('todayLabel').textContent=LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',weekday:'long'}).format(now):`${now.getMonth()+1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}`;setDateDefaults();updateMoneyCategories();restoreDrafts();bindForms();bindEvents();setupVoiceAssistant();setupNotificationSystem();renderAll();switchView(document.getElementById(`view-${location.hash.slice(1)}`)?location.hash.slice(1):'dashboard');if(!dataCorrupted)saveState();if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest){LOCAL_ONLY=false;pullAllRemote(function(ok){ if(ok){ saveState(); renderAll(); } });}else{LOCAL_ONLY=true;}}
+  window.addEventListener('online', function() {
+    console.log('[network] Browser online event detected');
+    if (window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) {
+      LOCAL_ONLY = false;
+      syncPendingQueue();
+      pullAllRemote(function(ok) { if (ok) { saveState(); renderAll(); } });
+    }
+  });
+
+  function init(){const now=new Date(),weekdays=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];document.getElementById('todayLabel').textContent=LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',weekday:'long'}).format(now):`${now.getMonth()+1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}`;setDateDefaults();updateMoneyCategories();restoreDrafts();bindForms();bindEvents();setupVoiceAssistant();setupNotificationSystem();renderAll();switchView(document.getElementById(`view-${location.hash.slice(1)}`)?location.hash.slice(1):'dashboard');if(!dataCorrupted)saveState();if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest){LOCAL_ONLY=false;purgeSampleData(state);pullAllRemote(function(ok){ if(ok){ saveState(); renderAll(); } });setInterval(function(){ if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) syncPendingQueue(); }, 30000);}else{LOCAL_ONLY=true;}}
   startI18n();
   document.addEventListener('DOMContentLoaded',init);
 })();

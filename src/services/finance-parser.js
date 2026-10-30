@@ -51,14 +51,31 @@ function parseDate(value, format = 'DMY') {
 function guessCategory(merchant, flow = 'expense') {
     const value = merchantKey(merchant);
     if (flow === 'transfer') return '账户转账';
+    if (flow === 'refund') return '退款';
     if (flow === 'income') return /salary|payroll|工资/.test(value) ? '工资' : '其他收入';
-    if (/mcdonald|starbucks|kopitiam|food|cafe|coffee|restaurant|麦当劳|肯德基|餐厅|咖啡/.test(value)) return '吃饭';
-    if (/fairprice|ntuc|cold storage|sheng siong|giant|超市/.test(value)) return '日用';
-    if (/simplygo|transit|mrt|bus|taxi|gojek|交通|地铁|公交/.test(value)) return '交通';
-    if (/netflix|spotify|cinema|steam|电影/.test(value)) return '娱乐';
+    if (/mcdonald|starbucks|kopitiam|food|cafe|coffee|restaurant|麦当劳|肯德基|餐厅|咖啡|面馆|快餐|奶茶|餐饮|火锅|米线|小吃|外卖/.test(value)) return '吃饭';
+    if (/fairprice|ntuc|cold storage|sheng siong|giant|超市|便利|便利店|良品铺子|屈臣氏|hot\s*maxx/.test(value)) return '日用';
+    if (/simplygo|transit|mrt|bus|taxi|gojek|交通|地铁|公交|打车|高德|滴滴|哈啰|单车|加油|停车|车费/.test(value)) return '交通';
+    if (/netflix|spotify|cinema|steam|电影|娱乐|音乐|apple|app store/.test(value)) return '娱乐';
     if (/rent|房租/.test(value)) return '房租';
-    if (/hospital|clinic|pharmacy|医院|药房/.test(value)) return '看病';
+    if (/hospital|clinic|pharmacy|医院|药房|门诊|医保/.test(value)) return '看病';
     return '未分类';
+}
+
+function normalizeBillCategory(rawCategory, flow = 'expense') {
+    const raw = String(rawCategory || '').trim();
+    if (!raw) return '';
+    if (/餐饮|美食|外卖|小吃|咖啡|茶饮|快餐/.test(raw)) return '吃饭';
+    if (/交通|出行|打车|公交|地铁|加油|停车|机票|火车|高德|滴滴/.test(raw)) return '交通';
+    if (/日用|百货|超市|便利|买菜|果蔬/.test(raw)) return '日用';
+    if (/娱乐|休闲|电影|游戏|演出|文化/.test(raw)) return '娱乐';
+    if (/数码|电器|服饰|鞋包|美妆|购物/.test(raw)) return '购物';
+    if (/房租|物业|水电|燃气/.test(raw)) return '房租';
+    if (/看病|医疗|药|门诊|医院/.test(raw)) return '看病';
+    if (/投资|理财|基金|股票|收益/.test(raw)) return '理财';
+    if (/转账|红包|存取|提现|充值/.test(raw)) return '账户转账';
+    if (/退款/.test(raw)) return '退款';
+    return raw;
 }
 
 function parseBillText(rawText, options = {}) {
@@ -138,7 +155,7 @@ function parseCSV(text) {
     if (quoted) throw new Error('CSV 引号没有闭合');
     row.push(field.trim()); if (row.some(Boolean)) rows.push(row);
     if (!rows.length) throw new Error('文件没有内容');
-    let headerIndex = rows.slice(0, 30).findIndex(r => r.some(v => /^(?:transaction\s*date|date|日期|交易时间|交易日期|posting date|value date)$/i.test(v)));
+    let headerIndex = rows.slice(0, 60).findIndex(r => r.some(v => /^(?:transaction\s*date|date|日期|交易时间|交易日期|posting date|value date)$/i.test(v)));
     if (headerIndex < 0) {
         if (rows[0].length < 2) throw new Error('没有找到表头，请移除账单说明行，并让第一行保留列名');
         headerIndex = 0;
@@ -151,13 +168,21 @@ function parseCSV(text) {
 
 function guessMapping(headers) {
     const find = pattern => headers.findIndex(h => pattern.test(h));
+    const flowIndex = find(/^(收支|收\/支|direction)$/i) >= 0 ? find(/^(收支|收\/支|direction)$/i) : find(/^(type|交易类型|类型)$/i);
     return {
         date: find(/^(transaction\s*date|date|日期|交易时间|交易日期|posting date|value date)$/i),
-        amount: find(/^(amount|transaction amount|金额|交易金额|收支金额)(?:\s*\([^)]*\))?$/i),
+        amount: find(/^(amount|transaction amount|金额|交易金额|收支金额|金额\(元\))(?:\s*\([^)]*\))?$/i),
         debit: find(/debit|withdrawal|支出金额|借方/i), credit: find(/credit(?! card)|deposit|收入金额|贷方/i),
         merchant: find(/description|merchant|payee|narrative|交易对方|商户|摘要|交易说明/i),
-        currency: find(/^(currency|币种|货币)$/i), external_id: find(/reference|transaction id|流水号|交易单号|订单号/i),
-        flow: find(/^(type|direction|收支|收\/支|交易类型|类型)$/i)
+        currency: find(/^(currency|币种|货币)$/i),
+        external_id: find(/reference|transaction id|流水号|交易单号|交易订单号|订单号/i),
+        merchant_order_id: find(/商户单号|商家订单号|商户订单号/i),
+        flow: flowIndex,
+        category: find(/^(category|分类|交易分类)$/i),
+        payment_method: find(/^(payment\s*method|支付方式|收\/付款方式)$/i),
+        order_status: find(/^(status|交易状态|当前状态|状态)$/i),
+        product_desc: find(/^(product|商品说明|商品|商品名称)$/i),
+        note: find(/^(note|remark|备注)$/i)
     };
 }
 
@@ -166,6 +191,10 @@ function csvCandidates(csv, options = {}) {
     const mapping = { ...guessMapping(parsed.headers), ...(options.mapping || {}) };
     for (const index of Object.values(mapping)) if (!Number.isInteger(Number(index)) || Number(index) < -1 || Number(index) >= parsed.headers.length) throw new Error('列映射无效');
     if (Number(mapping.date) < 0 || (Number(mapping.amount) < 0 && Number(mapping.debit) < 0 && Number(mapping.credit) < 0)) return { headers: parsed.headers, mapping, rows: [], mapping_required: true };
+    const headerStr = parsed.headers.join(',');
+    const detectedApp = /交易订单号|商家订单号/.test(headerStr) ? 'alipay' : /交易单号|商户单号/.test(headerStr) ? 'wechat' : '';
+    const defaultSourceApp = options.source_app || detectedApp || '';
+
     const rows = parsed.data.map((cells, index) => {
         const get = key => Number(mapping[key]) >= 0 ? (cells[Number(mapping[key])] || '') : '';
         const warnings = [];
@@ -173,27 +202,80 @@ function csvCandidates(csv, options = {}) {
         const debit = get('debit') && numeric(get('debit')) !== 0 ? get('debit') : '';
         const credit = get('credit') && numeric(get('credit')) !== 0 ? get('credit') : '';
         const rawAmount = get('amount') || debit || credit;
-        const embeddedCurrency = rawAmount.match(/SGD|S\$|MYR|\bRM\b|CNY|RMB|USD|US\$|HKD|AUD|EUR|GBP|JPY/i)?.[0];
+        const embeddedCurrency = rawAmount.match(/SGD|S\$|MYR|\bRM\b|CNY|RMB|USD|US\$|HKD|AUD|EUR|GBP|JPY|[¥￥元]/i)?.[0];
         const amountColumn = get('amount') ? mapping.amount : debit ? mapping.debit : mapping.credit;
-        const headerCurrency = parsed.headers[Number(amountColumn)]?.match(/SGD|MYR|CNY|USD|HKD|AUD|EUR|GBP|JPY/i)?.[0];
-        const currency = currencyCode(get('currency')) || currencyCode(embeddedCurrency) || currencyCode(headerCurrency) || currencyCode(options.currency);
+        const headerCurrency = parsed.headers[Number(amountColumn)]?.match(/SGD|MYR|CNY|USD|HKD|AUD|EUR|GBP|JPY|[¥￥元]/i)?.[0];
+        const currency = currencyCode(get('currency')) || currencyCode(embeddedCurrency) || currencyCode(headerCurrency) || currencyCode(options.currency) || (detectedApp ? 'CNY' : null);
         const date = parseDate(get('date'), options.date_format);
-        const merchant = get('merchant').slice(0, 100);
+
+        const rawExternalId = String(get('external_id') || '').trim();
+        const rawMerchantOrderId = String(get('merchant_order_id') || '').trim();
+        const payment_method = String(get('payment_method') || '').trim();
+        const order_status = String(get('order_status') || '').trim();
+        const product_desc = String(get('product_desc') || '').trim();
+        const rawNote = String(get('note') || '').trim();
+        let merchant = String(get('merchant') || '').trim().slice(0, 100);
+        if ((!merchant || merchant === '/' || merchant === '-') && product_desc) {
+            merchant = product_desc.slice(0, 100);
+        }
+
         const cleanAmount = rawAmount.replace(/SGD|S\$|MYR|\bRM\b|CNY|RMB|USD|US\$|HKD|AUD|EUR|GBP|JPY|[¥￥$\s,]/gi, '').replace(/^\((.+)\)$/, '-$1');
         let amount = null;
-        try { const minor = toMinor(cleanAmount, currency || 'CNY', true); amount = String(Math.abs(minor) / 10 ** CURRENCIES[currency || 'CNY']); if (minor === 0) warnings.push('零金额，请核对'); } catch { warnings.push('金额无效'); }
-        let flow = /refund|退款/i.test(get('flow')) ? 'refund' : /transfer|转账|充值|还款/i.test(get('flow')) ? 'transfer' : /income|credit|deposit|收入|贷方|入账/i.test(get('flow')) ? 'income' : /expense|debit|withdrawal|支出|借方/i.test(get('flow')) ? 'expense' : credit && !debit ? 'income' : cleanAmount.startsWith('-') ? 'expense' : null;
+        try {
+            const minor = toMinor(cleanAmount, currency || 'CNY', true);
+            amount = String(Math.abs(minor) / 10 ** CURRENCIES[currency || 'CNY']);
+            if (minor === 0) warnings.push('零金额，请核对');
+        } catch {
+            warnings.push('金额无效');
+        }
+
+        const rawFlow = get('flow');
+        let flow = /refund|退款/i.test(rawFlow) ? 'refund'
+            : /transfer|转账|充值|还款|中性|不计收支/i.test(rawFlow) ? 'transfer'
+            : /income|credit|deposit|收入|贷方|入账/i.test(rawFlow) ? 'income'
+            : /expense|debit|withdrawal|支出|借方|消费|付款/i.test(rawFlow) ? 'expense'
+            : credit && !debit ? 'income'
+            : cleanAmount.startsWith('-') ? 'expense' : null;
+
         if (!flow && debit && !credit) flow = 'expense';
         if (!flow && ['expense', 'income'].includes(options.positive_flow)) flow = options.positive_flow;
         if (debit && credit) warnings.push('同一行同时有收入和支出，请核对');
+
+        if (/退款成功|已全额退款|对方已退还|退款/.test(order_status)) {
+            flow = 'refund';
+        }
+        const isClosedOrPending = /交易关闭|已关闭|等待付款|未付款/.test(order_status);
+
         if (!flow) { flow = 'expense'; warnings.push('正数金额未注明收支方向，请核对'); }
         if (!currency) warnings.push('币种不明确');
         if (!date) warnings.push('日期无效，请修改');
         if (!merchant) warnings.push('交易对象缺失');
-        if (flow === 'transfer') warnings.push('请选择转入账户');
-        return { amount, currency, flow, date: date || today(), merchant, category: guessCategory(merchant, flow), account_id: options.account_id || null,
-            external_id: get('external_id'), source: 'statement', raw_text: cells.join(' | '),
-            file_key: `${parsed.fingerprint}:${index}`, status: warnings.length ? 'needs_review' : 'confirmed', warnings };
+        if (flow === 'transfer' && !options.account_id && !payment_method) warnings.push('请选择转入账户');
+
+        const rawCategory = get('category');
+        let category = '';
+        if (rawCategory) category = normalizeBillCategory(rawCategory, flow);
+        if (!category) category = guessCategory(merchant || product_desc, flow);
+
+        let discount_info = '';
+        const discountMatch = rawNote.match(/已优惠\s*[¥￥$]?([\d.]+)/);
+        if (discountMatch) discount_info = discountMatch[1];
+
+        let status = warnings.length ? 'needs_review' : 'confirmed';
+        if (isClosedOrPending) {
+            status = 'excluded';
+            warnings.push('交易未完成或已关闭，未计入收支');
+        }
+
+        return {
+            amount, currency, flow, date: date || today(), merchant, category, account_id: options.account_id || null,
+            external_id: rawExternalId, merchant_order_id: rawMerchantOrderId,
+            payment_method, order_status, product_desc, discount_info,
+            source: 'statement', source_app: defaultSourceApp, note: rawNote,
+            raw_text: cells.join(' | '),
+            file_key: `${parsed.fingerprint}:${index}`,
+            status, warnings
+        };
     });
     return { headers: parsed.headers, mapping, rows };
 }
@@ -306,4 +388,27 @@ async function parseBillTextSmart(rawText, options = {}) {
     }
 }
 
-module.exports = { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseDate, parseBillText, parseBillTextSmart, mergeBillInterpretation, callDeepSeekBill, parseCSV, guessMapping, csvCandidates, hash, merchantKey, guessCategory };
+function parseStatementBuffer(buffer, options = {}) {
+    let buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    if (buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4B && buf[2] === 0x03 && buf[3] === 0x04) {
+        let XLSX;
+        try { XLSX = require('xlsx'); } catch (e) { throw new Error('解析 Excel 账单需要安装 xlsx 库'); }
+        const wb = XLSX.read(buf, { type: 'buffer' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const csv = XLSX.utils.sheet_to_csv(sheet);
+        return csvCandidates(csv, options);
+    }
+    let text = buf.toString('utf8');
+    if (/\uFFFD/.test(text) || !/(?:交易时间|交易日期|日期|金额|收支)/.test(text)) {
+        try {
+            const gbkDecoder = new TextDecoder('gb18030');
+            const gbkText = gbkDecoder.decode(buf);
+            if (/(?:交易时间|交易日期|日期|金额|收支)/.test(gbkText)) {
+                text = gbkText;
+            }
+        } catch {}
+    }
+    return csvCandidates(text, options);
+}
+
+module.exports = { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseDate, parseBillText, parseBillTextSmart, mergeBillInterpretation, callDeepSeekBill, parseCSV, guessMapping, csvCandidates, parseStatementBuffer, normalizeBillCategory, hash, merchantKey, guessCategory };

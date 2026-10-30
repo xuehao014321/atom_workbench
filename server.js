@@ -54,6 +54,16 @@ app.use((req, res, next) => {
   next();
 });
 
+// Health check / API status endpoint
+app.get(['/api', '/api/'], (req, res) => {
+  res.json({
+    status: 'ok',
+    message: 'Atom Workbench API is running',
+    version: '2.0.0',
+    timestamp: new Date().toISOString()
+  });
+});
+
 // Mount Auth & Multi-Tenant Isolation Gate
 app.use('/api/auth', authRouter);
 app.use('/api/shortcut', shortcutRouter);

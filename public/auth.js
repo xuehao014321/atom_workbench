@@ -232,6 +232,17 @@
           </div>
         </div>
 
+        <!-- 数据回收站快捷入口 -->
+        <div class="auth-section-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <h3 style="margin:0 0 4px;font-size:0.95rem;">🗑️ 数据回收站（误删找回）</h3>
+              <small style="color:var(--muted);display:block;">查看标记删除的日程、账目、购物清单及纪念日，随时一键找回</small>
+            </div>
+            <button type="button" class="btn ghost compact" onclick="if(window.openTrashModal){window.openTrashModal();} const m=document.getElementById('authAccountModal'); if(m){m.hidden=true;m.style.display='none';}" style="padding:6px 14px;font-size:0.82rem;font-weight:600;white-space:nowrap;border:1px solid var(--line, #cbd5e1);border-radius:6px;cursor:pointer;">打开回收站</button>
+          </div>
+        </div>
+
         <!-- 修改密码表单 -->
         <div class="auth-section-card">
           <h3>🔐 修改登录密码</h3>
@@ -736,6 +747,9 @@
         window.ATOM_AUTH.user = cachedUser;
         closeLoginGate();
         renderUserBadges();
+        if (typeof window.onAtomAuthSuccess === 'function') {
+          window.onAtomAuthSuccess(cachedUser);
+        }
         return;
       }
     }

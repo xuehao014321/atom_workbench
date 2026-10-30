@@ -3315,6 +3315,13 @@ button[type=submit].btn {
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
 
+#calendarModal .voice-sheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
 .voice-sheet-head {
   display: flex;
   align-items: center;
@@ -4473,6 +4480,17 @@ button[type=submit].btn {
     min-height: 0 !important;
     overflow: hidden !important;
     margin: 0 !important;
+  }
+
+  #calendarModal .voice-sheet-body {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-y !important;
+    overscroll-behavior: contain !important;
+    padding-bottom: 24px !important;
   }
 
   .voice-confirm-scroll {

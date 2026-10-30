@@ -70,6 +70,31 @@
         </form>
       </article>
       <div class="finance-main">
+        <article class="panel email-sync-panel" id="financeEmailSyncPanel">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">自动同步</p>
+              <h2>邮箱账单自动同步</h2>
+            </div>
+            <button type="button" class="btn ghost compact" id="btnEmailSyncNow" style="font-size:0.8rem;">🔄 检查新账单</button>
+          </div>
+          <div id="emailPendingZipAlert" style="display:none; background:rgba(37,99,235,0.08); border:1px solid rgba(37,99,235,0.25); border-radius:10px; padding:12px 16px; margin: 10px 0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:600; color:#1d4ed8; font-size:0.9rem; display:flex; align-items:center; gap:6px;">
+                  <span>📬</span> 检测到新账单：<span id="pendingZipName"></span>
+                </div>
+                <div style="font-size:0.8rem; color:#475569; margin-top:3px;">
+                  支付宝/微信已发送 6 位解压码至手机 App 消息，输入后即可直接解压入库。
+                </div>
+              </div>
+              <button type="button" class="btn primary compact" id="btnShowUnlockModal" style="padding:6px 14px; font-size:0.85rem;">输入解压码</button>
+            </div>
+          </div>
+          <div id="emailSyncStatusMsg" class="mini-note" style="color:#64748b;">
+            已绑定邮箱：user@example.com · 后台每 2 小时自动检查一次
+          </div>
+        </article>
         <article class="panel"><div class="panel-head"><h2>付款补录</h2><span class="mini-note">通知自动收集 · 截图补漏</span></div><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
           <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
             <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
@@ -101,7 +126,20 @@
         <button class="btn ghost" type="submit">保存偏好与汇率</button>
       </form>
     </details>
-    <details class="panel finance-details"><summary>接入 iPhone：通知为主，截图补录</summary><p id="financeConnection" class="mini-note"></p><p>iOS 27：设置“收到通知”自动化，选择微信、支付宝或银行 App，把通知文字发送到工作台。是否能采集付款取决于对应 App 实际提供的通知内容，需要先测试。iOS 26 或更早先用 Wallet 交易或银行短信自动化。</p><code class="finance-endpoint">${esc(location.origin)}/api/shortcut/bill</code><p class="mini-note">方法 POST；Content-Type: application/json；Authorization: Bearer 你的设备凭证。每条通知生成 UUID 作为 Idempotency-Key，失败重试沿用 UUID 和首次 received_at。</p><pre class="finance-example">${esc(JSON.stringify({ source: 'notification', app: '通知来源 App 变量', title: '通知标题变量', subtitle: '通知副标题变量', body: '通知正文变量', received_at: '收到通知时的 ISO 8601 时间，含时区', account_id: '对应账户 ID（见上方）' }, null, 2))}</pre><p class="mini-note">常见通知先用规则直接记账；陌生格式由 DeepSeek 补识别，仍不明确才进入待确认。缺商户先记录明确金额，分类可留未分类。截图补录：轻点背面触发“截屏 → 提取文字 → 上传”，发送 text、account_id 和 source: ocr。网页不能代替手机自动化，服务器凭证就绪也不代表手机已接通。</p></details>`;
+    <details class="panel finance-details"><summary>接入 iPhone：通知为主，截图补录</summary><p id="financeConnection" class="mini-note"></p><p>iOS 27：设置“收到通知”自动化，选择微信、支付宝或银行 App，把通知文字发送到工作台。是否能采集付款取决于对应 App 实际提供的通知内容，需要先测试。iOS 26 或更早先用 Wallet 交易或银行短信自动化。</p><code class="finance-endpoint">${esc(location.origin)}/api/shortcut/bill</code><p class="mini-note">方法 POST；Content-Type: application/json；Authorization: Bearer 你的设备凭证。每条通知生成 UUID 作为 Idempotency-Key，失败重试沿用 UUID 和首次 received_at。</p><pre class="finance-example">${esc(JSON.stringify({ source: 'notification', app: '通知来源 App 变量', title: '通知标题变量', subtitle: '通知副标题变量', body: '通知正文变量', received_at: '收到通知时的 ISO 8601 时间，含时区', account_id: '对应账户 ID（见上方）' }, null, 2))}</pre><p class="mini-note">常见通知先用规则直接记账；陌生格式由 DeepSeek 补识别，仍不明确才进入待确认。缺商户先记录明确金额，分类可留未分类。截图补录：轻点背面触发“截屏 → 提取文字 → 上传”，发送 text、account_id 和 source: ocr。网页不能代替手机自动化，服务器凭证就绪也不代表手机已接通。</p></details>
+    <div id="emailUnlockModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:99999; align-items:center; justify-content:center;">
+      <div style="background:var(--card-bg, #ffffff); color:var(--text, #0f172a); border-radius:14px; width:90%; max-width:380px; padding:22px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.25);">
+        <h3 style="margin-top:0; margin-bottom:8px; font-size:1.1rem;">输入账单解压码</h3>
+        <p style="font-size:0.82rem; color:#64748b; margin-bottom:16px;">
+          请输入手机支付宝或微信服务号通知里的 6 位数字解压码：
+        </p>
+        <input type="text" id="emailUnlockPasswordInput" maxlength="16" placeholder="例如：123456" style="width:100%; font-size:1.2rem; letter-spacing:4px; text-align:center; padding:10px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:16px; box-sizing:border-box;">
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn ghost compact" id="btnCancelUnlockModal">取消</button>
+          <button type="button" class="btn primary compact" id="btnSubmitUnlockModal">立即解压入账</button>
+        </div>
+      </div>
+    </div>`;
 
   const entry = root.querySelector('#financeEntry'), importForm = root.querySelector('#financeImport');
   function message(text, error = false) { const el = root.querySelector('#financeMessage'); el.hidden = false; el.className = `finance-message ${error ? 'error' : ''}`; el.textContent = text; }
@@ -145,12 +183,31 @@
           root.querySelector('#financePreferences').elements.default_currency.value = next.preferences.default_currency || 'CNY';
           loaded = true;
         }
-        render(); updateAccountSelects(); notifyLegacy();
+        render(); updateAccountSelects(); notifyLegacy(); loadEmailStatus();
         root.querySelector('#financeSync').textContent = `已同步 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
       } catch (e) { root.querySelector('#financeSync').textContent = loaded ? '同步失败，保留上次账目；可重试' : '暂时无法读取账目，请检查连接后刷新'; message(e.message, true); }
       finally { refreshPromise = null; }
     })();
     return refreshPromise;
+  }
+  async function loadEmailStatus() {
+    try {
+      const cfg = await api('/finance/email/config');
+      const alertEl = root.querySelector('#emailPendingZipAlert');
+      const nameEl = root.querySelector('#pendingZipName');
+      const msgEl = root.querySelector('#emailSyncStatusMsg');
+      if (alertEl && nameEl) {
+        if (cfg.has_pending_zip) {
+          alertEl.style.display = 'block';
+          nameEl.textContent = cfg.pending_zip_info?.filename || '账单压缩包.zip';
+        } else {
+          alertEl.style.display = 'none';
+        }
+      }
+      if (msgEl && cfg.last_sync_message) {
+        msgEl.textContent = cfg.last_sync_message;
+      }
+    } catch {}
   }
   const accountName = id => data.accounts.find(a => a.id === id)?.name || '未指定账户';
   function accountOptions(selected, includeArchived = false) { return `<option value="">未指定账户</option>` + data.accounts.filter(a => includeArchived || !a.archived || a.id === selected).map(a => `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.name)} · ${a.currency}${a.archived ? '（已归档）' : ''}</option>`).join(''); }
@@ -377,6 +434,49 @@
       });
       await refresh(); message('默认币种、预算与汇率已保存');
     } catch (e) { message(e.message, true); }
+  });
+  root.querySelector('#btnEmailSyncNow')?.addEventListener('click', async () => {
+    const btn = root.querySelector('#btnEmailSyncNow');
+    btn.disabled = true; btn.textContent = '正在检查...';
+    try {
+      const res = await api('/finance/email/sync', {});
+      message(res.message);
+      await loadEmailStatus();
+      await refresh();
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      btn.disabled = false; btn.textContent = '🔄 检查新账单';
+    }
+  });
+  root.querySelector('#btnShowUnlockModal')?.addEventListener('click', () => {
+    const modal = root.querySelector('#emailUnlockModal');
+    if (modal) {
+      modal.style.display = 'flex';
+      root.querySelector('#emailUnlockPasswordInput')?.focus();
+    }
+  });
+  root.querySelector('#btnCancelUnlockModal')?.addEventListener('click', () => {
+    const modal = root.querySelector('#emailUnlockModal');
+    if (modal) modal.style.display = 'none';
+  });
+  root.querySelector('#btnSubmitUnlockModal')?.addEventListener('click', async () => {
+    const input = root.querySelector('#emailUnlockPasswordInput');
+    const pwd = (input?.value || '').trim();
+    if (!pwd) { alert('请输入 6 位解压码'); return; }
+    const btn = root.querySelector('#btnSubmitUnlockModal');
+    btn.disabled = true; btn.textContent = '解压中...';
+    try {
+      const res = await api('/finance/email/unlock', { password: pwd });
+      message(res.message);
+      root.querySelector('#emailUnlockModal').style.display = 'none';
+      if (input) input.value = '';
+      await refresh();
+    } catch (e) {
+      message(e.message, true);
+    } finally {
+      btn.disabled = false; btn.textContent = '立即解压入账';
+    }
   });
   root.addEventListener('click', async e => {
     const pill = e.target.closest('#financeCurrencyPills .pill-btn');

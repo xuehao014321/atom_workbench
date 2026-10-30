@@ -97,7 +97,22 @@ function initScheduler(db) {
         });
     });
 
-    console.log('Task schedulers initialized (1-min alerts, 09:00 briefing, 20:00 habits).');
+    // 4. Cron Job - Periodic Email Bill Sync (Every 2 hours)
+    cron.schedule('0 */2 * * *', async () => {
+        try {
+            const finance = require('./finance-store');
+            const config = await finance.email.getConfig();
+            if (config.enabled && config.has_password) {
+                console.log('[Scheduler] Running scheduled email bill check...');
+                const res = await finance.email.syncEmails();
+                console.log('[Scheduler] Email bill check completed:', res.message);
+            }
+        } catch (e) {
+            console.warn('[Scheduler] Email bill check error:', e.message);
+        }
+    });
+
+    console.log('Task schedulers initialized (1-min alerts, 09:00 briefing, 20:00 habits, 2h email bill sync).');
 }
 
 module.exports = {

@@ -304,4 +304,52 @@ test('planner_tasks 4-state lifecycle and Apple Calendar (.ics) persistence with
     assert.ok(icsText.includes('STATUS:TENTATIVE'));
     // Subjective skipped task stays visible with 🥀 [未达成·精力耗尽]
     assert.ok(icsText.includes('SUMMARY:🥀 [未达成·精力耗尽] 🌿 [生活] 晚间阅读'));
+
+    // 4. Test Postponed / Next Day task shows ⏩ [顺延...]
+    const postTaskId = 'test-postponed-task-' + Date.now();
+    await post('/api/planner_tasks', {
+        id: postTaskId,
+        date: todayStr,
+        title: '整理房间',
+        category: '生活',
+        priority: 'low',
+        done: 0,
+        status: 'skipped',
+        skip_reason: '顺延明天',
+        skip_type: 'objective',
+        start_time: '18:00',
+        duration: 30
+    });
+    const icsRes2 = await fetch(origin + '/api/calendar.ics');
+    const icsText2 = await icsRes2.text();
+    assert.ok(icsText2.includes('SUMMARY:⏩ [顺延·顺延明天] 🌿 [生活] 整理房间'));
+
+    // 5. Test Soft Deletion & Recovery
+    await del(`/api/planner_tasks/${postTaskId}`);
+    const tasksAfterDel = (await get('/api/planner_tasks')).data;
+    assert.ok(!tasksAfterDel.some(t => t.id === postTaskId), 'Soft deleted task should not appear in default GET');
+    const tasksIncDeleted = (await get('/api/planner_tasks?include_deleted=1')).data;
+    assert.ok(tasksIncDeleted.some(t => t.id === postTaskId), 'Soft deleted task should appear with include_deleted=1');
+
+    // Restore task
+    await post(`/api/planner_tasks/${postTaskId}/restore`, {});
+    const tasksAfterRestore = (await get('/api/planner_tasks')).data;
+    assert.ok(tasksAfterRestore.some(t => t.id === postTaskId), 'Restored task should reappear in default GET');
+
+    // 6. Test PERMANENT Apple Calendar retention (500+ days ago completed task is preserved forever)
+    const old500Date = new Date(Date.now() - 500 * 86400 * 1000).toISOString().slice(0, 10);
+    const oldTaskId = 'test-old-task-500d-' + Date.now();
+    await post('/api/planner_tasks', {
+        id: oldTaskId,
+        date: old500Date,
+        title: '远古历史英语背诵',
+        category: '学习',
+        priority: 'normal',
+        done: 1,
+        status: 'done'
+    });
+    const icsRes3 = await fetch(origin + '/api/calendar.ics');
+    const icsText3 = await icsRes3.text();
+    assert.ok(icsText3.includes('远古历史英语背诵'), '500+ days old completed task must be retained in permanent calendar view');
+    assert.ok(icsText3.includes('SUMMARY:✅ [已完成] 📚 [学习] 远古历史英语背诵'));
 });

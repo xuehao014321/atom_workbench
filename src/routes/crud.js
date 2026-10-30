@@ -43,9 +43,14 @@ tables.forEach(table => {
     // GET all
     router.get(`/${table}`, (req, res) => {
         const order = tableOrders[table] || 'id DESC';
-        db.all(`SELECT * FROM ${table} ORDER BY ${order}`, [], (err, rows) => {
-            if (err) res.status(500).json({ error: err.message });
-            else res.json(rows);
+        const includeDeleted = req.query.include_deleted === '1' || req.query.include_deleted === 'true';
+        db.all(`PRAGMA table_info(${table})`, [], (schemaErr, cols) => {
+            const hasDeletedAt = (cols || []).some(c => (c.name || '').toLowerCase() === 'deleted_at');
+            const whereClause = (!includeDeleted && hasDeletedAt) ? 'WHERE (deleted_at IS NULL OR deleted_at = "")' : '';
+            db.all(`SELECT * FROM ${table} ${whereClause} ORDER BY ${order}`, [], (err, rows) => {
+                if (err) res.status(500).json({ error: err.message });
+                else res.json(rows);
+            });
         });
     });
 
@@ -69,13 +74,34 @@ tables.forEach(table => {
         });
     });
 
-    // DELETE
+    // Restore soft-deleted item
+    router.post(`/${table}/:id/restore`, (req, res) => {
+        const id = req.params.id;
+        db.run(`UPDATE ${table} SET deleted_at = NULL WHERE id = ?`, [id], function(err) {
+            if (err) res.status(500).json({ error: err.message });
+            else res.json({ success: true, restored: this.changes });
+        });
+    });
+
+    // DELETE (Soft delete by default, hard delete if ?hard=1)
     router.delete([`/${table}/:id`, `/${table}`], (req, res) => {
         const id = req.params.id || req.query.id || req.body?.id;
         if (!id) return res.status(400).json({ error: "id is required" });
-        db.run(`DELETE FROM ${table} WHERE id = ?`, [id], function(err) {
-            if (err) res.status(500).json({ error: err.message });
-            else res.json({ success: true, deleted: this.changes });
+        const hard = req.query.hard === '1' || req.query.hard === 'true';
+
+        db.all(`PRAGMA table_info(${table})`, [], (schemaErr, cols) => {
+            const hasDeletedAt = (cols || []).some(c => (c.name || '').toLowerCase() === 'deleted_at');
+            if (hard || !hasDeletedAt) {
+                db.run(`DELETE FROM ${table} WHERE id = ?`, [id], function(err) {
+                    if (err) res.status(500).json({ error: err.message });
+                    else res.json({ success: true, deleted: this.changes, hard: true });
+                });
+            } else {
+                db.run(`UPDATE ${table} SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?`, [id], function(err) {
+                    if (err) res.status(500).json({ error: err.message });
+                    else res.json({ success: true, deleted: this.changes, soft: true });
+                });
+            }
         });
     });
 });
@@ -87,15 +113,20 @@ router.delete(['/planner_tasks_recurring', '/planner_tasks/recurring'], (req, re
     const from_date = req.query.from_date || req.body?.from_date;
     if (!recurring_id) return res.status(400).json({ error: "recurring_id is required" });
     
-    let sql = 'DELETE FROM planner_tasks WHERE recurring_id = ?';
-    let params = [recurring_id];
-    if (mode === 'future' && from_date) {
-        sql += ' AND date >= ?';
-        params.push(from_date);
-    }
-    db.run(sql, params, function(err) {
-        if (err) res.status(500).json({ error: err.message });
-        else res.json({ success: true, deleted: this.changes });
+    db.all(`PRAGMA table_info(planner_tasks)`, [], (schemaErr, cols) => {
+        const hasDeletedAt = (cols || []).some(c => (c.name || '').toLowerCase() === 'deleted_at');
+        let sql = hasDeletedAt
+            ? 'UPDATE planner_tasks SET deleted_at = CURRENT_TIMESTAMP WHERE recurring_id = ?'
+            : 'DELETE FROM planner_tasks WHERE recurring_id = ?';
+        let params = [recurring_id];
+        if (mode === 'future' && from_date) {
+            sql += ' AND date >= ?';
+            params.push(from_date);
+        }
+        db.run(sql, params, function(err) {
+            if (err) res.status(500).json({ error: err.message });
+            else res.json({ success: true, deleted: this.changes, soft: hasDeletedAt });
+        });
     });
 });
 
