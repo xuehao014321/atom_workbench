@@ -177,6 +177,7 @@ test('Cross-channel Soft Deduplication: iOS notification vs Statement Import int
 });
 
 test('Real files on disk: parses actual Alipay CSV (GBK) and WeChat Pay XLSX accurately', async t => {
+  const { finance } = await fixture(t);
   const alipayPath = 'd:\\Desktop\\支付宝交易明细(20260929-20261029).csv';
   const wechatPath = 'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\401b6165-503d-4ab6-a926-32e664e5b7d4\\.user_uploaded\\media_1793326181295_392d2eee.xlsx';
 
@@ -191,6 +192,10 @@ test('Real files on disk: parses actual Alipay CSV (GBK) and WeChat Pay XLSX acc
     assert.equal(bike.category, '交通');
     assert.ok(bike.external_id.startsWith('20261025'));
     assert.equal(bike.external_id.includes('\t'), false, 'Trailing tab stripped');
+
+    // Ingest all rows (which contains neutral/transfer/withdraw records like 提现-实时提现)
+    const ingestRes = await finance.ingest(parsedAlipay.rows.slice(0, 100));
+    assert.ok(ingestRes.inserted > 0, 'Alipay rows ingested without throwing on transfer records');
   }
 
   if (fs.existsSync(wechatPath)) {
@@ -206,6 +211,12 @@ test('Real files on disk: parses actual Alipay CSV (GBK) and WeChat Pay XLSX acc
     assert.equal(hotmaxx.order_status, '支付成功');
     assert.ok(hotmaxx.external_id.startsWith('4200003144'));
     assert.equal(hotmaxx.external_id.includes('\t'), false, 'Trailing tab stripped');
+
+    // Test preview with Base64 XLSX input (upload from web browser)
+    const base64Preview = await finance.preview({ buffer: wechatBuf.toString('base64') });
+    assert.ok(base64Preview.rows.length >= 40, 'Previewed from base64 buffer');
+    const ingestWx = await finance.ingest(base64Preview.rows);
+    assert.ok(ingestWx.inserted > 0, 'WeChat xlsx rows ingested into ledger');
   }
 });
 

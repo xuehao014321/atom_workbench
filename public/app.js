@@ -26,6 +26,10 @@ window.__SMART_PAGE__ = {
           } else if (epMap[databaseId]==='fitness_logs') {
             p["日期"] = row.date; p["体重"] = row.weight; p["体脂率"] = row.body_fat; p["备注"] = row.note; p["运动时长"] = row.duration;
             p["热量"] = row.calories;
+            p["burn_calories"] = row.burn_calories;
+            p["intake_calories"] = row.intake_calories;
+            p["steps"] = row.steps;
+            p["meals"] = row.meals;
           } else if (epMap[databaseId]==='shopping_items') {
             p["物品名称"] = row.name; p["数量"] = row.quantity || String(row.note || '').match(/^\[数量:\s*(.*?)\]/)?.[1] || ''; p["预估价格"] = row.price; p["备注"] = row.note; p["是否已买"] = row.bought === 1 ? '已买' : '想买'; p["优先级"] = row.priority || row.urgency; p["分类"] = row.category;
           } else if (epMap[databaseId]==='media_records') {
@@ -70,7 +74,19 @@ window.__SMART_PAGE__ = {
       } else if (epMap[databaseId]==='planner_tasks') {
         payload.date = p['日期']?.date || p['日期'] || isoDate(); payload.title = p['要做什么']?.text || p['内容']?.text || p['title'] || ''; payload.start_time = p['开始时间']?.text || p['start_time'] || p['时间']?.text || p['时间'] || ''; payload.end_time = p['结束时间']?.text || p['end_time'] || ''; payload.duration = p['持续时长']?.number || p['duration'] || null; payload.time = p['时间']?.text || p['时间'] || (payload.start_time && payload.end_time ? `${payload.start_time}-${payload.end_time}` : payload.start_time); payload.priority = p['优先级']?.select?.name || p['优先级']?.text || p['优先级'] || 'normal'; payload.list = p['清单']?.select?.name || p['类型']?.select?.name || p['类型']?.text || p['类型'] || '生活'; payload.category = payload.list; payload.note = p['备注']?.text || p['备注'] || ''; payload.detail = payload.note; payload.remind = p['提醒']?.checkbox !== undefined ? (p['提醒'].checkbox ? 1 : 0) : (p['提醒'] ? 1 : 0); payload.repeat_type = p['重复']?.text || p['repeat_type'] || 'none'; payload.recurring_id = p['周期ID']?.text || p['recurring_id'] || null; payload.done = p['完成']?.checkbox || p['状态']?.select?.name === '已完成' || p['状态']?.text === '已完成' ? 1 : 0; payload.status = p['status'] || (payload.done ? 'done' : (p['状态']?.text === '已翻篇' ? 'skipped' : 'pending')); payload.skip_reason = p['skip_reason'] || ''; payload.skip_type = p['skip_type'] || '';
       } else if (epMap[databaseId]==='fitness_logs') {
-        payload.date = extractVal(p['日期'] ?? p['date']) || isoDate(); payload.weight = Number(extractVal(p['体重'] ?? p['weight'])) || 0; const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']); payload.body_fat = bf !== undefined && bf !== null && bf !== '' ? Number(bf) : null; payload.calories = Number(extractVal(p['热量'] ?? p['calories'])) || 0; payload.duration = Number(extractVal(p['运动'] ?? p['运动时长'] ?? p['duration'])) || 0; payload.note = extractVal(p['备注'] ?? p['note']) || '';
+        payload.date = extractVal(p['日期'] ?? p['date']) || isoDate();
+        const w = extractVal(p['体重'] ?? p['weight']);
+        payload.weight = (w !== undefined && w !== null && w !== '' && Number(w) > 0) ? Number(w) : null;
+        const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']);
+        payload.body_fat = (bf !== undefined && bf !== null && bf !== '' && Number(bf) > 0) ? Number(bf) : null;
+        payload.calories = Number(extractVal(p['热量'] ?? p['calories'])) || 0;
+        payload.burn_calories = Number(extractVal(p['burn_calories'] ?? p['消耗'])) || 0;
+        payload.intake_calories = Number(extractVal(p['intake_calories'] ?? p['摄入'])) || 0;
+        payload.steps = Number(extractVal(p['steps'] ?? p['步数'])) || 0;
+        const rawM = p['meals'] ?? p['餐食'];
+        payload.meals = typeof rawM === 'string' ? rawM : JSON.stringify(Array.isArray(rawM) ? rawM : []);
+        payload.duration = Number(extractVal(p['运动'] ?? p['运动时长'] ?? p['duration'])) || 0;
+        payload.note = extractVal(p['备注'] ?? p['note']) || '';
       } else if (epMap[databaseId]==='shopping_items') {
         payload.name = extractVal(p['物品'] ?? p['物品名称'] ?? p['name']) || ''; payload.quantity = String(extractVal(p['数量'] ?? p['quantity']) || ''); payload.category = extractVal(p['分类'] ?? p['category']) || '日用品'; payload.price = Number(extractVal(p['金额'] ?? p['预估价格'] ?? p['price'])) || 0; payload.priority = extractVal(p['优先级'] ?? p['priority']) || 'normal'; payload.note = extractVal(p['备注'] ?? p['note']) || ''; const b = extractVal(p['状态'] ?? p['是否已买'] ?? p['bought']); payload.bought = (b === '已买' || b === true || b === 1 || b === '1') ? 1 : 0;
       } else if (epMap[databaseId]==='media_records') {
@@ -150,9 +166,13 @@ window.__SMART_PAGE__ = {
         if (p['重复']?.text !== undefined) payload.repeat_type = p['重复'].text;
         if (p['周期ID']?.text !== undefined) payload.recurring_id = p['周期ID'].text;
       } else if (epMap[databaseId]==='fitness_logs') {
-        const w = extractVal(p['体重'] ?? p['weight']); if (w !== undefined) payload.weight = Number(w);
-        const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']); if (bf !== undefined) payload.body_fat = bf !== null && bf !== '' ? Number(bf) : null;
+        const w = extractVal(p['体重'] ?? p['weight']); if (w !== undefined) payload.weight = (w !== null && w !== '' && Number(w) > 0) ? Number(w) : null;
+        const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']); if (bf !== undefined) payload.body_fat = (bf !== null && bf !== '' && Number(bf) > 0) ? Number(bf) : null;
         const cal = extractVal(p['热量'] ?? p['calories']); if (cal !== undefined) payload.calories = Number(cal);
+        const bcal = extractVal(p['burn_calories'] ?? p['消耗']); if (bcal !== undefined) payload.burn_calories = Number(bcal);
+        const ical = extractVal(p['intake_calories'] ?? p['摄入']); if (ical !== undefined) payload.intake_calories = Number(ical);
+        const stp = extractVal(p['steps'] ?? p['步数']); if (stp !== undefined) payload.steps = Number(stp);
+        const m = p['meals'] ?? p['餐食']; if (m !== undefined) payload.meals = typeof m === 'string' ? m : JSON.stringify(Array.isArray(m) ? m : []);
         const dur = extractVal(p['运动'] ?? p['运动时长'] ?? p['duration']); if (dur !== undefined) payload.duration = Number(dur);
         const d = extractVal(p['日期'] ?? p['date']); if (d !== undefined) payload.date = d;
         const nt = extractVal(p['备注'] ?? p['note']); if (nt !== undefined) payload.note = nt;
@@ -353,7 +373,7 @@ window.__SMART_PAGE__ = {
       return {id:r.record_id||uid(),type:'money',date:d,createdAt:Date.parse(full.created_at)||Date.now(),sample:false,remoteId:r.record_id,data:{...full,flow:full.flow||(isIncome?'income':'expense'),amount:amt,category:cat,note:full.note??(isIncome?note.slice(3):note),currency:full.currency||'CNY'}};
     });
     var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
-    var unsynced = state.records.filter(function(r){ return r.type === 'money' && !r.sample && (!r.remoteId || r._syncPending || !remoteIds.has(r.remoteId)); });
+    var unsynced = state.records.filter(function(r){ return r.type === 'money' && !r.sample && (!r.remoteId || r._syncPending); });
     state.records = state.records.filter(function(r){return r.type!=='money';}).concat(remoteRecords).concat(unsynced);
   }
 
@@ -443,15 +463,80 @@ window.__SMART_PAGE__ = {
     state.records = state.records.filter(function(r){return r.type!=='planner';}).concat(remoteRecords).concat(unsynced);
   }
 
+  function isSampleBogusFitness(r) {
+    if (!r || r.type !== 'fitness') return false;
+    if (r.sample) return true;
+    const w = Number(r.data?.weight || 0);
+    const nt = String(r.data?.note || '');
+    return w > 0 && w < 70 && (nt.includes('状态平稳') || nt.includes('示例') || nt.includes('sample') || w === 60 || w === 61.2);
+  }
+
+  function parseMealsArray(raw) {
+    try {
+      const arr = typeof raw === 'string' && raw.trim() ? JSON.parse(raw) : raw;
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function mergeMealsList(records) {
+    const merged = [];
+    const seen = new Set();
+    (records || []).forEach(r => {
+      parseMealsArray(r?.data?.meals).forEach(m => {
+        if (!m) return;
+        const key = m.id || `${m.name || ''}_${m.calories || 0}_${m.time || ''}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(m);
+        }
+      });
+    });
+    return merged;
+  }
+
+  function pickCanonicalDayFitnessRecord(dateStr) {
+    const matches = (state.records || []).filter(r => r.type === 'fitness' && r.date === dateStr);
+    if (!matches.length) return null;
+    return matches.slice().sort((a, b) => {
+      const aw = Number(a.data?.weight) > 0 ? 1 : 0;
+      const bw = Number(b.data?.weight) > 0 ? 1 : 0;
+      if (bw !== aw) return bw - aw;
+      const am = Array.isArray(a.data?.meals) && a.data.meals.length ? 1 : 0;
+      const bm = Array.isArray(b.data?.meals) && b.data.meals.length ? 1 : 0;
+      if (bm !== am) return bm - am;
+      const ar = a.remoteId ? 1 : 0;
+      const br = b.remoteId ? 1 : 0;
+      if (br !== ar) return br - ar;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    })[0];
+  }
+
+  function getLatestValidWeight() {
+    const rec = sortedRecords('fitness', false).find(r => Number(r.data?.weight) > 0);
+    return Number(rec?.data?.weight) || Number(state.settings?.fitnessProfile?.startWeight) || 80.0;
+  }
+
   function mergeFitness(rows){
     if(!rows) return;
     var remoteRecords = rows.map(function(r){
       var d = r["日期"] ? String(r["日期"]).slice(0,10) : (r["date"] ? String(r["date"]).slice(0,10) : isoDate());
       var duration = Number(r["运动时长"] !== undefined ? r["运动时长"] : (r["duration"] || 0));
-      var weight = Number(r["体重"] !== undefined ? r["体重"] : (r["weight"] || 0));
-      var bodyFat = r["体脂率"] !== undefined && r["体脂率"] !== null ? Number(r["体脂率"]) : (r["body_fat"] !== undefined && r["body_fat"] !== null ? Number(r["body_fat"]) : null);
+      var rawW = r["体重"] !== undefined ? r["体重"] : r["weight"];
+      var weight = (rawW !== undefined && rawW !== null && rawW !== '' && Number(rawW) > 0) ? Number(rawW) : null;
+      var rawBf = r["体脂率"] !== undefined ? r["体脂率"] : r["body_fat"];
+      var bodyFat = (rawBf !== undefined && rawBf !== null && rawBf !== '' && Number(rawBf) > 0) ? Number(rawBf) : null;
       var calories = Number(r["热量"] !== undefined ? r["热量"] : (r["calories"] || 0));
+      var hasBurnCol = r["burn_calories"] !== undefined && r["burn_calories"] !== null;
       var note = r["备注"] || r["note"] || "";
+      var burn_calories = hasBurnCol ? Number(r["burn_calories"]) : (note.includes('Apple Health') ? calories : 0);
+      var intake_calories = Number(r["intake_calories"] || 0);
+      var steps = Number(r["steps"] || 0);
+      var meals = parseMealsArray(r.meals);
+      if (meals.length > 0 && !(intake_calories > 0)) {
+        intake_calories = meals.reduce((s, m) => s + (Number(m.calories) || 0), 0);
+      }
       return {
         id: r.record_id || r.id || uid(),
         type: 'fitness',
@@ -459,12 +544,28 @@ window.__SMART_PAGE__ = {
         createdAt: r.created_at ? (Date.parse(r.created_at) || Date.now()) : Date.now(),
         sample: false,
         remoteId: r.record_id || r.id,
-        data: { weight, bodyFat, calories, duration, note }
+        data: { weight, bodyFat, calories, burn_calories, intake_calories, steps, meals, duration, note }
       };
+    }).filter(function(r){
+      return !isSampleBogusFitness(r);
     });
     var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
-    var unsynced = state.records.filter(function(r){ return r.type === 'fitness' && !r.sample && (!r.remoteId || r._syncPending || !remoteIds.has(r.remoteId)); });
+    var unsynced = state.records.filter(function(r){
+      if (r.type !== 'fitness' || r.sample) return false;
+      if (remoteRecords.length > 0 && !r.remoteId && String(r.data?.note || '').includes('身体真实档案起点')) return false;
+      return (!r.remoteId || r._syncPending) && !remoteIds.has(r.remoteId || r.id);
+    });
     state.records = state.records.filter(function(r){return r.type!=='fitness';}).concat(remoteRecords).concat(unsynced);
+    if (!state.records.some(function(r){ return r.type === 'fitness'; })) {
+      state.records.push({
+        id: uid(),
+        type: 'fitness',
+        date: isoDate(),
+        createdAt: Date.now(),
+        sample: false,
+        data: { weight: 80.0, bodyFat: null, calories: 0, burn_calories: 0, intake_calories: 0, steps: 0, meals: [], duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
+      });
+    }
   }
 
   function mergeShopping(rows){
@@ -615,10 +716,14 @@ window.__SMART_PAGE__ = {
     }
     var props = {};
     props["日期"] = { date: rec.date };
-    props["体重"] = { number: rec.data.weight || 0 };
-    props["体脂率"] = { number: rec.data.bodyFat || 0 };
+    props["体重"] = { number: (rec.data.weight && Number(rec.data.weight) > 0) ? Number(rec.data.weight) : null };
+    props["体脂率"] = { number: (rec.data.bodyFat && Number(rec.data.bodyFat) > 0) ? Number(rec.data.bodyFat) : null };
     props["备注"] = { text: rec.data.note || "" };
     props["热量"] = { number: rec.data.calories || 0 };
+    props["burn_calories"] = rec.data.burn_calories || 0;
+    props["intake_calories"] = rec.data.intake_calories || 0;
+    props["steps"] = rec.data.steps || 0;
+    props["meals"] = JSON.stringify(rec.data.meals || []);
     props["运动"] = { number: rec.data.duration || 0 };
     props.id = rec.remoteId || rec.id;
     dbAdd(DB_FITNESS, props, function(rid){
@@ -738,9 +843,13 @@ window.__SMART_PAGE__ = {
     const rid = rec.remoteId || rec.id;
     if (!rid) return;
     var props = {};
-    props["体重"] = { number: rec.data.weight || 0 };
-    props["体脂率"] = { number: rec.data.bodyFat || 0 };
+    props["体重"] = { number: (rec.data.weight && Number(rec.data.weight) > 0) ? Number(rec.data.weight) : null };
+    props["体脂率"] = { number: (rec.data.bodyFat && Number(rec.data.bodyFat) > 0) ? Number(rec.data.bodyFat) : null };
     props["热量"] = { number: rec.data.calories || 0 };
+    props["burn_calories"] = rec.data.burn_calories || 0;
+    props["intake_calories"] = rec.data.intake_calories || 0;
+    props["steps"] = rec.data.steps || 0;
+    props["meals"] = JSON.stringify(rec.data.meals || []);
     props["运动"] = { number: rec.data.duration || 0 };
     props["日期"] = { date: rec.date };
     props["备注"] = { text: rec.data.note || "" };
@@ -925,8 +1034,14 @@ window.__SMART_PAGE__ = {
   const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 
   function sampleFitness() {
-    const weights = [61.2,61,60.9,60.7,60.8,60.5,60.4,60.3,60.2,60.1,60.2,60.1,60,60];
-    return weights.map((weight,index)=>({id:uid(),type:'fitness',date:shiftDate(index-13),createdAt:Date.now()-100000+index,sample:true,data:{weight,bodyFat:Number((29.2-index*.07).toFixed(1)),calories:1650+(index%3)*60,duration:index%2?35:20,note:index===13?'状态平稳':''}}));
+    return [{
+      id: uid(),
+      type: 'fitness',
+      date: isoDate(),
+      createdAt: Date.now(),
+      sample: false,
+      data: { weight: 80.0, bodyFat: null, calories: 0, duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
+    }];
   }
 
   function makeInitialState() {
@@ -972,7 +1087,7 @@ window.__SMART_PAGE__ = {
         {id:uid(),name:'机器人之梦',type:'电影',status:'想看',rating:0,review:'',date:shiftDate(-2),cover:'',sample:true}
       ],
       drafts:{},
-      settings:{budget:5000,recordsSinceExport:0,moneySinceExport:0,lastExportAt:null,archiveFilter:'all',moneyFilter:'all',plannerFilter:'all',shoppingFilter:'pending',mediaView:'wall',mediaStatusFilter:'all',mediaRatingFilter:0,hiddenHabitKeys:[],brand:{name:'日常集',avatar:'日',tagline:'生活有迹可循',theme:'plum'},fitnessProfile:{height:165,target:55,startWeight:60,age:30,sex:'female',activity:1.375},weeklyPlan:DEFAULT_PLAN.map(x=>({...x}))}
+      settings:{budget:5000,recordsSinceExport:0,moneySinceExport:0,lastExportAt:null,archiveFilter:'all',moneyFilter:'all',plannerFilter:'all',shoppingFilter:'pending',mediaView:'wall',mediaStatusFilter:'all',mediaRatingFilter:0,hiddenHabitKeys:[],brand:{name:'日常集',avatar:'日',tagline:'生活有迹可循',theme:'plum'},fitnessProfile:{height:180,target:72,startWeight:80,age:21,birthday:'2005-03-08',sex:'male',activity:1.55},weeklyPlan:DEFAULT_PLAN.map(x=>({...x}))}
     };
   }
 
@@ -1021,11 +1136,41 @@ window.__SMART_PAGE__ = {
       return {...record,id:record.id||uid(),data};
     });
     const mediaItems=(Array.isArray(candidate.mediaItems)?candidate.mediaItems:defaults.mediaItems).filter(item=>item&&item.name).map(item=>({id:item.id||uid(),name:String(item.name),type:['电影','剧','书','番'].includes(item.type)?item.type:'电影',status:['想看','在看','看完','弃了'].includes(item.status)?item.status:'想看',rating:clamp(Number(item.rating||0),0,5),review:String(item.review||''),date:/^\d{4}-\d{2}-\d{2}$/.test(item.date||'')?item.date:isoDate(),cover:typeof item.cover==='string'?item.cover:'',sample:Boolean(item.sample)}));
+    // 仅清除历史虚假/示例体重与体脂记录，绝不误删无体重的 Apple Health 消耗或饮食记录
+    const cleanRecords = records.filter(record => !isSampleBogusFitness(record));
+    if (!cleanRecords.some(r => r.type === 'fitness')) {
+      cleanRecords.push({
+        id: uid(),
+        type: 'fitness',
+        date: isoDate(),
+        createdAt: Date.now(),
+        sample: false,
+        data: { weight: 80.0, bodyFat: null, calories: 0, duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
+      });
+    }
+    const userProfile = {
+      height: 180,
+      target: 72.0,
+      startWeight: 80.0,
+      age: 21,
+      birthday: '2005-03-08',
+      sex: 'male',
+      activity: 1.55,
+      ...(candidate.settings?.fitnessProfile || {})
+    };
+    userProfile.height = 180;
+    userProfile.startWeight = 80.0;
+    userProfile.age = 21;
+    userProfile.birthday = '2005-03-08';
+    userProfile.sex = 'male';
+    if (!userProfile.target || userProfile.target === 55 || userProfile.target === 62.5) {
+      userProfile.target = 72.0;
+    }
     return {
-      version:2,records,habits,mediaItems,
+      version:2,records:cleanRecords,habits,mediaItems,
       anniversaries: Array.isArray(candidate.anniversaries) ? candidate.anniversaries : [],
       drafts:candidate.drafts&&typeof candidate.drafts==='object'?candidate.drafts:{},
-      settings:{...defaults.settings,...(candidate.settings||{}),brand:{...defaults.settings.brand,...(candidate.settings?.brand||{})},fitnessProfile:{...defaults.settings.fitnessProfile,...(candidate.settings?.fitnessProfile||{})},weeklyPlan:Array.isArray(candidate.settings?.weeklyPlan)?candidate.settings.weeklyPlan:DEFAULT_PLAN.map(x=>({...x}))}
+      settings:{...defaults.settings,...(candidate.settings||{}),brand:{...defaults.settings.brand,...(candidate.settings?.brand||{})},fitnessProfile:userProfile,weeklyPlan:Array.isArray(candidate.settings?.weeklyPlan)?candidate.settings.weeklyPlan:DEFAULT_PLAN.map(x=>({...x}))}
     };
   }
 
@@ -1047,6 +1192,41 @@ window.__SMART_PAGE__ = {
     catch(error){dataCorrupted=true;return makeInitialState();}
   }
   let state=loadState();
+
+  // 🎯 一键自动无损重置：将虚假旧数据替换为用户 80kg/180cm/21岁 真实档案
+  (function ensureRealFitnessProfile() {
+    try {
+      const resetKey = 'atom_fitness_v3_reset_80kg';
+      if (!localStorage.getItem(resetKey) || state.settings?.fitnessProfile?.startWeight === 60 || state.settings?.fitnessProfile?.target === 55 || Number(state.settings?.fitnessProfile?.height) === 165) {
+        state.settings = state.settings || {};
+        state.settings.fitnessProfile = {
+          height: 180,
+          target: 72.0,
+          startWeight: 80.0,
+          age: 21,
+          birthday: '2005-03-08',
+          sex: 'male',
+          activity: 1.55
+        };
+        // 仅清空历史示例/假体重记录，保留 Apple Health 与饮食日志
+        state.records = (state.records || []).filter(r => !isSampleBogusFitness(r));
+        if (!state.records.some(r => r.type === 'fitness')) {
+          state.records.push({
+            id: uid(),
+            type: 'fitness',
+            date: isoDate(),
+            createdAt: Date.now(),
+            sample: false,
+            data: { weight: 80.0, bodyFat: null, calories: 0, duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
+          });
+        }
+        localStorage.setItem(resetKey, '1');
+        saveState();
+      }
+    } catch (e) {
+      console.warn('ensureRealFitnessProfile failed:', e);
+    }
+  })();
 
   window.addEventListener('finance:updated', function(event){
     mergeMoney(event.detail.transactions.map(function(row){return {record_id:row.id,'日期':row.date,'分类':row.category,'金额':row.amount,'备注':row.note,__money:row};}));
@@ -1156,7 +1336,39 @@ window.__SMART_PAGE__ = {
       }
     }
 
-    if(target.type!=='fitness' && !confirm(LANG==='en'?`Delete “${titleFor(target)}”? It can be restored from Recycle Bin.`:`确定删除“${titleFor(target)}”吗？已为您移入数据回收站，可随时找回。`))return;
+    if(target.type==='fitness'){
+      if (!confirm(`确定删除 ${target.date} 的身体记录吗？已为您移入数据回收站，可随时找回。`)) return;
+      state.trash = state.trash || [];
+      const itemTitle = `身体记录：${target.date} (体重 ${target.data?.weight || '-'}kg, 热量 ${target.data?.calories || '-'}kcal)`;
+      state.trash.unshift({
+        id: target.id,
+        remoteId: target.remoteId,
+        title: itemTitle,
+        name: itemTitle,
+        type: 'fitness',
+        date: target.date,
+        data: target.data,
+        sample: target.sample,
+        _table: 'fitness_logs',
+        _typeName: '身体记录',
+        _typeKey: 'fitness',
+        _icon: '🥗',
+        deleted_at: new Date().toISOString()
+      });
+      const rid = target.remoteId || target.id;
+      if (rid) deleteRemoteFitness(rid);
+      state.records = state.records.filter(r => r.id !== id);
+      const fForm = document.getElementById('fitnessForm');
+      if (fForm) fForm.reset();
+      const fEdit = document.getElementById('fitnessEditId');
+      if (fEdit) fEdit.value = '';
+      saveState();
+      renderAll();
+      toast('已移入数据回收站');
+      return;
+    }
+
+    if(!confirm(LANG==='en'?`Delete “${titleFor(target)}”? It can be restored from Recycle Bin.`:`确定删除“${titleFor(target)}”吗？已为您移入数据回收站，可随时找回。`))return;
     // 加入本地回收站保护，确保离线或本地记录也能立即在回收站找回
     state.trash = state.trash || [];
     const itemTitle = titleFor(target);
@@ -1170,13 +1382,15 @@ window.__SMART_PAGE__ = {
       data: target.data,
       sample: target.sample,
       _table: target.type === 'planner' ? 'planner_tasks' : (target.type === 'money' ? 'money_records' : (target.type === 'home' ? 'shopping_items' : 'fitness_logs')),
+      _typeName: target.type === 'planner' ? '日程待办' : (target.type === 'money' ? '记账记录' : (target.type === 'home' ? '购物清单' : '生活记录')),
+      _typeKey: target.type === 'planner' ? 'planner' : (target.type === 'money' ? 'money' : (target.type === 'home' ? 'shopping' : 'planner')),
+      _icon: target.type === 'planner' ? '📅' : (target.type === 'money' ? '💰' : (target.type === 'home' ? '🛒' : '📝')),
       deleted_at: new Date().toISOString()
     });
     const rid = target.remoteId || target.id;
     if(rid){
       if(target.type==='money')deleteRemoteMoney(rid);
       if(target.type==='planner')deleteRemotePlan(rid);
-      if(target.type==='fitness'){deleteRemoteFitness(rid);if(target.id&&target.id!==rid)deleteRemoteFitness(target.id);const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();const fEdit=document.getElementById('fitnessEditId');if(fEdit)fEdit.value='';}
       if(target.type==='home')deleteRemoteShopping(rid);
     }
     state.records=state.records.filter(r=>r.id!==id);
@@ -1196,8 +1410,8 @@ window.__SMART_PAGE__ = {
     if (start) return `${start}` + (dur ? ` (${dur}m)` : '');
     return t('全天');
   }
-  function detailFor(record){const d=record.data||{};if(record.type==='money')return`${t(d.category||'其他')} · ${t(d.flow==='income'?'收入':'支出')}`;if(record.type==='planner')return`${t(d.list||'生活')} · ${formatTaskTime(d)} · ${d.done?t('已完成'):(d.status==='skipped'?`已翻篇(${d.skip_reason||'未达成'})`:t('待完成'))}`;if(record.type==='fitness')return`${d.bodyFat?`${LANG==='en'?'Body fat':'体脂'} ${d.bodyFat}% · `:''}${d.duration?`${d.duration} ${LANG==='en'?'min exercise':'分钟运动'}`:(d.weight?`${d.weight} kg`:'身体记录')}`;if(record.type==='home')return`${record.sample?translateText(d.quantity||'数量未填'):(d.quantity||t('数量未填'))} · ${t(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;return'';}
-  function valueFor(record){const d=record.data||{};if(record.type==='money')return`${d.flow==='transfer'?'↔ ':['income','refund'].includes(d.flow)?'+':'−'}${window.FinanceWorkbench?window.FinanceWorkbench.format(d.amount_minor??Math.round(Number(d.amount||0)*(d.currency==='JPY'?1:100)),d.currency||'CNY'):money(d.amount)}${d.status&&d.status!=='confirmed'?' · 待核对':''}`;if(record.type==='fitness')return d.weight?`${d.weight} kg`:(d.duration?`${d.duration}m`:'0 kg');if(record.type==='planner')return formatTaskTime(d);if(record.type==='home')return d.price?money(d.price):'';return'';}
+  function detailFor(record){const d=record.data||{};if(record.type==='money')return`${t(d.category||'其他')} · ${t(d.flow==='income'?'收入':'支出')}`;if(record.type==='planner')return`${t(d.list||'生活')} · ${formatTaskTime(d)} · ${d.done?t('已完成'):(d.status==='skipped'?`已翻篇(${d.skip_reason||'未达成'})`:t('待完成'))}`;if(record.type==='fitness'){const parts=[];if(d.bodyFat>0)parts.push(`${LANG==='en'?'Body fat':'体脂'} ${d.bodyFat}%`);const inCal=Array.isArray(d.meals)&&d.meals.length?sum(d.meals,m=>Number(m.calories)||0):(Number(d.intake_calories)||0);if(inCal>0)parts.push(`🥗 摄入 ${inCal} kcal`);const bCal=Number(d.burn_calories)||0;if(bCal>0)parts.push(`🔥 活动 ${bCal} kcal`);if(d.steps>0)parts.push(`👟 ${Number(d.steps).toLocaleString()}步`);if(d.duration>0)parts.push(`${d.duration} ${LANG==='en'?'min exercise':'分钟运动'}`);if(!parts.length)parts.push(d.weight>0?`${d.weight} kg`:'健康同步');return parts.join(' · ');}if(record.type==='home')return`${record.sample?translateText(d.quantity||'数量未填'):(d.quantity||t('数量未填'))} · ${t(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;return'';}
+  function valueFor(record){const d=record.data||{};if(record.type==='money')return`${d.flow==='transfer'?'↔ ':['income','refund'].includes(d.flow)?'+':'−'}${window.FinanceWorkbench?window.FinanceWorkbench.format(d.amount_minor??Math.round(Number(d.amount||0)*(d.currency==='JPY'?1:100)),d.currency||'CNY'):money(d.amount)}${d.status&&d.status!=='confirmed'?' · 待核对':''}`;if(record.type==='fitness'){if(d.weight>0)return`${d.weight} kg`;if(d.steps>0)return`${Number(d.steps).toLocaleString()} 步`;if(d.burn_calories>0)return`-${d.burn_calories} kcal`;const inCal=Number(d.intake_calories)||0;if(inCal>0)return`+${inCal} kcal`;if(d.duration>0)return`${d.duration}m`;return'健康同步';}if(record.type==='planner')return formatTaskTime(d);if(record.type==='home')return d.price?money(d.price):'';return'';}
   function recordDetailHtml(record){if(record.type!=='home')return escapeHtml(detailFor(record));const d=record.data||{},quantity=record.sample?localizedHtml(d.quantity||'数量未填'):userHtml(d.quantity||t('数量未填'));return`${quantity} · ${localizedHtml(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;}
   function recordTitleHtml(record){if(record.sample)return localizedHtml(titleFor(record));const raw=titleFor(record);const translated=translateText(raw);return translated!==raw?translated:userHtml(raw);}
   function empty(message){return`<div class="empty-state">${localizedHtml(message)}</div>`;}
@@ -1262,6 +1476,26 @@ window.__SMART_PAGE__ = {
     const recent=sortedRecords().slice(0,5);document.getElementById('recentRecords').innerHTML=recent.length?recent.map(r=>{const meta=TYPE_META[r.type]||TYPE_META.home;return`<div class="timeline-item"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${escapeHtml(formatDateHeading(r.date))} · ${t(meta.label)}</small></span><span class="record-value">${escapeHtml(valueFor(r))}</span></div>`;}).join(''):empty('第一条记录，会从这里开始');
     document.getElementById('insightText').textContent=completed?'你不是在追赶完美，而是在让好习惯慢慢变得自然。':'规律不是把每天塞满，而是知道什么值得留下。';
   }
+  window.renderDashboard = renderDashboard;
+  window.getFitnessProfile = function() {
+    const p = state.settings?.fitnessProfile || {};
+    const latestRec = sortedRecords('fitness', false).find(r => Number(r.data?.weight) > 0);
+    const curWeight = Number(latestRec?.data?.weight) || Number(p.startWeight) || 80.0;
+    const h = Number(p.height) || 180;
+    const a = Number(p.age) || 21;
+    const sex = p.sex || 'male';
+    return {
+      height: h,
+      weight: curWeight,
+      startWeight: Number(p.startWeight) || 80.0,
+      target: Number(p.target) || 72.0,
+      age: a,
+      birthday: p.birthday || '2005-03-08',
+      sex: sex,
+      bmr: Math.round(10 * curWeight + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5)),
+      activity: Number(p.activity) || 1.55
+    };
+  };
 
   function previousMonthKey(){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return isoDate(d).slice(0,7);}
   function renderMoneyPie(expenses){
@@ -1300,8 +1534,15 @@ window.__SMART_PAGE__ = {
     document.getElementById('habitHeatmap').innerHTML=header+state.habits.map(h=>`<div class="heatmap-row"><span class="heatmap-name">${habitNameHtml(h)}<i class="streak-badge">${LANG==='en'?`${habitStreak(h)} days`:`${habitStreak(h)} 天`}</i></span>${dates.map(date=>{const value=Number(h.entries?.[date]||0);return`<span class="heat-cell ${habitDone(h,date)?'done':value?'partial':''}" title="${date}${LANG==='en'?': ':'：'}${value||t('未完成')}"></span>`;}).join('')}</div>`).join('');
   }
 
+  function getFitnessRecordIntake(r) {
+    if (!r || !r.data) return 0;
+    const meals = parseMealsArray(r.data.meals);
+    if (meals.length > 0) return sum(meals, m => Number(m.calories) || 0);
+    return Number(r.data.intake_calories) || 0;
+  }
+
   function fitnessStats(){
-    const records=sortedRecords('fitness',true).filter(r=>r.data.weight),profile=state.settings.fitnessProfile||{};
+    const records=sortedRecords('fitness',true).filter(r=>Number(r.data?.weight)>0),profile=state.settings.fitnessProfile||{};
     const current=records.at(-1)?.data.weight||profile.startWeight||60;
     const start=profile.startWeight||records[0]?.data.weight||current;
     const target=profile.target||55;
@@ -1315,8 +1556,13 @@ window.__SMART_PAGE__ = {
     }
     const bmr=10*current+6.25*height-5*(profile.age||30)+(profile.sex==='male'?5:-161);
     const tdee=bmr*Number(profile.activity||1.375);
-    const calorieRecords=records.filter(r=>Number(r.data.calories)>0);
-    const avgIntake=calorieRecords.length?sum(calorieRecords,r=>r.data.calories)/calorieRecords.length:0;
+    const intakeByDate = {};
+    (state.records || []).filter(r => r.type === 'fitness').forEach(r => {
+      const val = getFitnessRecordIntake(r);
+      if (val > 0) intakeByDate[r.date] = (intakeByDate[r.date] || 0) + val;
+    });
+    const intakeDays = Object.values(intakeByDate);
+    const avgIntake = intakeDays.length ? sum(intakeDays, v => v) / intakeDays.length : 0;
     const deficit=avgIntake?tdee-avgIntake:0;
     if(!isGain && dailyRate<=0 && deficit>0) dailyRate=deficit/7700;
     if(isGain && dailyRate<=0 && deficit<0) dailyRate=Math.abs(deficit)/7700;
@@ -1383,6 +1629,7 @@ window.__SMART_PAGE__ = {
     state.records.push(taskRecord);
 
     dbAdd(DB_PLAN, {
+      id: newTaskId,
       title: taskRecord.data.title,
       date: date,
       time: startTime,
@@ -1397,7 +1644,10 @@ window.__SMART_PAGE__ = {
       remind: 1,
       note: taskRecord.data.note
     }, function(remoteId) {
-      if (remoteId) taskRecord.remoteId = remoteId;
+      if (remoteId) {
+        taskRecord.remoteId = remoteId;
+        saveState();
+      }
     });
 
     saveState();
@@ -1612,11 +1862,118 @@ window.__SMART_PAGE__ = {
     });
   }
 
+  function cleanWorkoutTitle(rawNote) {
+    const firstLine = String(rawNote || '')
+      .split('\n')
+      .map(s => s.trim())
+      .find(s => s && !s.includes('Apple Health') && !s.startsWith('[饮食]'));
+    return firstLine || '日常运动消耗';
+  }
+
+  function getDayFitnessSummary(dateStr = isoDate()) {
+    const dayRecords = (state.records || []).filter(r => r.type === 'fitness' && r.date === dateStr);
+    const primaryRec = pickCanonicalDayFitnessRecord(dateStr);
+    const todayHasWeight = dayRecords.some(r => Number(r.data?.weight) > 0);
+    const meals = mergeMealsList(dayRecords);
+    const intakeCalories = meals.length
+      ? sum(meals, m => Number(m.calories) || 0)
+      : dayRecords.reduce((maxVal, r) => Math.max(maxVal, Number(r.data?.intake_calories) || 0), 0);
+
+    const planWorkouts = (state.records || []).filter(r =>
+      r.type === 'planner' &&
+      r.date === dateStr &&
+      (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name)))
+    );
+    const donePlanWorkouts = planWorkouts.filter(w => w.data.done);
+    const planBurnCal = sum(donePlanWorkouts, w =>
+      Number(w.data.calories || (WORKOUT_PRESETS.find(p => (w.data.title || '').includes(p.name))?.calories || 500))
+    );
+    const planDoneDur = sum(donePlanWorkouts, w => Number(w.data.duration || 90));
+
+    let appleHealthBurn = 0;
+    let steps = 0;
+    let appleHealthNote = '';
+    const logWorkouts = [];
+    let extraWorkoutBurn = 0;
+
+    dayRecords.forEach(r => {
+      const d = r.data || {};
+      const noteStr = String(d.note || '');
+      const ahLine = noteStr.split('\n').map(l => l.trim()).find(l => l.includes('Apple Health'));
+      if (ahLine) appleHealthNote = ahLine;
+
+      let rSteps = Number(d.steps) || 0;
+      if (!rSteps && ahLine) {
+        const sm = ahLine.match(/步数\s*([\d,]+)\s*步/);
+        if (sm) rSteps = Number(sm[1].replace(/,/g, '')) || 0;
+      }
+      if (rSteps > steps) steps = rSteps;
+
+      const rBurn = Number(d.burn_calories) || 0;
+      if (rBurn > 0) {
+        if (noteStr.includes('Apple Health') || rSteps > 0) {
+          appleHealthBurn = Math.max(appleHealthBurn, rBurn);
+        } else {
+          extraWorkoutBurn += rBurn;
+          logWorkouts.push({
+            id: r.id,
+            title: cleanWorkoutTitle(noteStr),
+            duration: Number(d.duration) || 0,
+            calories: rBurn
+          });
+        }
+      } else if (ahLine && !(Number(d.intake_calories) > 0) && Number(d.calories) > 0) {
+        appleHealthBurn = Math.max(appleHealthBurn, Number(d.calories) || 0);
+      } else if (ahLine) {
+        const cm = ahLine.match(/活动消耗\s*([\d,]+)\s*kcal/i);
+        if (cm) appleHealthBurn = Math.max(appleHealthBurn, Number(cm[1].replace(/,/g, '')) || 0);
+      }
+
+      // 兼容习惯打卡/历史手动运动日志（在无已完成日程专项运动且不与 burn_calories/intake_calories 冲突时计入）
+      const nonAhLines = noteStr.split('\n').map(l => l.trim()).filter(l => l && !l.includes('Apple Health') && !l.includes('[完成]'));
+      const legacyCal = Number(d.calories) || 0;
+      const hasHabitTag = nonAhLines.some(l => l.includes('[习惯打卡]'));
+      const looksLikeWorkout = hasHabitTag || (!(Number(d.intake_calories) > 0) && ((Number(d.duration) > 0) || nonAhLines.some(l => /运动|训练|健身|跑|球|有氧|胸|背|腿/.test(l))));
+      if (donePlanWorkouts.length === 0 && legacyCal > 0 && legacyCal !== rBurn && looksLikeWorkout) {
+        extraWorkoutBurn += legacyCal;
+        logWorkouts.push({
+          id: r.id,
+          title: cleanWorkoutTitle(noteStr) || '专项运动打卡',
+          duration: Number(d.duration) || 0,
+          calories: legacyCal
+        });
+      }
+    });
+
+    const fitnessDur = dayRecords.reduce((m, r) => Math.max(m, Number(r.data?.duration) || 0), 0);
+    const totalBurn = planBurnCal + appleHealthBurn + extraWorkoutBurn;
+    const totalDur = Math.max(planDoneDur, fitnessDur);
+
+    return {
+      dayRecords,
+      primaryRec,
+      todayHasWeight,
+      meals,
+      intakeCalories,
+      planWorkouts,
+      donePlanWorkouts,
+      planBurnCal,
+      appleHealthBurn,
+      steps,
+      appleHealthNote,
+      logWorkouts,
+      totalBurn,
+      totalDur
+    };
+  }
+
   function renderFitness(){
     const s=fitnessStats();
     const allFitness = sortedRecords('fitness', false);
-    const todayRec = state.records.find(r => r.type === 'fitness' && r.date === isoDate());
-    const today = Boolean(todayRec);
+    const todayStr = isoDate();
+    const daySummary = getDayFitnessSummary(todayStr);
+    const todayRec = daySummary.primaryRec;
+    const today = daySummary.todayHasWeight;
     document.getElementById('latestWeight').textContent=`${Number(s.current).toFixed(1)} kg`;
     
     // Remaining weight description
@@ -1665,22 +2022,236 @@ window.__SMART_PAGE__ = {
     document.getElementById('planProgress').textContent=LANG==='en'?`${donePlan} / ${state.settings.weeklyPlan.length} completed`:`${donePlan} / ${state.settings.weeklyPlan.length} 已完成`;
     if (document.getElementById('weeklyPlan')) document.getElementById('weeklyPlan').style.display = 'none';
     
+    // 渲染【🔥 今日能量与热量缺口天平】看板
+    const todayIntake = daySummary.intakeCalories;
+    const todayPlanWorkouts = daySummary.planWorkouts;
+    const todayDoneWorkouts = daySummary.donePlanWorkouts;
+    const todayBurn = daySummary.totalBurn;
+    const bmrVal = Math.round(s.bmr || 1825);
+    const totalExp = bmrVal + todayBurn;
+    const netDeficit = totalExp - todayIntake;
+
+    const ebIntakeEl = document.getElementById('ebTodayIntake');
+    if (ebIntakeEl) ebIntakeEl.textContent = `${todayIntake} kcal`;
+    const ebBurnEl = document.getElementById('ebTodayBurn');
+    if (ebBurnEl) ebBurnEl.textContent = `${todayBurn} kcal`;
+    const ebBmrEl = document.getElementById('ebTodayBmr');
+    if (ebBmrEl) ebBmrEl.textContent = `${bmrVal} kcal`;
+    const ebDeficitEl = document.getElementById('ebTodayDeficit');
+    if (ebDeficitEl) {
+      ebDeficitEl.textContent = (todayIntake > 0 || todayBurn > 0) ? `${netDeficit > 0 ? '-' : '+'}${Math.abs(netDeficit)} kcal` : '-- kcal';
+    }
+    const defBadgeEl = document.getElementById('deficitBadge');
+    if (defBadgeEl) {
+      if (todayIntake === 0 && todayBurn === 0) {
+        defBadgeEl.style.background = 'rgba(115,79,104,0.08)';
+        defBadgeEl.style.color = '#734f68';
+        defBadgeEl.style.borderColor = 'rgba(115,79,104,0.2)';
+        defBadgeEl.innerHTML = '<span>⏳ 等待今日饮食与运动打卡</span>';
+      } else if (netDeficit >= 500 && netDeficit <= 750) {
+        defBadgeEl.style.background = 'rgba(91,130,102,0.15)';
+        defBadgeEl.style.color = '#1b4324';
+        defBadgeEl.style.borderColor = 'rgba(91,130,102,0.4)';
+        defBadgeEl.innerHTML = '<span>🎯 完美黄金减脂期 (-500~-750 kcal)</span>';
+      } else if (netDeficit > 750) {
+        defBadgeEl.style.background = 'rgba(196,104,73,0.12)';
+        defBadgeEl.style.color = '#87351a';
+        defBadgeEl.style.borderColor = 'rgba(196,104,73,0.35)';
+        defBadgeEl.innerHTML = `<span>⚡ 强力缺口 (-${netDeficit} kcal) · 注意补充蛋白质</span>`;
+      } else if (netDeficit > 0) {
+        defBadgeEl.style.background = 'rgba(91,130,102,0.1)';
+        defBadgeEl.style.color = '#2d5337';
+        defBadgeEl.style.borderColor = 'rgba(91,130,102,0.25)';
+        defBadgeEl.innerHTML = `<span>🌱 温和缺口 (-${netDeficit} kcal)</span>`;
+      } else {
+        defBadgeEl.style.background = 'rgba(239,68,68,0.1)';
+        defBadgeEl.style.color = '#b91c1c';
+        defBadgeEl.style.borderColor = 'rgba(239,68,68,0.3)';
+        defBadgeEl.innerHTML = `<span>🍰 热量盈余 (+${Math.abs(netDeficit)} kcal) · 建议增加运动</span>`;
+      }
+    }
+
+    // 渲染【🥗 今日饮食摄入清单】专栏
+    const mealIntakeEl = document.getElementById('mealIntakeContainer');
+    if (mealIntakeEl) {
+      let meals = daySummary.meals.slice();
+      if (!meals.length && todayIntake > 0) {
+        const manualNote = cleanWorkoutTitle(todayRec?.data?.note || '');
+        const mealName = (manualNote && !/习惯打卡|专项运动|每日运动/.test(manualNote)) ? manualNote : '今日手动录入饮食';
+        meals = [{
+          id: 'manual-today',
+          name: mealName,
+          mealType: '手动摄入',
+          time: '今日',
+          calories: todayIntake,
+          macros: { protein: 0, carbs: 0, fat: 0 },
+          items: []
+        }];
+      }
+      if (!meals.length) {
+        mealIntakeEl.innerHTML = `
+          <div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-soft,#faf7f2); border-radius:12px; border:1px dashed var(--border,#eee7df);">
+            <span style="font-size:32px; display:block; margin-bottom:6px;">🍽️</span>
+            <strong style="color:var(--text); font-size:13.5px;">今天还没有记录饮食摄入</strong>
+            <p style="margin:4px 0 10px; font-size:11.5px; opacity:0.85;">点击上方【📸 拍照记餐】一键拍照识别菜品与食物克重</p>
+          </div>
+        `;
+      } else {
+        mealIntakeEl.innerHTML = meals.map(m => {
+          const itemsHtml = Array.isArray(m.items) && m.items.length ? `
+            <div class="meal-items-wrap">
+              ${m.items.map(it => `
+                <div class="meal-item-chip">
+                  <span>${escapeHtml(it.name)}</span>
+                  <b>${escapeHtml(it.portion || (it.grams ? it.grams + 'g' : ''))}</b>
+                  ${it.calories ? `<span class="cal">${it.calories}kcal</span>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          ` : '';
+
+          const mac = m.macros || {};
+          const macrosHtml = (mac.protein || mac.carbs || mac.fat) ? `
+            <div class="meal-macros-row">
+              <span>🥩 蛋白: <strong>${mac.protein || 0}g</strong></span>
+              <span>🍚 碳水: <strong>${mac.carbs || 0}g</strong></span>
+              <span>🥑 脂肪: <strong>${mac.fat || 0}g</strong></span>
+            </div>
+          ` : '';
+
+          const adviceHtml = m.advice ? `
+            <div class="meal-advice-note">💡 <b>AI点评:</b> ${escapeHtml(m.advice)}</div>
+          ` : '';
+
+          return `
+            <div class="meal-card">
+              <div class="meal-card-head">
+                <div class="meal-card-title">
+                  <span class="meal-type-badge">${escapeHtml(m.mealType || '餐食')}</span>
+                  <span>${escapeHtml(m.name)}</span>
+                  <small style="color:var(--muted); font-size:11px; font-weight:400;">${escapeHtml(m.time || '')}</small>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="meal-cal-badge">${m.calories} kcal</span>
+                  <button type="button" class="meal-delete-btn" data-action="delete-meal" data-meal-id="${escapeHtml(m.id)}" title="删除此餐">
+                    ${icon('i-trash')}
+                  </button>
+                </div>
+              </div>
+              ${itemsHtml}
+              ${macrosHtml}
+              ${adviceHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 宏量营养素总计
+      const protTotal = sum(meals, m => m.macros?.protein || 0);
+      const carbsTotal = sum(meals, m => m.macros?.carbs || 0);
+      const fatTotal = sum(meals, m => m.macros?.fat || 0);
+      const epEl = document.getElementById('ebProteinTotal');
+      if (epEl) epEl.textContent = `${Math.round(protTotal)}g`;
+      const ecEl = document.getElementById('ebCarbsTotal');
+      if (ecEl) ecEl.textContent = `${Math.round(carbsTotal)}g`;
+      const efEl = document.getElementById('ebFatTotal');
+      if (efEl) efEl.textContent = `${Math.round(fatTotal)}g`;
+    }
+
+    // 渲染【🏃 今日运动消耗清单】专栏
+    const workoutBurnEl = document.getElementById('workoutBurnContainer');
+    if (workoutBurnEl) {
+      const burnCards = [];
+
+      todayPlanWorkouts.forEach(w => {
+        const cal = Number(w.data.calories || (WORKOUT_PRESETS.find(p => (w.data.title || '').includes(p.name))?.calories || 500));
+        const dur = Number(w.data.duration || 90);
+        burnCards.push(`
+          <div class="workout-burn-card">
+            <div class="workout-burn-info">
+              <strong>${escapeHtml(w.data.title)}</strong>
+              <small>⏱️ 时长 ${dur} 分钟 · ${escapeHtml(formatTaskTime(w.data))}</small>
+            </div>
+            <div class="workout-burn-stat">
+              <strong>${cal} kcal</strong>
+              <span style="${w.data.done ? 'background:#dcfce7; color:#15803d;' : 'background:#f1f5f9; color:#475569;'}">
+                ${w.data.done ? '✓ 已完成' : '待完成'}
+              </span>
+            </div>
+          </div>
+        `);
+      });
+
+      daySummary.logWorkouts.forEach(lw => {
+        burnCards.push(`
+          <div class="workout-burn-card">
+            <div class="workout-burn-info">
+              <strong>🏃 ${escapeHtml(lw.title)}</strong>
+              <small>${lw.duration > 0 ? `⏱️ 时长 ${lw.duration} 分钟 · 运动日志同步` : '🔥 运动消耗记录'}</small>
+            </div>
+            <div class="workout-burn-stat">
+              <strong>${lw.calories} kcal</strong>
+              <span style="background:#dcfce7; color:#15803d;">✓ 已记录</span>
+            </div>
+          </div>
+        `);
+      });
+
+      if (daySummary.appleHealthBurn > 0 || daySummary.steps > 0 || daySummary.appleHealthNote) {
+        const extraDetails = [];
+        if (daySummary.steps > 0) extraDetails.push(`👟 ${daySummary.steps.toLocaleString()} 步`);
+        const rawParts = String(daySummary.appleHealthNote || '').replace(/^🍎\s*Apple Health\s*\|\s*/i, '').split('·').map(x => x.trim()).filter(Boolean);
+        rawParts.forEach(pt => {
+          if (!pt.includes('步数') && !pt.includes('活动消耗')) extraDetails.push(pt);
+        });
+        const subText = extraDetails.length ? extraDetails.join(' · ') : 'iPhone / Apple Watch 实时活动消耗';
+        burnCards.push(`
+          <div class="workout-burn-card">
+            <div class="workout-burn-info">
+              <strong>🍎 Apple Health · 日常活动消耗</strong>
+              <small>${escapeHtml(subText)}</small>
+            </div>
+            <div class="workout-burn-stat">
+              <strong>${daySummary.appleHealthBurn} kcal</strong>
+              <span style="background:#dbeafe; color:#1d4ed8;">📱 自动同步</span>
+            </div>
+          </div>
+        `);
+      }
+
+      if (!burnCards.length) {
+        workoutBurnEl.innerHTML = `
+          <div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-soft,#faf7f2); border-radius:12px; border:1px dashed var(--border,#eee7df);">
+            <span style="font-size:32px; display:block; margin-bottom:6px;">🏀</span>
+            <strong style="color:var(--text); font-size:13.5px;">今天还没有运动打卡</strong>
+            <p style="margin:4px 0 10px; font-size:11.5px; opacity:0.85;">可从下方【专项运动计划】安排运动，或通过 iOS 快捷指令同步 Apple Health</p>
+          </div>
+        `;
+      } else {
+        workoutBurnEl.innerHTML = burnCards.join('');
+      }
+      const ebWorkSum = document.getElementById('ebWorkoutSummary');
+      const durText = `${daySummary.totalDur} 分钟`;
+      const stepText = daySummary.steps > 0 ? ` · ${daySummary.steps.toLocaleString()} 步` : '';
+      if (ebWorkSum) ebWorkSum.textContent = `${durText}${stepText} · ${todayBurn} kcal`;
+    }
+
     // 显示所有记录（包含历史记录、无体重或异常记录），支持用户删除和编辑
     document.getElementById('fitnessList').innerHTML=allFitness.length?allFitness.slice(0,30).map(recordRow).join(''):empty('记录体重和体脂，关注趋势而不是单日数字');
 
-    // 自动回填今日数据支持实时修改
+    // 自动回填今日数据支持实时修改（热量框仅回填饮食摄入，绝不误填运动消耗）
     const fEditId = document.getElementById('fitnessEditId');
     const fForm = document.getElementById('fitnessForm');
     if (fForm && fEditId && !fEditId.value) {
       if (todayRec) {
-        if (!fForm.elements.weight.value) fForm.elements.weight.value = todayRec.data.weight || '';
-        if (!fForm.elements.bodyFat.value && todayRec.data.bodyFat) fForm.elements.bodyFat.value = todayRec.data.bodyFat;
-        if (!fForm.elements.calories.value && todayRec.data.calories) fForm.elements.calories.value = todayRec.data.calories;
-        if (!fForm.elements.duration.value && todayRec.data.duration) fForm.elements.duration.value = todayRec.data.duration;
+        if (!fForm.elements.weight.value && todayRec.data.weight > 0) fForm.elements.weight.value = todayRec.data.weight;
+        if (!fForm.elements.bodyFat.value && todayRec.data.bodyFat > 0) fForm.elements.bodyFat.value = todayRec.data.bodyFat;
+        if (!fForm.elements.calories.value && todayIntake > 0) fForm.elements.calories.value = todayIntake;
+        if (!fForm.elements.duration.value && todayRec.data.duration > 0) fForm.elements.duration.value = todayRec.data.duration;
         if (!fForm.elements.note.value && todayRec.data.note) fForm.elements.note.value = todayRec.data.note;
         if (fForm.elements.date) fForm.elements.date.value = todayRec.date;
         const submitSpan = document.querySelector('#fitnessSubmitBtn span');
-        if (submitSpan) submitSpan.textContent = '💾 更新今日体重';
+        if (submitSpan) submitSpan.textContent = today ? '💾 更新今日数据' : '💾 保存今日数据';
       } else {
         if (fForm.elements.date && !fForm.elements.date.value) fForm.elements.date.value = isoDate();
         const submitSpan = document.querySelector('#fitnessSubmitBtn span');
@@ -2304,9 +2875,12 @@ window.__SMART_PAGE__ = {
     if (!form) return;
     const editIdInput = document.getElementById('fitnessEditId');
     if (editIdInput) editIdInput.value = rec.id;
-    if (form.elements.weight) form.elements.weight.value = rec.data.weight || '';
-    if (form.elements.bodyFat) form.elements.bodyFat.value = (rec.data.bodyFat !== null && rec.data.bodyFat !== undefined) ? rec.data.bodyFat : '';
-    if (form.elements.calories) form.elements.calories.value = rec.data.calories || '';
+    if (form.elements.weight) form.elements.weight.value = (rec.data.weight && Number(rec.data.weight) > 0) ? rec.data.weight : '';
+    if (form.elements.bodyFat) form.elements.bodyFat.value = (rec.data.bodyFat !== null && rec.data.bodyFat !== undefined && Number(rec.data.bodyFat) > 0) ? rec.data.bodyFat : '';
+    if (form.elements.calories) {
+      const editIntake = getFitnessRecordIntake(rec);
+      form.elements.calories.value = editIntake > 0 ? editIntake : '';
+    }
     if (form.elements.duration) form.elements.duration.value = rec.data.duration || '';
     if (form.elements.date) form.elements.date.value = rec.date;
     if (form.elements.note) form.elements.note.value = rec.data.note || '';
@@ -2514,7 +3088,7 @@ window.__SMART_PAGE__ = {
     if(kind==='money'&&window.FinanceWorkbench){window.FinanceWorkbench.exportCSV();return;}
     let headers=[],rows=[],name=LANG==='en'?'daily-atlas':'日常集';
     if(kind==='money'){headers=LANG==='en'?['Date','Type','Category','Amount','Note']:['日期','类型','分类','金额','备注'];rows=sortedRecords('money').map(r=>[r.date,t(r.data.flow==='income'?'收入':'支出'),t(r.data.category),r.data.amount,r.sample?translateText(r.data.note||''):r.data.note||'']);name=LANG==='en'?'transactions':'记账流水';}
-    else{headers=LANG==='en'?['Date','Weight (kg)','Body fat (%)','Calories (kcal)','Exercise (min)','Note']:['日期','体重(kg)','体脂率(%)','摄入热量(kcal)','运动分钟','备注'];rows=sortedRecords('fitness').map(r=>[r.date,r.data.weight||'',r.data.bodyFat||'',r.data.calories||'',r.data.duration||'',r.sample?translateText(r.data.note||''):r.data.note||'']);name=LANG==='en'?'fitness-log':'减脂记录';}
+    else{headers=LANG==='en'?['Date','Weight (kg)','Body fat (%)','Intake (kcal)','Burn (kcal)','Steps','Exercise (min)','Note']:['日期','体重(kg)','体脂率(%)','饮食摄入(kcal)','运动消耗(kcal)','步数','运动分钟','备注'];rows=sortedRecords('fitness').map(r=>[r.date,r.data.weight||'',r.data.bodyFat||'',getFitnessRecordIntake(r)||'',r.data.burn_calories||'',r.data.steps||'',r.data.duration||'',r.sample?translateText(r.data.note||''):r.data.note||'']);name=LANG==='en'?'fitness-log':'减脂记录';}
     const html=`<html><head><meta charset="UTF-8"></head><body><table border="1"><tr>${headers.map(h=>`<th>${escapeHtml(h)}</th>`).join('')}</tr>${rows.map(row=>`<tr>${row.map(v=>`<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</table></body></html>`;downloadBlob(html,'application/vnd.ms-excel',`${name}-${isoDate()}.xls`);toast('Excel 已导出');
   }
 
@@ -2835,27 +3409,67 @@ window.__SMART_PAGE__ = {
         if (editId) {
           targetRecord = state.records.find(r => r.id === editId && r.type === 'fitness');
         } else {
-          // 实时修改今日体重：若当天已有记录直接就地更新，不产生重复条目
-          targetRecord = state.records.find(r => r.type === 'fitness' && r.date === date);
+          // 实时修改今日体重：优先选当天的核心（含体重/餐食）记录就地更新，不产生重复条目
+          targetRecord = pickCanonicalDayFitnessRecord(date);
         }
 
         if (targetRecord) {
           targetRecord.date = date;
+          targetRecord.data = targetRecord.data || {};
           targetRecord.data.weight = weight;
           targetRecord.data.bodyFat = bodyFat;
-          targetRecord.data.calories = calories;
           targetRecord.data.duration = duration;
           targetRecord.data.note = note;
+          const existingMeals = parseMealsArray(targetRecord.data.meals);
+          if (calories > 0) {
+            targetRecord.data.intake_calories = calories;
+            if (!/\[习惯打卡\]/.test(String(targetRecord.data.note || ''))) {
+              targetRecord.data.calories = calories;
+            }
+            if (!existingMeals.length) {
+              targetRecord.data.meals = [{
+                id: 'manual-' + date,
+                manual: true,
+                name: (note && !/Apple Health|习惯打卡|专项运动/.test(note)) ? note : '饮食摄入餐',
+                mealType: getMealTypeByHour(),
+                time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+                calories: calories,
+                macros: { protein: 0, carbs: 0, fat: 0 },
+                items: []
+              }];
+            } else if (existingMeals.length === 1 && existingMeals[0].manual) {
+              existingMeals[0].calories = calories;
+              if (note && !/Apple Health|习惯打卡|专项运动/.test(note)) existingMeals[0].name = note;
+              targetRecord.data.meals = existingMeals;
+            }
+          } else if (editId && !existingMeals.length) {
+            targetRecord.data.intake_calories = 0;
+            if (!(Number(targetRecord.data.burn_calories) > 0)) targetRecord.data.calories = 0;
+          }
           updateRemoteFitness(targetRecord);
           saveState();
           renderAll();
-          toast(editId ? '身体记录已修改' : '今日体重已更新');
+          toast(editId ? '身体记录已修改' : '今日身体与饮食已更新');
         } else {
+          const initialMeals = calories > 0 ? [{
+            id: 'manual-' + date,
+            manual: true,
+            name: (note && !/Apple Health|习惯打卡|专项运动/.test(note)) ? note : '饮食摄入餐',
+            mealType: getMealTypeByHour(),
+            time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+            calories: calories,
+            macros: { protein: 0, carbs: 0, fat: 0 },
+            items: []
+          }] : [];
           addRecord('fitness', date, {
             weight,
             bodyFat,
             calories,
+            intake_calories: calories,
+            burn_calories: 0,
+            steps: 0,
             duration,
+            meals: initialMeals,
             note
           });
         }
@@ -2883,27 +3497,134 @@ window.__SMART_PAGE__ = {
       fitnessCancelBtn.addEventListener('click', cancelFitnessEdit);
     }
 
+    function getMealTypeByHour() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 10) return '早餐';
+      if (h >= 10 && h < 14) return '午餐';
+      if (h >= 14 && h < 17) return '下午加餐';
+      if (h >= 17 && h < 21) return '晚餐';
+      return '夜间加餐';
+    }
+
+    function handleMealScanResult(res) {
+      if (!res) return;
+      const today = isoDate();
+      let todayRec = pickCanonicalDayFitnessRecord(today);
+      if (!todayRec) {
+        const recId = 'fit_' + today;
+        todayRec = {
+          id: recId,
+          remoteId: recId,
+          type: 'fitness',
+          date: today,
+          createdAt: Date.now(),
+          sample: false,
+          data: {
+            weight: getLatestValidWeight(),
+            bodyFat: null,
+            calories: 0,
+            intake_calories: 0,
+            burn_calories: 0,
+            steps: 0,
+            duration: 0,
+            meals: [],
+            note: ''
+          }
+        };
+        state.records.push(todayRec);
+      }
+      todayRec.data = todayRec.data || {};
+      todayRec.data.meals = parseMealsArray(todayRec.data.meals).filter(m => !m.manual);
+
+      const newMeal = {
+        id: uid(),
+        name: res.summary || '健康餐食',
+        mealType: getMealTypeByHour(),
+        time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+        calories: Number(res.total_calories || 0),
+        macros: res.macros || { protein: 0, carbs: 0, fat: 0 },
+        items: Array.isArray(res.items) ? res.items : [],
+        advice: res.advice || ''
+      };
+
+      todayRec.data.meals.push(newMeal);
+      todayRec.data.intake_calories = sum(todayRec.data.meals, m => m.calories);
+      if (!/\[习惯打卡\]/.test(String(todayRec.data.note || ''))) {
+        todayRec.data.calories = todayRec.data.intake_calories;
+      }
+
+      const fForm = document.getElementById('fitnessForm');
+      if (fForm && fForm.elements.calories) {
+        fForm.elements.calories.value = todayRec.data.intake_calories;
+      }
+
+      saveState();
+      updateRemoteFitness(todayRec);
+      renderFitness();
+      toast(`🥗 已将「${newMeal.name}」(${newMeal.calories} kcal) 成功记入今日饮食清单！`);
+    }
+    window.handleMealScanResult = handleMealScanResult;
+
     const btnCalorieScanner = document.getElementById('btnOpenCalorieScanner');
     if (btnCalorieScanner) {
       btnCalorieScanner.addEventListener('click', () => {
         if (typeof window.openCalorieScanner === 'function') {
-          window.openCalorieScanner((res) => {
-            const fForm = document.getElementById('fitnessForm');
-            if (fForm) {
-              if (fForm.elements.calories) {
-                fForm.elements.calories.value = res.total_calories || '';
-              }
-              if (fForm.elements.note) {
-                const cur = (fForm.elements.note.value || '').trim();
-                const mealTag = `[饮食] ${res.summary} (${res.total_calories}kcal)`;
-                fForm.elements.note.value = cur ? `${cur} · ${mealTag}` : mealTag;
-              }
-            }
-            toast(`已识别并填入「${res.summary}」(${res.total_calories} kcal)！`);
-          });
+          window.openCalorieScanner(handleMealScanResult);
         }
       });
     }
+
+    const btnDualAddMeal = document.getElementById('btnDualAddMeal');
+    if (btnDualAddMeal) {
+      btnDualAddMeal.addEventListener('click', () => {
+        if (typeof window.openCalorieScanner === 'function') {
+          window.openCalorieScanner(handleMealScanResult);
+        }
+      });
+    }
+
+    document.addEventListener('click', e => {
+      const delBtn = e.target.closest('[data-action="delete-meal"]');
+      if (!delBtn) return;
+      const mealId = delBtn.dataset.mealId;
+      const today = isoDate();
+      const todayRec = state.records.find(r => r.type === 'fitness' && r.date === today && Array.isArray(r.data?.meals) && r.data.meals.some(m => m.id === mealId));
+      if (todayRec && todayRec.data && Array.isArray(todayRec.data.meals)) {
+        const meal = todayRec.data.meals.find(m => m.id === mealId);
+        if (!meal) return;
+        if (!confirm(`确定删除「${meal.name || '这餐'}」吗？已为您移入数据回收站，可随时找回。`)) return;
+
+        state.trash = state.trash || [];
+        state.trash.unshift({
+          id: meal.id,
+          title: `餐食：${meal.name || '餐食'} (${meal.calories || 0} kcal)`,
+          name: meal.name,
+          type: 'meal',
+          mealData: JSON.parse(JSON.stringify(meal)),
+          recordDate: today,
+          recordId: todayRec.id,
+          _table: 'fitness_logs',
+          _typeName: '餐食记录',
+          _typeKey: 'fitness',
+          _icon: '🥗',
+          deleted_at: new Date().toISOString()
+        });
+
+        todayRec.data.meals = todayRec.data.meals.filter(m => m.id !== mealId);
+        todayRec.data.intake_calories = sum(todayRec.data.meals, m => m.calories);
+        if (!/\[习惯打卡\]/.test(String(todayRec.data.note || ''))) {
+          todayRec.data.calories = todayRec.data.intake_calories;
+        }
+        const fForm = document.getElementById('fitnessForm');
+        if (fForm && fForm.elements.calories) {
+          fForm.elements.calories.value = todayRec.data.intake_calories || '';
+        }
+        saveState();
+        updateRemoteFitness(todayRec);
+        renderFitness();
+        toast('已移入数据回收站，随时可找回');
+      }
+    });
 
     const taskEditForm = document.getElementById('taskEditForm');
     if (taskEditForm) {
@@ -2963,15 +3684,35 @@ window.__SMART_PAGE__ = {
         pendingWorkout.data.status = 'done';
         updateRemotePlan(pendingWorkout);
       }
-      let fRec = state.records.find(r => r.type === 'fitness' && r.date === today);
+      let fRec = pickCanonicalDayFitnessRecord(today);
       if (fRec) {
+        let changed = false;
         if (!(Number(fRec.data.duration) >= 90)) {
           fRec.data.duration = Math.max(Number(fRec.data.duration) || 0, 90);
-          updateRemoteFitness(fRec);
+          changed = true;
         }
+        const curNote = String(fRec.data.note || '');
+        if (!pendingWorkout && !curNote.includes('[习惯打卡]') && !(Number(fRec.data.calories) > 0) && !(Number(fRec.data.intake_calories) > 0)) {
+          fRec.data.calories = 500;
+          changed = true;
+        }
+        if (!curNote.includes('[习惯打卡]')) {
+          fRec.data.note = curNote ? `${curNote}\n[习惯打卡] 专项运动达标` : '[习惯打卡] 专项运动达标';
+          changed = true;
+        }
+        if (changed) updateRemoteFitness(fRec);
       } else {
-        const latestW = (state.records.filter(r => r.type === 'fitness').sort((a,b)=>b.date.localeCompare(a.date))[0]?.data?.weight) || 65;
-        addRecord('fitness', today, { weight: latestW, bodyFat: null, calories: 500, duration: 90, note: '[习惯打卡] 专项运动达标' });
+        addRecord('fitness', today, {
+          weight: getLatestValidWeight(),
+          bodyFat: null,
+          calories: pendingWorkout ? 0 : 500,
+          burn_calories: 0,
+          intake_calories: 0,
+          steps: 0,
+          meals: [],
+          duration: 90,
+          note: '[习惯打卡] 专项运动达标'
+        });
       }
     }
 
@@ -3048,20 +3789,25 @@ window.__SMART_PAGE__ = {
       if (isWorkout) {
         const durToAdd = Number(task.data.duration || 90);
         const calToAdd = Number(task.data.calories || (WORKOUT_PRESETS.find(p => title.includes(p.name))?.calories || 500));
-        let fRec = state.records.find(r => r.type === 'fitness' && r.date === taskDate);
+        let fRec = pickCanonicalDayFitnessRecord(taskDate);
         if (fRec) {
           fRec.data.duration = (Number(fRec.data.duration) || 0) + durToAdd;
-          fRec.data.calories = (Number(fRec.data.calories) || 0) + calToAdd;
+          if (!(Number(fRec.data.intake_calories) > 0)) {
+            fRec.data.calories = (Number(fRec.data.calories) || 0) + calToAdd;
+          }
           const woTag = `[完成] ${title}`;
           if (!fRec.data.note) fRec.data.note = woTag;
           else if (!fRec.data.note.includes(woTag)) fRec.data.note += ` · ${woTag}`;
           updateRemoteFitness(fRec);
         } else {
-          const latestWeight = (state.records.filter(r => r.type === 'fitness').sort((a,b)=>b.date.localeCompare(a.date))[0]?.data?.weight) || 65;
           addRecord('fitness', taskDate, {
-            weight: latestWeight,
+            weight: getLatestValidWeight(),
             bodyFat: null,
             calories: calToAdd,
+            burn_calories: 0,
+            intake_calories: 0,
+            steps: 0,
+            meals: [],
             duration: durToAdd,
             note: `[完成] ${title}`
           });
@@ -3074,10 +3820,12 @@ window.__SMART_PAGE__ = {
       if (isWorkout) {
         const durToSub = Number(task.data.duration || 90);
         const calToSub = Number(task.data.calories || 500);
-        let fRec = state.records.find(r => r.type === 'fitness' && r.date === taskDate);
+        let fRec = pickCanonicalDayFitnessRecord(taskDate);
         if (fRec) {
           fRec.data.duration = Math.max(0, (Number(fRec.data.duration) || 0) - durToSub);
-          fRec.data.calories = Math.max(0, (Number(fRec.data.calories) || 0) - calToSub);
+          if (!(Number(fRec.data.intake_calories) > 0)) {
+            fRec.data.calories = Math.max(0, (Number(fRec.data.calories) || 0) - calToSub);
+          }
           if (fRec.data.note) {
             fRec.data.note = fRec.data.note.replace(` · [完成] ${title}`, '').replace(`[完成] ${title}`, '').trim();
           }
@@ -3276,8 +4024,8 @@ window.__SMART_PAGE__ = {
       if(type==='close-skip-popover'){event.stopPropagation();closeTaskSkipPopover();}
       if(type==='edit-task')openTaskEdit(id);
       if(type==='edit-fitness')editFitnessRecord(id);
-      if(type==='quick-realtime-weight'){const todayRec=state.records.find(r=>r.type==='fitness'&&r.date===isoDate());if(todayRec){editFitnessRecord(todayRec.id);}else{cancelFitnessEdit();const fForm=document.getElementById('fitnessForm');if(fForm){if(fForm.elements.date)fForm.elements.date.value=isoDate();fForm.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{fForm.elements.weight?.focus();fForm.elements.weight?.select?.();},80);}}toast('✏️ 请直接输入最新实时体重并保存');}
-      if(type==='clean-bogus-fitness'){const bogus=state.records.filter(r=>r.type==='fitness'&&(r.sample||!(Number(r.data?.weight)>0)));if(!bogus.length){toast('当前没有异常或示例体重记录');return;}bogus.forEach(r=>{const rid=r.remoteId||r.id;if(rid)deleteRemoteFitness(rid);if(r.id&&r.id!==rid)deleteRemoteFitness(r.id);});state.records=state.records.filter(r=>!(r.type==='fitness'&&(r.sample||!(Number(r.data?.weight)>0))));const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();saveState();renderAll();toast(`🧹 已清理 ${bogus.length} 条异常/示例体重记录`);}
+      if(type==='quick-realtime-weight'){const todayRec=pickCanonicalDayFitnessRecord(isoDate());if(todayRec){editFitnessRecord(todayRec.id);}else{cancelFitnessEdit();const fForm=document.getElementById('fitnessForm');if(fForm){if(fForm.elements.date)fForm.elements.date.value=isoDate();fForm.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{fForm.elements.weight?.focus();fForm.elements.weight?.select?.();},80);}}toast('✏️ 请直接输入最新实时体重并保存');}
+      if(type==='clean-bogus-fitness'){const isEmptyOrSample=r=>{if(isSampleBogusFitness(r))return true;if(r.type!=='fitness')return false;const d=r.data||{};const hasAnyMetric=Number(d.weight)>0||Number(d.steps)>0||Number(d.burn_calories)>0||Number(d.intake_calories)>0||Number(d.calories)>0||Number(d.duration)>0||(Array.isArray(d.meals)&&d.meals.length>0)||Boolean(String(d.note||'').trim());return !hasAnyMetric;};const bogus=state.records.filter(isEmptyOrSample);if(!bogus.length){toast('当前没有异常或空白身体记录');return;}bogus.forEach(r=>{const rid=r.remoteId||r.id;if(rid)deleteRemoteFitness(rid);if(r.id&&r.id!==rid)deleteRemoteFitness(r.id);});state.records=state.records.filter(r=>!isEmptyOrSample(r));const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();saveState();renderAll();toast(`🧹 已清理 ${bogus.length} 条异常/示例体重记录`);}
       if(type==='close-task-edit')closeTaskEditModal();
       if(type==='habit-plus')updateHabit(id,'plus');if(type==='habit-minus')updateHabit(id,'minus');if(type==='habit-toggle')updateHabit(id,'toggle');if(type==='habit-quick')updateHabit(id,'quick');
       if(type==='toggle-plan'){const item=state.settings.weeklyPlan.find(x=>x.id===id);if(item){item.done=!item.done;const saved=saveState();renderFitness();if(saved&&item.done)celebrate();}}
@@ -4603,6 +5351,7 @@ window.__SMART_PAGE__ = {
       const endpoints = [
         { table: 'planner_tasks', type: 'planner', name: '日程待办', icon: '📅' },
         { table: 'money_records', type: 'money', name: '记账记录', icon: '💰' },
+        { table: 'fitness_logs', type: 'fitness', name: '饮食身体', icon: '🥗' },
         { table: 'habits', type: 'habits', name: '习惯打卡', icon: '🌱' },
         { table: 'shopping_items', type: 'shopping', name: '购物清单', icon: '🛒' },
         { table: 'anniversaries', type: 'anniv', name: '生日纪念', icon: '🎂' },
@@ -4616,7 +5365,26 @@ window.__SMART_PAGE__ = {
             const rows = await res.json();
             return (rows || [])
               .filter(r => r && (r.deleted_at || r._deleted))
-              .map(r => ({ ...r, _table: ep.table, _typeName: ep.name, _typeKey: ep.type, _icon: ep.icon }));
+              .map(r => {
+                let title = r.title || r.name || r.note || '未命名事项';
+                if (ep.type === 'fitness') {
+                  const infoParts = [];
+                  if (Number(r.weight) > 0) infoParts.push(`体重 ${r.weight}kg`);
+                  if (Number(r.intake_calories) > 0) infoParts.push(`摄入 ${r.intake_calories}kcal`);
+                  if (Number(r.burn_calories) > 0) infoParts.push(`活动消耗 ${r.burn_calories}kcal`);
+                  if (Number(r.steps) > 0) infoParts.push(`${r.steps}步`);
+                  if (!infoParts.length && Number(r.calories) > 0) infoParts.push(`热量 ${r.calories}kcal`);
+                  title = `身体记录：${r.date || ''} (${infoParts.join(' · ') || '无数值'})`;
+                }
+                return {
+                  ...r,
+                  title,
+                  _table: ep.table,
+                  _typeName: ep.name,
+                  _typeKey: ep.type,
+                  _icon: ep.icon
+                };
+              });
           }
         } catch(e) {}
         return [];
@@ -4624,10 +5392,10 @@ window.__SMART_PAGE__ = {
 
       // 结合本地缓存的 state.trash（确保无论是否联网或示例数据，删完都能立刻在回收站看到）
       const localTrash = (state.trash || []).map(it => {
-        const typeKey = it.type === 'planner' ? 'planner' : (it.type === 'money' ? 'money' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping' : (it.type === 'anniv' ? 'anniv' : (it.type === 'plan' ? 'habits' : 'all')))));
-        const typeName = it.type === 'planner' ? '日程待办' : (it.type === 'money' ? '记账记录' : (it.type === 'habits' ? '习惯打卡' : (it.type === 'home' ? '购物清单' : (it.type === 'anniv' ? '生日纪念' : '生活记录'))));
-        const icon = it.type === 'planner' ? '📅' : (it.type === 'money' ? '💰' : (it.type === 'habits' ? '🌱' : (it.type === 'home' ? '🛒' : (it.type === 'anniv' ? '🎂' : '📝'))));
-        const tbl = it._table || (it.type === 'planner' ? 'planner_tasks' : (it.type === 'money' ? 'money_records' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping_items' : (it.type === 'anniv' ? 'anniversaries' : 'planner_tasks')))));
+        const typeKey = it._typeKey || (it.type === 'planner' ? 'planner' : (it.type === 'money' ? 'money' : ((it.type === 'fitness' || it.type === 'meal') ? 'fitness' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping' : (it.type === 'anniv' ? 'anniv' : (it.type === 'media' ? 'media' : 'planner')))))));
+        const typeName = it._typeName || (it.type === 'planner' ? '日程待办' : (it.type === 'money' ? '记账记录' : (it.type === 'fitness' ? '身体记录' : (it.type === 'meal' ? '餐食记录' : (it.type === 'habits' ? '习惯打卡' : (it.type === 'home' ? '购物清单' : (it.type === 'anniv' ? '生日纪念' : '生活记录')))))));
+        const icon = it._icon || (it.type === 'planner' ? '📅' : (it.type === 'money' ? '💰' : ((it.type === 'fitness' || it.type === 'meal') ? '🥗' : (it.type === 'habits' ? '🌱' : (it.type === 'home' ? '🛒' : (it.type === 'anniv' ? '🎂' : '📝'))))));
+        const tbl = it._table || (it.type === 'planner' ? 'planner_tasks' : (it.type === 'money' ? 'money_records' : ((it.type === 'fitness' || it.type === 'meal') ? 'fitness_logs' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping_items' : (it.type === 'anniv' ? 'anniversaries' : 'planner_tasks'))))));
         return {
           ...it,
           _table: tbl,
@@ -4667,12 +5435,17 @@ window.__SMART_PAGE__ = {
       items = items.filter(it => it._typeKey === currentTrashTab);
     }
 
+    const countLabel = document.getElementById('trashCountLabel');
+    if (countLabel) {
+      countLabel.textContent = `共 ${items.length} 条已删除记录`;
+    }
+
     if (!items.length) {
       container.innerHTML = `
-        <div style="text-align: center; color: var(--muted, #64748b); padding: 40px 10px; font-size: 0.85rem;">
-          <div style="font-size: 2rem; margin-bottom: 8px;">✨</div>
-          <strong>回收站为空</strong>
-          <div style="font-size: 0.75rem; margin-top: 4px; opacity: 0.8;">没有已删除的记录</div>
+        <div style="text-align: center; color: var(--muted, #64748b); padding: 48px 10px; font-size: 0.85rem;">
+          <div style="font-size: 2.2rem; margin-bottom: 10px;">✨</div>
+          <strong style="font-size: 0.95rem; display: block; margin-bottom: 4px;">当前回收站为空</strong>
+          <div style="font-size: 0.76rem; opacity: 0.75;">没有标记删除的记录，放心地继续生活吧</div>
         </div>
       `;
       return;
@@ -4680,6 +5453,7 @@ window.__SMART_PAGE__ = {
 
     container.innerHTML = items.map(item => {
       let title = item.title || item.name || item.remark || item.note || '未命名事项';
+      let subInfo = '';
       if (item._typeKey === 'money') {
         const amt = item.amount != null ? (item.type === 'income' ? `+¥${item.amount}` : `-¥${item.amount}`) : '';
         title = `${amt} ${item.category || ''} ${title}`.trim();
@@ -4688,24 +5462,41 @@ window.__SMART_PAGE__ = {
       } else if (item._typeKey === 'habits') {
         title = `习惯：${item.name || item.title || '习惯'}`;
         if (item.target) title += ` (目标 ${item.target} ${item.unit || '次'})`;
+      } else if (item._typeKey === 'fitness') {
+        if (item.mealData) {
+          title = `餐食：${item.mealData.name || item.name} · ${item.mealData.calories || 0} kcal`;
+          if (Array.isArray(item.mealData.items) && item.mealData.items.length) {
+            subInfo = item.mealData.items.map(it => `${it.name} ${it.grams || it.portion || ''}`).join('、');
+          }
+        } else {
+          title = `身体记录：${item.date || ''} (体重 ${item.weight || (item.data && item.data.weight) || '-'}kg, 热量 ${item.calories || (item.data && item.data.calories) || '-'}kcal)`;
+        }
       }
 
       const delTime = item.deleted_at ? String(item.deleted_at).replace('T', ' ').slice(0, 19) : '近期删除';
 
       return `
-        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; margin-bottom: 8px; background: var(--surface-card, #f8fafc); border: 1px solid var(--line, #e2e8f0); border-radius: 8px; gap: 8px;">
+        <div class="trash-item-card">
           <div style="flex: 1; min-width: 0;">
-            <div style="font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #1e293b);">
-              <span style="margin-right: 4px;">${item._icon}</span>
-              ${escapeHtml(title)}
+            <div style="font-size: 0.88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #1e293b); display: flex; align-items: center; gap: 6px;">
+              <span style="font-size: 1.05rem; line-height: 1;">${item._icon}</span>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(title)}</span>
             </div>
-            <div style="font-size: 0.72rem; color: var(--muted, #64748b); margin-top: 2px;">
-              <span>类型: ${item._typeName}</span> · <span>删除于: ${delTime}</span>
+            ${subInfo ? `<div style="font-size: 0.74rem; color: var(--muted, #64748b); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">包含: ${escapeHtml(subInfo)}</div>` : ''}
+            <div style="font-size: 0.72rem; color: var(--muted, #64748b); margin-top: 3px; display: flex; align-items: center; gap: 6px;">
+              <span class="trash-item-badge">${item._typeName}</span>
+              <span>·</span>
+              <span>删除于 ${delTime}</span>
             </div>
           </div>
-          <button type="button" class="btn ghost compact" onclick="window.restoreDeletedItem('${item._table}', '${item.id}')" style="font-size: 0.78rem; padding: 5px 12px; border-color: #10b981; color: #059669; font-weight: 600; white-space: nowrap; flex-shrink: 0; border-radius: 6px; cursor: pointer;">
-            ↩️ 一键找回
-          </button>
+          <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+            <button type="button" class="btn ghost compact" onclick="window.restoreDeletedItem('${item._table}', '${item.id}')" style="font-size: 0.76rem; padding: 5px 9px; border-color: #10b981; color: #059669; font-weight: 600; white-space: nowrap; border-radius: 6px; cursor: pointer;" title="恢复并放回原清单">
+              ↩️ 恢复
+            </button>
+            <button type="button" class="btn ghost compact" onclick="window.permanentDeleteItem('${item._table}', '${item.id}')" style="font-size: 0.76rem; padding: 5px 9px; border-color: #f43f5e; color: #e11d48; font-weight: 600; white-space: nowrap; border-radius: 6px; cursor: pointer;" title="彻底从数据库抹除">
+              🗑️ 彻底删除
+            </button>
+          </div>
         </div>
       `;
     }).join('');
@@ -4719,7 +5510,40 @@ window.__SMART_PAGE__ = {
       if (localIdx >= 0) {
         const localItem = state.trash[localIdx];
         state.trash.splice(localIdx, 1);
-        if (localItem.type === 'habits') {
+        if (localItem.type === 'meal' || localItem.mealData) {
+          const mData = localItem.mealData;
+          const targetDate = localItem.recordDate || isoDate();
+          let fRec = pickCanonicalDayFitnessRecord(targetDate);
+          if (!fRec) {
+            fRec = {
+              id: 'fit_' + targetDate,
+              remoteId: 'fit_' + targetDate,
+              type: 'fitness',
+              date: targetDate,
+              createdAt: Date.now(),
+              sample: false,
+              data: { meals: [], calories: 0, intake_calories: 0, burn_calories: 0, steps: 0, duration: 0, weight: getLatestValidWeight(), bodyFat: null, note: '' }
+            };
+            state.records.unshift(fRec);
+          }
+          fRec.data = fRec.data || {};
+          fRec.data.meals = parseMealsArray(fRec.data.meals);
+          if (!fRec.data.meals.some(m => m.id === mData.id)) {
+            fRec.data.meals.push(mData);
+          }
+          fRec.data.intake_calories = sum(fRec.data.meals, m => m.calories);
+          if (!/\[习惯打卡\]/.test(String(fRec.data.note || ''))) {
+            fRec.data.calories = fRec.data.intake_calories;
+          }
+          updateRemoteFitness(fRec);
+          renderFitness();
+        } else if (localItem.type === 'fitness') {
+          if (!state.records.some(r => r.id === localItem.id)) {
+            state.records.unshift(localItem);
+          }
+          updateRemoteFitness(localItem);
+          renderFitness();
+        } else if (localItem.type === 'habits') {
           const hData = localItem.habitData || { id: localItem.id, name: localItem.name, type: 'check', target: 1, unit: '次', tone: 'sage', entries: {} };
           if (!state.habits.some(h => h.name === hData.name)) {
             state.habits.push(hData);
@@ -4745,7 +5569,7 @@ window.__SMART_PAGE__ = {
       }
 
       // 2. 服务器恢复
-      if (table && table !== 'weekly_plan') {
+      if (table && table !== 'weekly_plan' && !String(id).startsWith('meal_') && !String(id).startsWith('food_')) {
         try {
           await fetch(`/api/${table}/${id}/restore`, { method: 'POST' });
         } catch(e) {}
@@ -4760,8 +5584,99 @@ window.__SMART_PAGE__ = {
           renderAll();
         }
       });
+      if (table === 'money_records' && window.FinanceWorkbench?.refresh) {
+        window.FinanceWorkbench.refresh();
+      }
     } catch(err) {
       toast('网络请求失败: ' + err.message, true);
+    }
+  };
+
+  window.permanentDeleteItem = async function(table, id) {
+    if (!confirm('确定要彻底永久删除此记录吗？删除后将无法恢复！')) return;
+    try {
+      toast('正在永久删除...');
+      // 1. 本地 state.trash 移除
+      const localIdx = (state.trash || []).findIndex(it => String(it.id) === String(id));
+      if (localIdx >= 0) {
+        state.trash.splice(localIdx, 1);
+        saveState();
+      }
+
+      // 2. 服务端硬删除 (?hard=1)
+      if (table && table !== 'weekly_plan' && !String(id).startsWith('meal_') && !String(id).startsWith('food_')) {
+        try {
+          await fetch(`/api/${table}/${id}?hard=1`, { method: 'DELETE' });
+        } catch(e) {}
+      }
+
+      toast('🗑️ 已彻底永久删除');
+      cachedTrashItems = cachedTrashItems.filter(it => !(it._table === table && String(it.id) === String(id)));
+      renderTrashItems();
+      if (table === 'money_records' && window.FinanceWorkbench?.refresh) {
+        window.FinanceWorkbench.refresh();
+      }
+    } catch(err) {
+      toast('永久删除失败: ' + err.message, true);
+    }
+  };
+
+  window.emptyTrash = async function() {
+    let items = cachedTrashItems;
+    if (currentTrashTab !== 'all') {
+      items = items.filter(it => it._typeKey === currentTrashTab);
+    }
+    if (!items.length) {
+      toast('当前分类回收站为空');
+      return;
+    }
+    const tabLabels = {
+      all: '全部',
+      planner: '📅 日程',
+      money: '💰 记账',
+      fitness: '🥗 饮食身体',
+      habits: '🌱 习惯',
+      shopping: '🛒 物品',
+      anniv: '🎂 纪念日',
+      media: '🎬 书影音'
+    };
+    const tabName = tabLabels[currentTrashTab] || '当前分类';
+    if (!confirm(`确定彻底清空【${tabName}】的 ${items.length} 条回收站记录吗？\n此操作将从数据库和本地永久彻底抹除，无法撤销！`)) return;
+
+    try {
+      toast('正在清空回收站...');
+      // 1. 本地 state.trash 移除对应分类项
+      state.trash = (state.trash || []).filter(it => {
+        if (currentTrashTab === 'all') return false;
+        const itType = it._typeKey || (it.type === 'fitness' || it.type === 'meal' ? 'fitness' : it.type);
+        return itType !== currentTrashTab;
+      });
+      saveState();
+
+      // 2. 服务端硬删除
+      if (currentTrashTab === 'all') {
+        await fetch('/api/trash/empty', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+      } else {
+        const tableMap = {
+          planner: 'planner_tasks',
+          money: 'money_records',
+          fitness: 'fitness_logs',
+          habits: 'habits',
+          shopping: 'shopping_items',
+          anniv: 'anniversaries',
+          media: 'media_records'
+        };
+        const targetTable = tableMap[currentTrashTab];
+        if (targetTable) {
+          await fetch('/api/trash/empty', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ table: targetTable }) });
+        }
+      }
+
+      toast('🗑️ 回收站已彻底清空');
+      await loadTrashData();
+      if (window.FinanceWorkbench?.refresh) window.FinanceWorkbench.refresh();
+    } catch(err) {
+      toast('清空回收站失败: ' + err.message, true);
     }
   };
 
@@ -4817,6 +5732,10 @@ window.__SMART_PAGE__ = {
   });
 
   function init(){const now=new Date(),weekdays=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];document.getElementById('todayLabel').textContent=LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',weekday:'long'}).format(now):`${now.getMonth()+1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}`;setDateDefaults();updateMoneyCategories();restoreDrafts();bindForms();bindEvents();setupVoiceAssistant();setupNotificationSystem();renderAll();switchView(document.getElementById(`view-${location.hash.slice(1)}`)?location.hash.slice(1):'dashboard');if(!dataCorrupted)saveState();if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest){LOCAL_ONLY=false;purgeSampleData(state);pullAllRemote(function(ok){ if(ok){ saveState(); renderAll(); } });setInterval(function(){ if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) syncPendingQueue(); }, 30000);}else{LOCAL_ONLY=true;}}
+  window.addEventListener('hashchange', () => {
+    const viewName = location.hash.slice(1);
+    if (document.getElementById(`view-${viewName}`)) switchView(viewName);
+  });
   startI18n();
   document.addEventListener('DOMContentLoaded',init);
 })();

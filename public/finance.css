@@ -36,6 +36,7 @@
 .finance-badge { display:inline-block;border-radius:6px;padding:2px 7px;margin-left:8px;font-size:11px;background:#edece8;color:#68645e; }
 .finance-badge.needs_review { background:#ffecd7;color:#915819; }
 .finance-badge.pending { background:#e6edfc;color:#3e5f92; }
+.finance-item-desc { margin:4px 0 6px !important;font-size:13px;color:var(--text,#2c2825);font-weight:500; }
 .finance-warning { color:#996024;font-size:12px; }
 .finance-category { display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:12px;align-items:center;margin:14px 0;font-size:13px; }
 .finance-category div { height:8px;background:#eee7df;border-radius:5px;overflow:hidden; }

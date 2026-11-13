@@ -1,4 +1,4 @@
-const { currencyCode, validDate, guessCategory, toMinor } = require('./finance-parser');
+const { currencyCode, dollarCurrency, hasBareDollar, validDate, guessCategory, toMinor } = require('./finance-parser');
 const { interpretNotification } = require('./finance-notification-ai');
 const { matchNotificationFormat } = require('./finance-notification-rules');
 
@@ -81,7 +81,7 @@ async function prepareNotification(finance, input, dependencies = {}) {
         if (!row.warnings.includes('请确认转出和转入账户')) row.warnings.push('请确认转出和转入账户');
     }
     const account = input.account_id ? (await finance.accounts()).find(item => item.id === input.account_id) : null;
-    const currencyHint = currencyCode(input.currency) || account?.currency;
+    const currencyHint = currencyCode(input.currency) || account?.currency || (hasBareDollar(text) ? dollarCurrency(text) : null);
     const needsAI = !completed || !row.amount || !row.currency || row.warnings.some(warning => warning !== '交易对象未识别');
     if (needsAI && !format.skipAI && !row.duplicate_of && !(row.existing_id && row.existing_status !== 'pending') && !pendingPayment.test(text) && !['transfer', 'refund'].includes(row.flow)) {
         const ai = await interpretNotification({ text, app, currency_hint: currencyHint, date: row.date }, dependencies.requestAI);

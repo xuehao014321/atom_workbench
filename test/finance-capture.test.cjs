@@ -67,7 +67,6 @@ test('ambiguous amount, currency, status and refunds remain reviewable instead o
     const f = await fixture(t);
     const examples = [
         { body: '已支付16元，同时支付18元' },
-        { body: 'You paid $16.00 at Cafe' },
         { title: 'Payment reminder', body: 'Payment SGD 16.00 to Cafe' },
         { title: '支付成功', body: '请查看付款详情' },
         { title: '退款成功', body: '退款16元\n商户：本地餐厅' }
@@ -77,6 +76,17 @@ test('ambiguous amount, currency, status and refunds remain reviewable instead o
         assert.equal(result.record.status, 'needs_review');
     }
     assert.equal((await f.transactions()).filter(row => row.status === 'confirmed').length, 0);
+});
+
+test('bare $ defaults to SGD for a Singapore-based owner, while known overseas subscriptions stay USD', async t => {
+    const f = await fixture(t);
+    const local = await capture(f, notice({ app: 'Bank', body: 'You paid $16.00 at Cafe', idempotency_key: 'dollar-sg' }));
+    assert.equal(local.record.currency, 'SGD');
+    assert.equal(local.record.status, 'confirmed');
+    const ai = await capture(f, notice({ app: 'Bank', body: 'You paid $20.00 to OpenAI ChatGPT', idempotency_key: 'dollar-us' }));
+    assert.equal(ai.record.currency, 'USD');
+    const explicit = await capture(f, notice({ app: 'Bank', body: 'You paid US$9.99 to Cafe', idempotency_key: 'dollar-explicit' }));
+    assert.equal(explicit.record.currency, 'USD');
 });
 
 test('selected account supplies dollar currency; explicit foreign currency is retained without guessing FX', async t => {

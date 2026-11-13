@@ -26,7 +26,10 @@ test('bank text distinguishes payment from balance and card digits', () => {
   assert.equal(parseBillText('验证码 123456，订单号 987654321').amount, null);
 });
 test('ambiguous currency, multiple amounts and failed payments are never silently posted', () => {
-  assert.equal(parseBillText('Paid $12.50 at Cafe on 15/10/2026').status, 'needs_review');
+  // Owner is Singapore-based: a bare "$" defaults to SGD; known USD SaaS merchants stay USD.
+  const bare = parseBillText('Paid $12.50 at Cafe on 15/10/2026');
+  assert.equal(bare.currency, 'SGD'); assert.equal(bare.status, 'confirmed');
+  assert.equal(parseBillText('Paid $20.00 to OpenAI on 15/10/2026').currency, 'USD');
   assert.equal(parseBillText('SGD 10.00\nSGD 20.00').status, 'needs_review');
   assert.equal(parseBillText('TNG Payment failed RM 15.00').status, 'excluded');
   assert.equal(parseBillText('Paid RM 15.00 at Cafe on 15/10/2026').currency, 'MYR');
@@ -145,4 +148,37 @@ test('changing original currency requires a newly confirmed original amount', as
   await assert.rejects(f.save({ id: saved.id, original_currency: 'JPY' }), /原始金额/);
   const edited = (await f.save({ id: saved.id, original_currency: 'JPY', original_amount: '4000' })).record;
   assert.equal(edited.original_amount_minor, 4000);
+});
+
+test('negative headline amount and payment screens with QR/refund/posted labels parse as expense, not income or refund', () => {
+  const ocr1 = `微信支付凭证
+-280.00
+当前状态：支付成功
+收款方：重庆某某网络科技有限公司
+收款方备注：二维码收款
+商品：火锅套餐
+支付时间：2026-11-11 19:46:26
+交易单号：45000005352026111133963060
+申请退款`;
+  const row1 = parseBillText(ocr1, { source: 'ocr' });
+  assert.equal(row1.amount, '280.00');
+  assert.equal(row1.currency, 'CNY');
+  assert.equal(row1.flow, 'expense');
+  assert.equal(row1.merchant, '重庆某某网络科技有限公司');
+  assert.equal(row1.status, 'confirmed');
+
+  const ocr2 = `支付宝账单详情
+-280.00
+付款成功
+对方已收钱
+商家名称：知味观
+创建时间：2026-11-12 10:15:00
+入账状态：已入账
+退款/售后`;
+  const row2 = parseBillText(ocr2, { source: 'ocr' });
+  assert.equal(row2.amount, '280.00');
+  assert.equal(row2.currency, 'CNY');
+  assert.equal(row2.flow, 'expense');
+  assert.equal(row2.merchant, '知味观');
+  assert.equal(row2.status, 'confirmed');
 });

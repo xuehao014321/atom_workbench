@@ -130,4 +130,21 @@ router.delete(['/planner_tasks_recurring', '/planner_tasks/recurring'], (req, re
     });
 });
 
+// Empty trash: hard delete all soft-deleted records for a table or all tables
+router.post('/trash/empty', (req, res) => {
+    const targetTable = req.body?.table || req.query?.table;
+    const targets = targetTable && tables.includes(targetTable) ? [targetTable] : tables;
+    let totalDeleted = 0;
+    let completed = 0;
+    targets.forEach(t => {
+        db.run(`DELETE FROM ${t} WHERE deleted_at IS NOT NULL AND deleted_at != ""`, [], function(err) {
+            completed++;
+            if (!err) totalDeleted += (this.changes || 0);
+            if (completed === targets.length) {
+                res.json({ success: true, deleted: totalDeleted });
+            }
+        });
+    });
+});
+
 module.exports = router;

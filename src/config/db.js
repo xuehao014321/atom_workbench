@@ -80,6 +80,10 @@ function initDb(targetDb = rawDb) {
             calories INTEGER,
             duration INTEGER,
             note TEXT,
+            meals TEXT,
+            intake_calories INTEGER DEFAULT 0,
+            burn_calories INTEGER DEFAULT 0,
+            steps INTEGER DEFAULT 0,
             deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
@@ -214,6 +218,27 @@ function initDb(targetDb = rawDb) {
                 }
             });
         });
+
+        // 迁移 fitness_logs 增加饮食清单 (meals)、摄入千卡 (intake_calories)、消耗千卡 (burn_calories)、步数 (steps)
+        const fitnessExtraCols = [
+            'meals TEXT',
+            'intake_calories INTEGER DEFAULT 0',
+            'burn_calories INTEGER DEFAULT 0',
+            'steps INTEGER DEFAULT 0'
+        ];
+        targetDb.all('PRAGMA table_info(fitness_logs)', [], (err, cols) => {
+            if (err || !cols) return;
+            const existingCols = new Set(cols.map(c => (c.name || '').toLowerCase()));
+            fitnessExtraCols.forEach(colDef => {
+                const colName = colDef.split(' ')[0].toLowerCase();
+                if (!existingCols.has(colName)) {
+                    targetDb.run(`ALTER TABLE fitness_logs ADD COLUMN ${colDef}`, () => {});
+                }
+            });
+        });
+
+        // 彻底清除历史示例/假体重数据（仅清理明确假体重，绝不误删 weight 为 0/NULL 的健康同步或饮食记录）
+        targetDb.run(`DELETE FROM fitness_logs WHERE weight > 0 AND weight < 70 AND (note LIKE '%状态平稳%' OR note LIKE '%示例%' OR note LIKE '%sample%' OR weight = 60 OR weight = 61.2)`);
         
         // Initialize default settings if empty
         targetDb.get('SELECT COUNT(*) as count FROM settings', (err, row) => {

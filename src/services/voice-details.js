@@ -8,8 +8,21 @@ async function saveVoiceDetails(db, parsed) {
   const day = value => { const d = value || today(); if (!validDate(d)) throw new Error('日期无效'); return d; };
   const persist = async (key, work) => { for (const item of Array.isArray(parsed[key]) ? parsed[key] : []) { try { await work(item); stats[key]++; } catch (e) { errors.push(`${key}：${e.message}`); } } };
   await persist('fitness_logs', async item => {
-    await run('INSERT INTO fitness_logs (id,date,weight,body_fat,calories,duration,note) VALUES (?,?,?,?,?,?,?)',
-      [randomUUID(),day(item.date),number(item.weight),number(item.body_fat),number(item.calories),number(item.duration),String(item.note || '')]);
+    const d = day(item.date);
+    const cal = number(item.calories, 0);
+    const dur = number(item.duration, 0);
+    const note = String(item.note || '');
+    const isMeal = /(吃|餐|饭|摄入|饮食|食物|蛋|肉|奶|面|粉)/.test(note) && !(dur > 0);
+    const isBurn = !isMeal && ((dur > 0) || /(运动|健身|跑|泳|打球|球|训练|有氧|力量|消耗|骑行|举铁|卧推|深蹲|步行|徒步)/.test(note));
+    const intake = isMeal ? cal : 0;
+    const burn = isBurn ? cal : 0;
+    const mealsJson = isMeal && cal > 0
+      ? JSON.stringify([{ id: randomUUID(), name: note || '语音饮食记录', mealType: '语音记餐', time: '', calories: cal, macros: { protein: 0, carbs: 0, fat: 0 }, items: [] }])
+      : '[]';
+    await run(
+      'INSERT INTO fitness_logs (id,date,weight,body_fat,calories,duration,note,meals,intake_calories,burn_calories,steps) VALUES (?,?,?,?,?,?,?,?,?,?,0)',
+      [randomUUID(), d, number(item.weight), number(item.body_fat), number(item.calories), number(item.duration), note, mealsJson, intake, burn]
+    );
   });
   await persist('habit_logs', async item => {
     const name = String(item.habit_name || '').trim(); if (!name) throw new Error('习惯名称为空');

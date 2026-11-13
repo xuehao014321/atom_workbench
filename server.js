@@ -14,7 +14,7 @@ if (fs.existsSync(envPath)) {
         const idx = trimmed.indexOf('=');
         const key = trimmed.slice(0, idx).trim();
         const val = trimmed.slice(idx + 1).trim().replace(/^['"](.*)['"]$/, '$1');
-        if (!process.env[key]) {
+        if (!process.env[key] || key === 'FINANCE_INGEST_TOKEN' || key.startsWith('DEEPSEEK_')) {
           process.env[key] = val;
         }
       }

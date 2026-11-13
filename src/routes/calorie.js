@@ -8,12 +8,13 @@ const foodService = require('../services/food-calorie');
  */
 router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) => {
   try {
-    const { imageBase64, mimeType, hint, textHint, dish, visualMetrics } = req.body || {};
+    const { imageBase64, mimeType, hint, textHint, dish, visualMetrics, userProfile } = req.body || {};
     const effectiveHint = (hint || textHint || dish || '').trim();
 
     console.log('\n================================================================================');
     console.log(`[AI-Calorie-Scan] 🔔 收到客户端识别请求 | 时间: ${new Date().toLocaleTimeString('zh-CN')}`);
     console.log(`[AI-Calorie-Scan] 📝 菜品描述 (hint): "${effectiveHint || '(未输入文字，走视觉/通用估算)'}"`);
+    console.log(`[AI-Calorie-Scan] 👤 用户画像: 身高 ${userProfile?.height || 180}cm | 体重 ${userProfile?.weight || 80}kg | 年龄 ${userProfile?.age || 21}岁 | 性别 ${userProfile?.sex || 'male'}`);
     console.log(`[AI-Calorie-Scan] 📸 图片数据: ${imageBase64 ? `已上传 Base64 (${Math.round(imageBase64.length / 1024)} KB)` : '未提供图片'}`);
     console.log(`[AI-Calorie-Scan] 🔑 DEEPSEEK_KEY: ${process.env.DEEPSEEK_API_KEY ? '已配置 (正常)' : '❌ 未配置'}`);
 
@@ -21,7 +22,8 @@ router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) =
       imageBase64,
       mimeType: mimeType || 'image/jpeg',
       hint: effectiveHint,
-      visualMetrics: visualMetrics || null
+      visualMetrics: visualMetrics || null,
+      userProfile: userProfile || null
     });
 
     console.log(`[AI-Calorie-Scan] ✅ 最终返回引擎: [${result.engine || '默认营养库'}]`);

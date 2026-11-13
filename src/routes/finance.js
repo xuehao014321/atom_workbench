@@ -9,6 +9,7 @@ router.get('/finance/bootstrap', handle(async () => ({ ...(await finance.bootstr
 router.post('/finance/preferences', handle(req => finance.savePreferences(req.body)));
 router.post('/finance/accounts', handle(req => finance.saveAccount(req.body)));
 router.post('/finance/transactions', handle(req => finance.save(req.body)));
+router.post('/finance/transactions/reclean', handle(() => finance.recleanTransactions()));
 router.delete('/finance/transactions/:id', handle(req => finance.remove(req.params.id)));
 router.post('/finance/transactions/:id/merge', handle(req => finance.merge(req.params.id, req.body.target_id)));
 router.post('/finance/import/preview', handle(req => finance.preview(req.body)));
@@ -18,6 +19,7 @@ router.post('/finance/email/config', handle(req => finance.email.updateConfig(re
 router.get('/finance/email/sync', handle(req => finance.email.syncEmails(req.query)));
 router.post('/finance/email/sync', handle(req => finance.email.syncEmails(req.body)));
 router.post('/finance/email/unlock', handle(req => finance.email.unlockPendingZip(req.body.password, req.body)));
+router.delete('/finance/email/pending/:id', handle(req => finance.email.deletePendingZip(req.params.id)));
 router.get('/money_records', handle(() => finance.transactions()));
 router.post('/money_records', handle(async req => {
     const existing = req.body.id ? (await finance.transactions()).find(r => r.id === req.body.id) : null;

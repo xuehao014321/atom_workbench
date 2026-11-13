@@ -33,19 +33,35 @@
         </div>
 
         <div class="calorie-modal-body">
-          <input type="file" id="calorieFileInput" accept="image/*" capture="environment" style="display:none;" />
+          <!-- 📷 拍照专用的 input：带 capture="environment" 唤起后置摄像头 -->
+          <input type="file" id="calorieCameraInput" accept="image/*" capture="environment" style="display:none;" />
+          <!-- 🖼️ 选相册/文件的 input：不带 capture，唤起照片图库与文件选择 -->
+          <input type="file" id="calorieGalleryInput" accept="image/*" style="display:none;" />
 
-          <div class="calorie-viewfinder" id="calorieViewfinder" title="点击选择照片，或直接将食物图片拖拽至此">
+          <div class="calorie-viewfinder" id="calorieViewfinder" title="直接点击取景框拍照，或使用下方按钮">
+            <button type="button" class="calorie-repick-pill" id="btnRepickPhoto">🔄 重新拍照 / 选图</button>
             <div class="calorie-scanner-laser"></div>
             <img id="caloriePreviewImg" alt="食物照片预览" />
             <div class="calorie-viewfinder-placeholder">
-              <span class="cam-icon">📷</span>
-              <strong>点击拍摄、选择照片，或直接将图片拖拽至此</strong>
-              <small>支持桌面拖拽图片文件，或直接 Ctrl + V 粘贴截图</small>
+              <span class="cam-icon">🍽️</span>
+              <strong>点击取景框拍照，或从相册选择照片</strong>
+              <small>支持手机直接现场实拍、选择相册照片，或电脑拖拽/粘贴截图</small>
             </div>
             <div class="calorie-drop-overlay">
               <span>📂 松开鼠标立即识别</span>
             </div>
+          </div>
+
+          <!-- 📱 手机端专属快捷按钮组：明确区分【实时拍照】与【相册选取】 -->
+          <div class="calorie-action-buttons-row">
+            <button type="button" class="btn-source-cam" id="btnTriggerCamera" title="唤起手机后置摄像头直接拍照">
+              <span class="btn-source-icon">📷</span>
+              <span class="btn-source-text"><strong>现场拍照</strong><small>调用摄像头实时拍摄</small></span>
+            </button>
+            <button type="button" class="btn-source-gallery" id="btnTriggerGallery" title="从手机相册或电脑文件中选择照片">
+              <span class="btn-source-icon">🖼️</span>
+              <span class="btn-source-text"><strong>从相册选择</strong><small>选取已拍摄的美食照片</small></span>
+            </button>
           </div>
 
           <div class="calorie-hint-wrap">
@@ -182,7 +198,10 @@
     const closeBtn = document.getElementById('calorieModalCloseBtn');
     const cancelBtn = document.getElementById('btnCancelScan');
     const viewfinder = document.getElementById('calorieViewfinder');
-    const fileInput = document.getElementById('calorieFileInput');
+    const cameraInput = document.getElementById('calorieCameraInput');
+    const galleryInput = document.getElementById('calorieGalleryInput');
+    const triggerCamBtn = document.getElementById('btnTriggerCamera');
+    const triggerGalBtn = document.getElementById('btnTriggerGallery');
     const startScanBtn = document.getElementById('btnStartScan');
     const hintInput = document.getElementById('calorieHintInput');
     const applyBtn = document.getElementById('btnApplyCalorie');
@@ -197,14 +216,49 @@
       if (e.target === modalOverlay) closeModal();
     });
 
+    // 重新选图/拍照浮动按钮
+    const repickBtn = document.getElementById('btnRepickPhoto');
+    if (repickBtn) {
+      repickBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (galleryInput) galleryInput.click();
+      });
+    }
+
+    // 点击大取景框：默认唤起相册/文件选择器（用户可以选照片或选拍照）
     viewfinder.addEventListener('click', () => {
-      fileInput.click();
+      if (galleryInput) galleryInput.click();
     });
 
-    fileInput.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (file) handleFile(file);
-    });
+    // 专属按钮 1：明确现场拍照
+    if (triggerCamBtn && cameraInput) {
+      triggerCamBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        cameraInput.click();
+      });
+    }
+
+    // 专属按钮 2：明确相册选取
+    if (triggerGalBtn && galleryInput) {
+      triggerGalBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        galleryInput.click();
+      });
+    }
+
+    if (cameraInput) {
+      cameraInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleFile(file);
+      });
+    }
+
+    if (galleryInput) {
+      galleryInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleFile(file);
+      });
+    }
 
     // 🖥️ 电脑端拖拽图片支持 (Drag & Drop)
     ['dragenter', 'dragover'].forEach(name => {
@@ -295,11 +349,15 @@
         'Content-Type': 'application/json',
         'Authorization': window.ATOM_AUTH && window.ATOM_AUTH.token ? `Bearer ${window.ATOM_AUTH.token}` : ''
       };
+      const userProfile = (typeof window.getFitnessProfile === 'function')
+        ? window.getFitnessProfile()
+        : { height: 180, weight: 80.0, age: 21, birthday: '2005-03-08', sex: 'male', target: 72.0, bmr: 1825 };
       const reqBody = JSON.stringify({
         imageBase64: selectedBase64 || '',
         hint: hint,
         textHint: hint,
-        visualMetrics: window.__LAST_FOOD_VISUAL_STATS__ || null
+        visualMetrics: window.__LAST_FOOD_VISUAL_STATS__ || null,
+        userProfile: userProfile
       });
 
       // 弹性双路由保障：优先请求 /api/fitness/ai-calorie-scan，404时自动降级到 /api/ai-calorie-scan
@@ -360,17 +418,30 @@
     document.getElementById('calorieFatVal').textContent = `${data.macros.fat}g`;
     document.getElementById('calorieAdviceBox').textContent = `💡 营养师建议：${data.advice}`;
 
+    currentResult.items = (data.items || []).map(orig => {
+      const baseGrams = Math.max(1, Number(orig.grams) || 100);
+      return {
+        ...orig,
+        grams: baseGrams,
+        baseGrams,
+        baseCalories: Number(orig.calories) || 0,
+        baseProtein: Number(orig.protein) || 0,
+        baseCarbs: Number(orig.carbs) || 0,
+        baseFat: Number(orig.fat) || 0
+      };
+    });
+
     const listEl = document.getElementById('calorieItemsList');
-    listEl.innerHTML = (data.items || []).map((it, idx) => `
+    listEl.innerHTML = currentResult.items.map((it, idx) => `
       <div class="calorie-item-row" data-idx="${idx}">
         <div class="calorie-item-left">
           <strong>${it.name}</strong>
           <small style="color:var(--muted);">${it.desc || ''}</small>
         </div>
         <div class="calorie-item-slider-wrap">
-          <input type="range" min="30" max="400" step="10" value="${it.grams || 100}" data-item-name="${it.name}" class="calorie-portion-slider" />
+          <input type="range" min="30" max="400" step="10" value="${it.grams}" data-item-name="${it.name}" class="calorie-portion-slider" />
           <small class="portion-val-text">${it.portion || it.grams + 'g'}</small>
-          <span style="font-weight:700;color:var(--plum,#734f68);min-width:55px;text-align:right;">${it.calories} kcal</span>
+          <span class="calorie-item-cal" style="font-weight:700;color:var(--plum,#734f68);min-width:55px;text-align:right;">${it.calories} kcal</span>
         </div>
       </div>
     `).join('');
@@ -385,6 +456,7 @@
         const idx = Number(row.dataset.idx);
         if (currentResult.items[idx]) {
           currentResult.items[idx].grams = newGrams;
+          currentResult.items[idx].portion = `${newGrams}g`;
         }
 
         recalculateCurrentTotals();
@@ -400,19 +472,41 @@
     let totalC = 0;
     let totalF = 0;
 
-    currentResult.items.forEach(it => {
-      const grams = it.grams || 100;
-      const factor = grams / 100;
-      const baseCal = (it.calories / (it.prevGrams || grams)) * 100 || 120;
-      const itemCal = Math.round(baseCal * factor);
+    currentResult.items.forEach((it, idx) => {
+      const baseG = Math.max(1, Number(it.baseGrams) || Number(it.grams) || 100);
+      const grams = Math.max(1, Number(it.grams) || baseG);
+      const ratio = grams / baseG;
+      const itemCal = Math.round((Number(it.baseCalories ?? it.calories) || 0) * ratio);
+      const itemP = Math.round((Number(it.baseProtein ?? it.protein) || 0) * ratio * 10) / 10;
+      const itemC = Math.round((Number(it.baseCarbs ?? it.carbs) || 0) * ratio * 10) / 10;
+      const itemF = Math.round((Number(it.baseFat ?? it.fat) || 0) * ratio * 10) / 10;
+
+      it.calories = itemCal;
+      it.protein = itemP;
+      it.carbs = itemC;
+      it.fat = itemF;
+      it.portion = `${grams}g`;
+
+      const row = document.querySelector(`#calorieItemsList .calorie-item-row[data-idx="${idx}"]`);
+      const rowCalEl = row?.querySelector('.calorie-item-cal');
+      if (rowCalEl) rowCalEl.textContent = `${itemCal} kcal`;
+
       totalCal += itemCal;
-      totalP += (it.protein || 0);
-      totalC += (it.carbs || 0);
-      totalF += (it.fat || 0);
+      totalP += itemP;
+      totalC += itemC;
+      totalF += itemF;
     });
 
+    totalP = Math.round(totalP * 10) / 10;
+    totalC = Math.round(totalC * 10) / 10;
+    totalF = Math.round(totalF * 10) / 10;
     currentResult.total_calories = totalCal;
+    currentResult.macros = { protein: totalP, carbs: totalC, fat: totalF };
+
     document.getElementById('calorieTotalBadge').textContent = `${totalCal} kcal`;
+    document.getElementById('calorieProteinVal').textContent = `${totalP}g`;
+    document.getElementById('calorieCarbsVal').textContent = `${totalC}g`;
+    document.getElementById('calorieFatVal').textContent = `${totalF}g`;
   }
 
   /**
@@ -438,12 +532,22 @@
     const fillRatio = totalSampled > 0 ? totalFoodPx / totalSampled : 0.65;
     // Scale factor between 0.75x (small portion) and 1.35x (large portion) based on plate fill
     const scaleFactor = Math.max(0.75, Math.min(1.35, 0.7 + fillRatio * 0.75));
+    const greenRatio = totalFoodPx ? greenPx / totalFoodPx : 0.25;
+    const proteinRatio = totalFoodPx ? proteinPx / totalFoodPx : 0.4;
+    const carbRatio = totalFoodPx ? carbPx / totalFoodPx : 0.35;
+    const plateOccupancyPct = Math.round(fillRatio * 100);
     return {
-      fillRatio: Math.round(fillRatio * 100),
+      fillRatio: plateOccupancyPct,
+      plateOccupancyPct,
+      estimatedTotalGrams: Math.round(450 * scaleFactor),
       scaleFactor: Math.round(scaleFactor * 100) / 100,
-      greenRatio: totalFoodPx ? greenPx / totalFoodPx : 0.25,
-      proteinRatio: totalFoodPx ? proteinPx / totalFoodPx : 0.4,
-      carbRatio: totalFoodPx ? carbPx / totalFoodPx : 0.35
+      greenRatio,
+      proteinRatio,
+      carbRatio,
+      vegPct: Math.round(greenRatio * 100),
+      proteinPct: Math.round(proteinRatio * 100),
+      carbPct: Math.round(carbRatio * 100),
+      warmRedRatio: proteinRatio
     };
   }
 
@@ -556,6 +660,26 @@
   window.openCalorieScanner = function (callback) {
     ensureModal();
     onCompleteCallback = callback;
+    selectedBase64 = '';
+    currentResult = null;
+    window.__LAST_FOOD_VISUAL_STATS__ = null;
+
+    const viewfinder = document.getElementById('calorieViewfinder');
+    const previewImg = document.getElementById('caloriePreviewImg');
+    const hintInput = document.getElementById('calorieHintInput');
+    const resultCard = document.getElementById('calorieResultCard');
+    const applyBtn = document.getElementById('btnApplyCalorie');
+    const startScanBtn = document.getElementById('btnStartScan');
+    if (viewfinder) viewfinder.classList.remove('has-image', 'is-scanning');
+    if (previewImg) previewImg.removeAttribute('src');
+    if (hintInput) {
+      hintInput.value = '';
+      hintInput.placeholder = '输入菜品名称/做法更精准，例：减脂餐牛排、麻辣香锅、拿铁...';
+    }
+    if (resultCard) resultCard.classList.remove('active');
+    if (applyBtn) applyBtn.style.display = 'none';
+    if (startScanBtn) startScanBtn.innerHTML = '<span>⚡ 开始智能解析</span>';
+
     modalOverlay.classList.add('active');
   };
 
@@ -569,6 +693,10 @@
         if (file && file.type.startsWith('image/')) {
           e.preventDefault();
           window.openCalorieScanner((res) => {
+            if (typeof window.handleMealScanResult === 'function') {
+              window.handleMealScanResult(res);
+              return;
+            }
             if (fitnessForm.elements.calories) {
               fitnessForm.elements.calories.value = res.total_calories || '';
             }

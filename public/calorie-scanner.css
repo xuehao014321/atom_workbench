@@ -450,3 +450,189 @@
   opacity: 0.92;
   transform: translateY(-1px);
 }
+
+/* 来源选择按钮组（现场拍照 vs 相册选择） */
+.calorie-action-buttons-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.btn-source-cam,
+.btn-source-gallery {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+
+.btn-source-cam {
+  background: rgba(91, 130, 102, 0.08);
+  border: 1.5px solid rgba(91, 130, 102, 0.35);
+  color: #274c33;
+}
+
+.btn-source-cam:hover {
+  background: rgba(91, 130, 102, 0.14);
+  border-color: rgba(91, 130, 102, 0.55);
+}
+
+.btn-source-gallery {
+  background: rgba(196, 104, 73, 0.08);
+  border: 1.5px solid rgba(196, 104, 73, 0.35);
+  color: #7b3821;
+}
+
+.btn-source-gallery:hover {
+  background: rgba(196, 104, 73, 0.14);
+  border-color: rgba(196, 104, 73, 0.55);
+}
+
+.btn-source-icon {
+  font-size: 22px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.btn-source-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.btn-source-text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.btn-source-text small {
+  font-size: 11px;
+  opacity: 0.8;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+.calorie-action-buttons-row button:active {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+
+/* 重新拍照/选图的浮动胶囊 */
+.calorie-repick-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(18, 16, 14, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 20px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  z-index: 5;
+  display: none;
+  transition: all 0.15s ease;
+}
+
+.calorie-viewfinder.has-image .calorie-repick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.calorie-repick-pill:hover {
+  background: rgba(18, 16, 14, 0.88);
+}
+
+@media (max-width: 600px) {
+  .calorie-modal-overlay {
+    padding: 0 !important;
+    align-items: flex-end !important; /* 手机端抽屉式贴底，单手触控更协调 */
+  }
+  .calorie-modal-container {
+    max-height: 90vh !important;
+    border-radius: 22px 22px 0 0 !important;
+    width: 100% !important;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.25) !important;
+  }
+  .calorie-modal-header {
+    padding: 14px 16px 12px !important;
+  }
+  .calorie-modal-header h3 {
+    font-size: 15.5px !important;
+  }
+  .calorie-modal-body {
+    padding: 12px 16px !important;
+    gap: 12px !important;
+  }
+  .calorie-viewfinder {
+    height: 160px !important;
+    border-radius: 12px !important;
+  }
+  .calorie-viewfinder-placeholder .cam-icon {
+    font-size: 28px !important;
+  }
+  .calorie-viewfinder-placeholder strong {
+    font-size: 13px !important;
+  }
+  .calorie-action-buttons-row {
+    gap: 8px !important;
+  }
+  .btn-source-cam,
+  .btn-source-gallery {
+    padding: 10px 8px !important;
+    border-radius: 12px !important;
+    gap: 6px !important;
+  }
+  .btn-source-icon {
+    font-size: 18px !important;
+  }
+  .btn-source-text strong {
+    font-size: 13px !important;
+  }
+  .btn-source-text small {
+    display: none !important; /* 手机窄屏隐藏次要说明，保持单行清晰利落 */
+  }
+  .calorie-hint-wrap {
+    gap: 6px !important;
+  }
+  .calorie-hint-wrap input {
+    font-size: 12.5px !important;
+    padding: 8px 10px !important;
+  }
+  .btn-scan-action {
+    padding: 8px 14px !important;
+    font-size: 12.5px !important;
+    white-space: nowrap !important;
+  }
+  .calorie-preset-pills {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    padding: 2px 2px 6px !important;
+    gap: 6px !important;
+  }
+  .calorie-preset-pill {
+    flex-shrink: 0 !important;
+    font-size: 11.5px !important;
+    padding: 5px 10px !important;
+  }
+  .calorie-modal-footer {
+    padding: 12px 16px !important;
+    gap: 8px !important;
+  }
+  .btn-fill-calorie {
+    padding: 9px 16px !important;
+    font-size: 13px !important;
+  }
+}

@@ -1,5 +1,5 @@
 const { randomUUID } = require('node:crypto');
-const { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseBillText, parseBillTextSmart, csvCandidates, parseStatementBuffer, hash, merchantKey, guessCategory } = require('./finance-parser');
+const { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseBillText, parseBillTextSmart, csvCandidates, parseStatementBuffer, hash, merchantKey, guessCategory, guessCategorySmart, deconstructTransaction, enrichTransactionsBatchAI } = require('./finance-parser');
 const { createFinanceEmailService } = require('./finance-email');
 const COLUMNS = {
     currency: "TEXT DEFAULT 'CNY'", amount_minor: 'INTEGER', account_id: 'TEXT', transfer_account_id: 'TEXT', destination_amount_minor: 'INTEGER',
@@ -33,6 +33,29 @@ function createFinanceService(db) {
         await run('CREATE TABLE IF NOT EXISTS finance_import_keys (import_key TEXT PRIMARY KEY, transaction_id TEXT NOT NULL)');
         await run('CREATE INDEX IF NOT EXISTS idx_finance_date ON money_records(date, status)');
     })();
+    function extractRawRecordFields(r) {
+        let merchant = r.merchant || '';
+        let product_desc = r.product_desc || '';
+        let rawCategory = r.category || '';
+        let note = r.note || '';
+        if (r.raw_text && r.raw_text.includes('|')) {
+            const cells = r.raw_text.split('|').map(s => s.trim());
+            if (cells.length >= 11 && /^\d{4}-\d{2}-\d{2}/.test(cells[0])) {
+                if (cells.length >= 12 && ['支出', '收入', '不计收支', ''].includes(cells[5])) {
+                    rawCategory = cells[1] || rawCategory;
+                    merchant = cells[2] || merchant;
+                    product_desc = cells[4] || product_desc;
+                    note = cells[11] || note;
+                } else if (['支出', '收入', '/', '中性交易'].includes(cells[4])) {
+                    rawCategory = cells[1] || rawCategory;
+                    merchant = cells[2] || merchant;
+                    product_desc = cells[3] || product_desc;
+                    note = cells[10] || note;
+                }
+            }
+        }
+        return { merchant, product_desc, note, flow: r.flow, rawCategory };
+    }
     function decorate(row) {
         if (!row) return row;
         let warnings; try { warnings = JSON.parse(row.warnings || '[]'); } catch { warnings = []; }
@@ -70,7 +93,7 @@ function createFinanceService(db) {
         const currency = currencyCode(data.currency || prefs.default_currency);
         if (!currency) throw fail('请选择支持的币种');
         const flow = ({ 支出: 'expense', 收入: 'income', 转账: 'transfer', 退款: 'refund' })[data.flow] || data.flow || 'expense';
-        const status = data.status || 'confirmed';
+        let status = data.status || 'confirmed';
         if (!['income', 'expense', 'refund', 'transfer'].includes(flow)) throw fail('收支类型无效');
         if (!['confirmed', 'needs_review', 'pending', 'excluded'].includes(status)) throw fail('记录状态无效');
         let minor;
@@ -95,9 +118,28 @@ function createFinanceService(db) {
             destination_amount_minor = target.currency === currency ? minor : data.destination_amount ? toMinor(data.destination_amount, target.currency) : existing?.transfer_account_id === transfer_account_id ? existing.destination_amount_minor : null;
             if ((!destination_amount_minor || destination_amount_minor <= 0) && status === 'confirmed') throw fail('跨币种转账请填写实际到账金额');
         }
-        if (flow === 'transfer' && status === 'confirmed' && (!account_id || !transfer_account_id)) throw fail('转账需要选择转出和转入账户');
+        const warningsList = Array.isArray(data.warnings) ? [...data.warnings] : [];
+        if (flow === 'transfer' && (!account_id || !transfer_account_id)) {
+            if (['statement', 'notification'].includes(data.source) || data.imported) {
+                status = 'needs_review';
+                if (!warningsList.includes('转账流水需核对转出和转入账户')) warningsList.push('转账流水需核对转出和转入账户');
+            } else if (status === 'confirmed') {
+                throw fail('转账需要选择转出和转入账户');
+            }
+        }
         const refund_of = flow === 'refund' ? data.refund_of || null : null;
-        let category = String(data.category || guessCategory(data.merchant, flow)).trim().slice(0, 60);
+        let merchant = String(data.merchant || '').trim().slice(0, 100);
+        let product_desc = String(data.product_desc || existing?.product_desc || '').trim().slice(0, 200);
+        let note = String(data.note || '').slice(0, 1000);
+        let category = String(data.category || '').trim().slice(0, 60);
+
+        if (!category || category === '未分类' || /\*{2,}/.test(merchant) || /^(美团平台商户|美团|大众点评|北京三快在线科技有限公司|收钱吧|拉卡拉|富友支付|银联商户|抖音生活服务商家|抖音电商商家|小红书)$/.test(merchant)) {
+            const deconstructed = deconstructTransaction({ merchant, product_desc, note, flow, rawCategory: category });
+            merchant = deconstructed.merchant;
+            product_desc = deconstructed.product_desc;
+            if (!category || category === '未分类') category = deconstructed.category;
+        }
+        if (!category) category = guessCategorySmart({ merchant, product_desc, note, flow });
         if (refund_of) {
             const original = await get("SELECT * FROM money_records WHERE id = ? AND deleted_at IS NULL AND flow = 'expense' AND status = 'confirmed'", [refund_of]);
             if (!original || original.currency !== currency || (original.account_id || null) !== account_id) throw fail('退款必须关联相同账户、相同币种的支出');
@@ -116,17 +158,17 @@ function createFinanceService(db) {
         if (original_currency && (!original_amount_minor || original_amount_minor <= 0)) throw fail('请同时填写原始币种和原始金额');
         return {
             id: String(data.id || randomUUID()).slice(0, 100), flow, amount: minor == null ? 0 : minor / 10 ** CURRENCIES[currency], amount_minor: minor,
-            currency, date, category, note: String(data.note || '').slice(0, 1000), merchant: String(data.merchant || '').trim().slice(0, 100),
+            currency, date, category, note: note.slice(0, 1000), merchant: merchant.slice(0, 100),
             account_id, transfer_account_id, destination_amount_minor, refund_of, source: String(data.source || 'manual').slice(0, 40),
             external_id: String(data.external_id || '').trim().slice(0, 120), status,
-            warnings: JSON.stringify(Array.isArray(data.warnings) ? data.warnings.map(String).slice(0, 12) : []), raw_text: String(data.raw_text || '').slice(0, 20000),
+            warnings: JSON.stringify(warningsList.map(String).slice(0, 12)), raw_text: String(data.raw_text || '').slice(0, 20000),
             duplicate_of: data.duplicate_of || null, updated_at: new Date().toISOString(), original_currency, original_amount_minor,
             source_app: String(data.source_app || '').trim().slice(0, 100), captured_at: data.captured_at || null,
             parse_method: ['rule', 'deepseek', 'review'].includes(data.parse_method) ? data.parse_method : '',
             payment_method: String(data.payment_method || existing?.payment_method || '').trim().slice(0, 100),
             order_status: String(data.order_status || existing?.order_status || '').trim().slice(0, 50),
             merchant_order_id: String(data.merchant_order_id || existing?.merchant_order_id || '').trim().slice(0, 120),
-            product_desc: String(data.product_desc || existing?.product_desc || '').trim().slice(0, 200),
+            product_desc: product_desc.slice(0, 200),
             discount_info: String(data.discount_info || existing?.discount_info || '').trim().slice(0, 200)
         };
     }
@@ -199,10 +241,16 @@ function createFinanceService(db) {
     });
     const ingest = inputs => serial(async () => {
         if (!Array.isArray(inputs) || !inputs.length || inputs.length > 500) throw fail('一次需要提交 1–500 条记录');
+        await enrichTransactionsBatchAI(inputs);
         await run('BEGIN IMMEDIATE');
         try {
             const results = [];
-            for (const row of inputs) results.push(await saveInternal(row, true));
+            for (let row of inputs) {
+                if (row.flow === 'transfer' && (!row.account_id || !row.transfer_account_id) && row.status === 'confirmed') {
+                    row = { ...row, status: 'needs_review', warnings: [...(row.warnings || []), '转账流水需核对转出和转入账户'] };
+                }
+                results.push(await saveInternal(row, true));
+            }
             await run('COMMIT');
             return { results, inserted: results.filter(r => !r.duplicate && !r.updated).length, updated: results.filter(r => r.updated).length, duplicates: results.filter(r => r.duplicate).length, review: results.filter(r => !r.duplicate && r.record.status === 'needs_review').length };
         } catch (e) { await run('ROLLBACK'); throw e; }
@@ -212,7 +260,22 @@ function createFinanceService(db) {
         const account = input.account_id ? await get('SELECT * FROM finance_accounts WHERE id = ?', [input.account_id]) : null;
         if (input.account_id && !account) throw fail('账户不存在');
         const options = { ...input, currency: currencyCode(input.currency) || account?.currency };
-        const result = input.buffer != null ? parseStatementBuffer(input.buffer, options) : input.csv != null ? csvCandidates(input.csv, options) : { rows: [{ ...(await parseBillTextSmart(input.text, options)), account_id: input.account_id || null, idempotency_key: input.idempotency_key, source_app: input.source_app || '', captured_at: input.captured_at || null }] };
+        let buffer = input.buffer;
+        if (typeof buffer === 'string') {
+            const clean = buffer.replace(/^data:.*?;base64,/, '').trim();
+            buffer = Buffer.from(clean, 'base64');
+        }
+        const isBinaryExcel = typeof input.csv === 'string' && (input.csv.startsWith('PK\x03\x04') || input.csv.startsWith('\xD0\xCF\x11\xE0'));
+        const result = buffer != null 
+            ? parseStatementBuffer(buffer, options) 
+            : isBinaryExcel 
+            ? parseStatementBuffer(Buffer.from(input.csv, 'binary'), options) 
+            : input.csv != null 
+            ? csvCandidates(input.csv, options) 
+            : { rows: [{ ...(await parseBillTextSmart(input.text, options)), account_id: input.account_id || null, idempotency_key: input.idempotency_key, source_app: input.source_app || '', captured_at: input.captured_at || null }] };
+        if (result.rows && result.rows.length > 1) {
+            await enrichTransactionsBatchAI(result.rows);
+        }
         const rules = await all('SELECT * FROM finance_merchant_rules');
         for (const row of result.rows) {
             const rule = rules.find(rule => rule.merchant_key === merchantKey(row.merchant));
@@ -304,8 +367,52 @@ function createFinanceService(db) {
         await run('UPDATE finance_preferences SET default_currency = ?, display_currency = ?, budgets = ?, rates = ? WHERE id = 1', [currency, display_currency, JSON.stringify(budgets), JSON.stringify(rates)]);
         return preferences();
     });
+    const recleanTransactions = () => serial(async () => {
+        const records = await all("SELECT * FROM money_records WHERE deleted_at IS NULL");
+        const candidates = records.map(r => {
+            const rawFields = extractRawRecordFields(r);
+            const deconstructed = deconstructTransaction(rawFields);
+            return {
+                id: r.id,
+                origMerchant: r.merchant || '',
+                origProduct: r.product_desc || '',
+                origCategory: r.category || '',
+                merchant: deconstructed.merchant || r.merchant || '',
+                product_desc: deconstructed.product_desc ?? (r.product_desc || ''),
+                category: (deconstructed.category && deconstructed.category !== '未分类') ? deconstructed.category : (r.category || '未分类'),
+                flow: r.flow,
+                note: rawFields.note
+            };
+        });
+        await enrichTransactionsBatchAI(candidates);
+        let updatedCount = 0;
+        await run('BEGIN IMMEDIATE');
+        try {
+            for (const item of candidates) {
+                const changedMerchant = item.merchant && item.merchant !== item.origMerchant;
+                const changedProduct = item.product_desc !== item.origProduct;
+                const changedCategory = item.category && item.category !== '未分类' && item.category !== item.origCategory;
+
+                if (changedMerchant || changedProduct || changedCategory) {
+                    const newMerchant = changedMerchant ? item.merchant : item.origMerchant;
+                    const newProduct = changedProduct ? item.product_desc : item.origProduct;
+                    const newCategory = changedCategory ? item.category : item.origCategory;
+                    await run(
+                        "UPDATE money_records SET merchant = ?, product_desc = ?, category = ?, updated_at = ? WHERE id = ?",
+                        [newMerchant, newProduct, newCategory, new Date().toISOString(), item.id]
+                    );
+                    updatedCount++;
+                }
+            }
+            await run('COMMIT');
+            return { total: records.length, updated: updatedCount };
+        } catch (e) {
+            await run('ROLLBACK');
+            throw e;
+        }
+    });
     const email = createFinanceEmailService(db, { ingest, transactions, accounts });
-    return { ready, preferences, transactions, accounts, save, ingest, preview, remove, merge, saveAccount, savePreferences, email,
+    return { ready, preferences, transactions, accounts, save, ingest, preview, remove, merge, saveAccount, savePreferences, email, recleanTransactions, get, all, run,
         async bootstrap() { const [p, a, t] = await Promise.all([preferences(), accounts(), transactions()]); return { preferences: p, accounts: a, transactions: t, currencies: CURRENCIES, rates: p.rates }; } };
 }
 module.exports = { createFinanceService };

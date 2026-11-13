@@ -60,8 +60,9 @@ test('AI timeout, malformed output and unsupported evidence leave an editable dr
 
 test('AI cannot invent a currency from the app name or turn a balance into payment', async t => {
     const f = await fixture(t);
-    const ambiguous = await collect(f, input({ body: 'Debit booked: $18.60', idempotency_key: 'dollar-only' }), async () => interpretation({ amount_text: 'Debit booked: $18.60', currency_text: null, merchant: '', transaction_text: 'Debit booked: $18.60' }));
-    assert.equal(ambiguous.record.status, 'needs_review');
+    // A bare "$" now defaults to SGD (owner in Singapore) instead of blocking for review.
+    const dollar = await collect(f, input({ body: 'Debit booked: $18.60', idempotency_key: 'dollar-only' }), async () => interpretation({ amount_text: 'Debit booked: $18.60', currency_text: null, merchant: '', transaction_text: 'Debit booked: $18.60' }));
+    assert.equal(dollar.record.currency, 'SGD');
     const text = 'Account activity\nAvailable balance SGD 900.00';
     const result = verifyInterpretation({ text }, interpretation({ amount: '900.00', amount_text: 'SGD 900.00', transaction_text: 'Available balance SGD 900.00' }));
     assert.equal(result.kind, 'unresolved');

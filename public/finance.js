@@ -8,7 +8,7 @@
   const statusNames = { confirmed: '已确认', needs_review: '待确认', pending: '待入账', excluded: '不计入' };
   const sourceNames = { notification: '通知自动收集', ocr: '截图补录', wallet: 'Apple Pay', statement: '账单导入', manual: '手动', shortcut: '快捷指令' };
   const parserNames = { rule: '规则识别', deepseek: 'DeepSeek 补识别', review: '解析待核对' };
-  const categories = ['未分类', '吃饭', '交通', '日用', '购物', '娱乐', '房租', '学习', '看病', '旅行', '手续费', '工资', '其他收入', '账户转账', '其他'];
+  const categories = ['未分类', '吃饭', '交通', '日用', '购物', '住宿', '娱乐', '房租', '学习', '看病', '理财', '旅行', '手续费', '工资', '其他收入', '账户转账', '其他'];
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const localDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const DEFAULT_RATES = { CNY: 1.0, SGD: 5.35, MYR: 1.62, USD: 7.20, EUR: 7.80, GBP: 9.35, HKD: 0.92, JPY: 0.048, AUD: 4.70 };
@@ -36,7 +36,7 @@
   let refreshPromise = null;
   root.setAttribute('data-user-content', 'true');
   root.innerHTML = `
-    <div class="finance-toolbar"><div><p class="eyebrow">日常收支</p><h2>把钱花得明白</h2><p id="financeSync" class="mini-note" role="status">正在读取账目…</p></div><button type="button" class="btn ghost" data-finance="refresh">刷新</button></div>
+    <div class="finance-toolbar"><div><p class="eyebrow">日常收支</p><h2>把钱花得明白</h2><p id="financeSync" class="mini-note" role="status">正在读取账目…</p></div><div style="display:flex;gap:8px;align-items:center;"><button type="button" class="btn ghost compact" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button type="button" class="btn ghost compact" data-finance="refresh">刷新</button></div></div>
     <div id="financeMessage" class="finance-message" role="status" aria-live="polite" hidden></div>
     <div id="financeOutbox" hidden></div>
     <div class="finance-filters">
@@ -78,19 +78,7 @@
             </div>
             <button type="button" class="btn ghost compact" id="btnEmailSyncNow" style="font-size:0.8rem;">🔄 检查新账单</button>
           </div>
-          <div id="emailPendingZipAlert" style="display:none; background:rgba(37,99,235,0.08); border:1px solid rgba(37,99,235,0.25); border-radius:10px; padding:12px 16px; margin: 10px 0;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-              <div>
-                <div style="font-weight:600; color:#1d4ed8; font-size:0.9rem; display:flex; align-items:center; gap:6px;">
-                  <span>📬</span> 检测到新账单：<span id="pendingZipName"></span>
-                </div>
-                <div style="font-size:0.8rem; color:#475569; margin-top:3px;">
-                  支付宝/微信已发送 6 位解压码至手机 App 消息，输入后即可直接解压入库。
-                </div>
-              </div>
-              <button type="button" class="btn primary compact" id="btnShowUnlockModal" style="padding:6px 14px; font-size:0.85rem;">输入解压码</button>
-            </div>
-          </div>
+          <div id="emailPendingZipsContainer"></div>
           <div id="emailSyncStatusMsg" class="mini-note" style="color:#64748b;">
             已绑定邮箱：user@example.com · 后台每 2 小时自动检查一次
           </div>
@@ -98,11 +86,11 @@
         <article class="panel"><div class="panel-head"><h2>付款补录</h2><span class="mini-note">通知自动收集 · 截图补漏</span></div><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
           <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
             <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
-            <details class="finance-details"><summary>导入银行账单 CSV / TSV</summary><label class="field"><span>文件编码</span><select name="encoding"><option value="utf-8">UTF-8（常见英文账单）</option><option value="gb18030">GB18030（部分中文账单）</option></select></label><label class="field"><span>选择文件，最多 500 条 / 1MB</span><input type="file" name="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label><div class="form-row"><label class="field"><span>日期格式</span><select name="date_format"><option value="DMY">日/月/年（新加坡常见）</option><option value="MDY">月/日/年</option></select></label><label class="field"><span>无收支列时，正数表示</span><select name="positive_flow"><option value="">待确认</option><option value="expense">支出</option><option value="income">收入</option></select></label></div><div id="financeMapping"></div><p class="mini-note">支持通用列名和自定义列映射。PDF 请先导出或转换为带列名的 CSV；不同银行模板需用真实文件核对。</p></details>
+            <details class="finance-details"><summary>导入账单文件 (微信/支付宝/银行 CSV & XLSX)</summary><label class="field"><span>文件编码 (仅 CSV)</span><select name="encoding"><option value="utf-8">UTF-8（常见英文/微信）</option><option value="gb18030">GB18030（支付宝/部分中文）</option></select></label><label class="field"><span>选择文件（支持 .csv / .xlsx / .xls，最大 10MB）</span><input type="file" name="file" accept=".csv,.tsv,.xlsx,.xls,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label><div class="form-row"><label class="field"><span>日期格式</span><select name="date_format"><option value="DMY">日/月/年（新加坡常见）</option><option value="MDY">月/日/年</option></select></label><label class="field"><span>无收支列时，正数表示</span><select name="positive_flow"><option value="">待确认</option><option value="expense">支出</option><option value="income">收入</option></select></label></div><div id="financeMapping"></div><p class="mini-note">原生支持微信支付生成的 .xlsx 流水文件及支付宝 .csv 账单文件，自动识别列名与表头信息。</p></details>
             <button class="btn ghost" type="submit">识别并预览</button>
           </form><div id="financePreview"></div>
         </article>
-        <article class="panel"><div class="panel-head"><h2>流水</h2><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
+        <article class="panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
         <article class="panel"><div class="panel-head"><h2>消费分类</h2><span class="mini-note">全币种折算统计</span></div><div id="financeCategoriesChart"></div></article>
       </div>
     </div>
@@ -128,11 +116,12 @@
     </details>
     <details class="panel finance-details"><summary>接入 iPhone：通知为主，截图补录</summary><p id="financeConnection" class="mini-note"></p><p>iOS 27：设置“收到通知”自动化，选择微信、支付宝或银行 App，把通知文字发送到工作台。是否能采集付款取决于对应 App 实际提供的通知内容，需要先测试。iOS 26 或更早先用 Wallet 交易或银行短信自动化。</p><code class="finance-endpoint">${esc(location.origin)}/api/shortcut/bill</code><p class="mini-note">方法 POST；Content-Type: application/json；Authorization: Bearer 你的设备凭证。每条通知生成 UUID 作为 Idempotency-Key，失败重试沿用 UUID 和首次 received_at。</p><pre class="finance-example">${esc(JSON.stringify({ source: 'notification', app: '通知来源 App 变量', title: '通知标题变量', subtitle: '通知副标题变量', body: '通知正文变量', received_at: '收到通知时的 ISO 8601 时间，含时区', account_id: '对应账户 ID（见上方）' }, null, 2))}</pre><p class="mini-note">常见通知先用规则直接记账；陌生格式由 DeepSeek 补识别，仍不明确才进入待确认。缺商户先记录明确金额，分类可留未分类。截图补录：轻点背面触发“截屏 → 提取文字 → 上传”，发送 text、account_id 和 source: ocr。网页不能代替手机自动化，服务器凭证就绪也不代表手机已接通。</p></details>
     <div id="emailUnlockModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:99999; align-items:center; justify-content:center;">
-      <div style="background:var(--card-bg, #ffffff); color:var(--text, #0f172a); border-radius:14px; width:90%; max-width:380px; padding:22px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.25);">
-        <h3 style="margin-top:0; margin-bottom:8px; font-size:1.1rem;">输入账单解压码</h3>
-        <p style="font-size:0.82rem; color:#64748b; margin-bottom:16px;">
-          请输入手机支付宝或微信服务号通知里的 6 位数字解压码：
+      <div style="background:var(--card-bg, #ffffff); color:var(--text, #0f172a); border-radius:14px; width:90%; max-width:400px; padding:22px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.25);">
+        <h3 id="emailUnlockModalTitle" style="margin-top:0; margin-bottom:8px; font-size:1.1rem;">输入账单解压码</h3>
+        <p id="emailUnlockModalDesc" style="font-size:0.84rem; color:#64748b; margin-bottom:12px; line-height:1.5;">
+          请输入 6 位解压码：
         </p>
+        <div id="emailUnlockModalFile" style="font-size:0.8rem; color:#0284c7; background:rgba(2,132,199,0.08); padding:6px 10px; border-radius:6px; margin-bottom:14px; word-break:break-all;"></div>
         <input type="text" id="emailUnlockPasswordInput" maxlength="16" placeholder="例如：123456" style="width:100%; font-size:1.2rem; letter-spacing:4px; text-align:center; padding:10px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:16px; box-sizing:border-box;">
         <div style="display:flex; justify-content:flex-end; gap:8px;">
           <button type="button" class="btn ghost compact" id="btnCancelUnlockModal">取消</button>
@@ -144,13 +133,19 @@
   const entry = root.querySelector('#financeEntry'), importForm = root.querySelector('#financeImport');
   function message(text, error = false) { const el = root.querySelector('#financeMessage'); el.hidden = false; el.className = `finance-message ${error ? 'error' : ''}`; el.textContent = text; }
   async function api(path, body, method = 'POST') {
-    const response = await fetch(`/api${path}`, { method: body === undefined ? 'GET' : method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000) });
+    const timeoutMs = path.includes('/email/sync') ? 60000 : 25000;
+    const response = await fetch(`/api${path}`, { method: body === undefined ? 'GET' : method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(timeoutMs) });
     const result = await response.json();
     if (!response.ok) throw Object.assign(new Error(result.error || '请求失败'), { http: response.status });
     return result;
   }
   function storeOutbox() { localStorage.setItem('finance-outbox-v1', JSON.stringify(outbox)); }
-  function notifyLegacy() { window.dispatchEvent(new CustomEvent('finance:updated', { detail: { transactions: data.transactions, preferences: data.preferences } })); }
+  function notifyLegacy() {
+    window.dispatchEvent(new CustomEvent('finance:updated', { detail: { transactions: data.transactions, preferences: data.preferences } }));
+    if (typeof window.renderDashboard === 'function') {
+      try { window.renderDashboard(); } catch (_) {}
+    }
+  }
   function setDisplayCurrency(cur) {
     if (!currencies[cur]) return;
     localStorage.setItem('atom_display_currency', cur);
@@ -170,6 +165,23 @@
       btn.classList.toggle('active', btn.dataset.currency === cur);
     });
   }
+  // When the home-screen app is opened right after a phone capture that needs
+  // review, land directly on the 记账 view with the 待确认 filter (once per record).
+  function jumpToFreshReview() {
+    try {
+      const seen = new Set(JSON.parse(localStorage.getItem('finance-review-seen') || '[]'));
+      const fresh = data.transactions.filter(r => r.status === 'needs_review' && ['ocr', 'notification', 'shortcut'].includes(r.source) && !seen.has(r.id)
+        && Date.now() - Date.parse(String(r.created_at || '').replace(' ', 'T') + 'Z') < 10 * 60 * 1000);
+      if (!fresh.length) return;
+      fresh.forEach(r => seen.add(r.id));
+      localStorage.setItem('finance-review-seen', JSON.stringify([...seen].slice(-200)));
+      if (location.hash !== '#money') location.hash = 'money';
+      const status = root.querySelector('#financeStatus');
+      if (status) { status.value = 'needs_review'; render(); }
+      setTimeout(() => root.querySelector('#financeList')?.scrollIntoView({ behavior: 'smooth' }), 300);
+      message(`有 ${fresh.length} 笔刚收集的账目需要核对`);
+    } catch { /* never block the ledger */ }
+  }
   async function refresh() {
     if (refreshPromise) return refreshPromise;
     refreshPromise = (async () => {
@@ -183,7 +195,7 @@
           root.querySelector('#financePreferences').elements.default_currency.value = next.preferences.default_currency || 'CNY';
           loaded = true;
         }
-        render(); updateAccountSelects(); notifyLegacy(); loadEmailStatus();
+        render(); updateAccountSelects(); notifyLegacy(); loadEmailStatus(); jumpToFreshReview();
         root.querySelector('#financeSync').textContent = `已同步 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
       } catch (e) { root.querySelector('#financeSync').textContent = loaded ? '同步失败，保留上次账目；可重试' : '暂时无法读取账目，请检查连接后刷新'; message(e.message, true); }
       finally { refreshPromise = null; }
@@ -193,15 +205,49 @@
   async function loadEmailStatus() {
     try {
       const cfg = await api('/finance/email/config');
-      const alertEl = root.querySelector('#emailPendingZipAlert');
-      const nameEl = root.querySelector('#pendingZipName');
+      const container = root.querySelector('#emailPendingZipsContainer');
       const msgEl = root.querySelector('#emailSyncStatusMsg');
-      if (alertEl && nameEl) {
-        if (cfg.has_pending_zip) {
-          alertEl.style.display = 'block';
-          nameEl.textContent = cfg.pending_zip_info?.filename || '账单压缩包.zip';
+
+      if (container) {
+        const pendingList = cfg.pending_zips || (cfg.has_pending_zip && cfg.pending_zip_info ? [cfg.pending_zip_info] : []);
+        if (pendingList.length > 0) {
+          container.innerHTML = pendingList.map(item => {
+            const isWechat = item.channel === 'wechat' || /wechat|微信|tenpay/i.test(item.filename || '') || /微信/i.test(item.subject || '');
+            const isAlipay = item.channel === 'alipay' || /alipay|支付宝/i.test(item.filename || '') || /支付宝/i.test(item.subject || '') || !isWechat;
+            const themeColor = isWechat ? '#16a34a' : '#2563eb';
+            const themeBg = isWechat ? 'rgba(22, 163, 74, 0.08)' : 'rgba(37, 99, 235, 0.08)';
+            const themeBorder = isWechat ? 'rgba(22, 163, 74, 0.25)' : 'rgba(37, 99, 235, 0.25)';
+            const title = isWechat ? '【微信支付】待解压账单' : isAlipay ? '【支付宝】待解压账单' : '【待解压账单】';
+            const hint = isWechat 
+              ? '微信支付公众号服务通知中已发送解压码' 
+              : '手机支付宝 App「消息」已收到 6 位解压码';
+            const btnText = isWechat ? '🔑 输入微信解压码' : '🔑 输入支付宝解压码';
+            const channelKey = isWechat ? 'wechat' : 'alipay';
+
+            return `
+              <div class="pending-zip-card" style="background:${themeBg}; border:1px solid ${themeBorder}; border-radius:10px; padding:12px 16px; margin: 10px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                  <div>
+                    <div style="font-weight:600; color:${themeColor}; font-size:0.92rem; display:flex; align-items:center; gap:6px;">
+                      <span>${isWechat ? '💬' : '💳'}</span> ${title}：<span style="font-weight:500; color:inherit;">${esc(item.filename || '账单.zip')}</span>
+                    </div>
+                    <div style="font-size:0.8rem; color:#64748b; margin-top:3px;">
+                      ${hint}${item.received_at ? ` · 接收时间：${esc(item.received_at.slice(0, 16).replace('T', ' '))}` : ''}
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" class="btn compact btn-pending-unlock" style="background:${themeColor}; color:#fff; border-color:${themeColor}; font-size:0.85rem; padding:6px 14px;" 
+                      data-id="${esc(item.id || '')}" data-channel="${channelKey}" data-filename="${esc(item.filename || '')}">
+                      ${btnText}
+                    </button>
+                    ${item.id && item.id !== 'legacy' ? `<button type="button" class="btn ghost compact btn-pending-dismiss" data-id="${esc(item.id)}" style="font-size:0.8rem; padding:6px 10px;">忽略</button>` : ''}
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
         } else {
-          alertEl.style.display = 'none';
+          container.innerHTML = '';
         }
       }
       if (msgEl && cfg.last_sync_message) {
@@ -234,7 +280,7 @@
     const account = root.querySelector('#financeAccountFilter').value;
     const status = root.querySelector('#financeStatus').value;
     const query = root.querySelector('#financeSearch').value.toLowerCase();
-    return data.transactions.filter(t => (status === 'needs_review' || (!month || t.date.startsWith(month))) && (!account || t.account_id === account || t.transfer_account_id === account) && (!status || t.status === status) && `${t.merchant} ${t.note} ${t.external_id} ${t.category}`.toLowerCase().includes(query));
+    return data.transactions.filter(t => (status === 'needs_review' || (!month || t.date.startsWith(month))) && (!account || t.account_id === account || t.transfer_account_id === account) && (!status || t.status === status) && `${t.merchant} ${t.product_desc || ''} ${t.note} ${t.external_id} ${t.category}`.toLowerCase().includes(query));
   }
   function rowHTML(t) {
     const displayCurrency = getDisplayCurrency();
@@ -255,7 +301,9 @@
         amountHtml = `${esc(sign + origFormatted)}`;
       }
     }
-    return `<div class="finance-row"><div class="finance-row-head"><strong>${esc(t.merchant || t.note || t.category || '交易对象待补')}</strong><span class="finance-amount ${esc(t.flow)}">${amountHtml}</span></div><p class="mini-note">${esc(t.date)} · ${esc(flowNames[t.flow])} · ${esc(t.category)} · ${esc(accountName(t.account_id))}<span class="finance-badge ${esc(t.status)}">${esc(statusNames[t.status])}</span></p>${target ? `<p class="mini-note">→ ${esc(target.name)} · ${esc(format(t.destination_amount_minor, target.currency))}</p>` : ''}${t.note && t.merchant ? `<p class="mini-note">${esc(t.note)}</p>` : ''}${warning}<div class="finance-row-actions"><button type="button" class="btn ghost compact" data-finance="edit" data-id="${esc(t.id)}">${t.status === 'needs_review' ? '核对并确认' : '编辑'}</button>${t.flow === 'expense' && t.status === 'confirmed' ? `<button type="button" class="btn ghost compact" data-finance="refund" data-id="${esc(t.id)}">记退款</button>` : ''}${t.duplicate_of && t.status === 'needs_review' ? `<button type="button" class="btn ghost compact" data-finance="merge" data-id="${esc(t.id)}">合并到已有记录</button>` : ''}<button type="button" class="btn ghost compact" data-finance="delete" data-id="${esc(t.id)}">删除</button><span class="mini-note">${esc(sourceNames[t.source] || t.source || '手动')}${t.source_app ? ` · ${esc(t.source_app)}` : ''}${t.parse_method ? ` · ${esc(parserNames[t.parse_method] || t.parse_method)}` : ''}</span></div></div>`;
+    const discountTag = t.discount_info ? `<span class="finance-badge" style="background:#fee2e2;color:#b91c1c;margin-left:6px;" title="优惠金额">省 ¥${esc(t.discount_info)}</span>` : '';
+    const productLine = t.product_desc && t.product_desc !== t.merchant ? `<p class="finance-item-desc">📦 ${esc(t.product_desc)}${discountTag}</p>` : (discountTag ? `<p class="mini-note">${discountTag}</p>` : '');
+    return `<div class="finance-row"><div class="finance-row-head"><strong>${esc(t.merchant || t.note || t.category || '交易对象待补')}</strong><span class="finance-amount ${esc(t.flow)}">${amountHtml}</span></div>${productLine}<p class="mini-note">${esc(t.date)} · ${esc(flowNames[t.flow])} · ${esc(t.category)} · ${esc(accountName(t.account_id))}<span class="finance-badge ${esc(t.status)}">${esc(statusNames[t.status])}</span></p>${target ? `<p class="mini-note">→ ${esc(target.name)} · ${esc(format(t.destination_amount_minor, target.currency))}</p>` : ''}${t.note && t.merchant && t.note !== t.product_desc ? `<p class="mini-note">${esc(t.note)}</p>` : ''}${warning}<div class="finance-row-actions"><button type="button" class="btn ghost compact" data-finance="edit" data-id="${esc(t.id)}">${t.status === 'needs_review' ? '核对并确认' : '编辑'}</button>${t.flow === 'expense' && t.status === 'confirmed' ? `<button type="button" class="btn ghost compact" data-finance="refund" data-id="${esc(t.id)}">记退款</button>` : ''}${t.duplicate_of && t.status === 'needs_review' ? `<button type="button" class="btn ghost compact" data-finance="merge" data-id="${esc(t.id)}">合并到已有记录</button>` : ''}<button type="button" class="btn ghost compact" data-finance="delete" data-id="${esc(t.id)}">删除</button><span class="mini-note">${esc(sourceNames[t.source] || t.source || '手动')}${t.source_app ? ` · ${esc(t.source_app)}` : ''}${t.parse_method ? ` · ${esc(parserNames[t.parse_method] || t.parse_method)}` : ''}</span></div></div>`;
   }
   function render() {
     const displayCurrency = getDisplayCurrency();
@@ -401,8 +449,28 @@
     try {
       const file = importForm.elements.file.files[0];
       const body = Object.fromEntries(new FormData(importForm)); delete body.file; delete body.encoding;
-      if (file) { if (file.size > 1000000) throw new Error('文件请控制在 1MB 内'); csvText = new TextDecoder(importForm.elements.encoding.value).decode(await file.arrayBuffer()); body.csv = csvText; delete body.text; }
-      else if (!body.text.trim()) throw new Error('请粘贴交易文字或选择 CSV 文件');
+      if (file) {
+        if (file.size > 10000000) throw new Error('文件请控制在 10MB 内');
+        const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+        const arrayBuf = await file.arrayBuffer();
+        if (isExcel) {
+          const bytes = new Uint8Array(arrayBuf);
+          let binary = '';
+          const chunk = 8192;
+          for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+          }
+          body.buffer = btoa(binary);
+          body.filename = file.name;
+          delete body.csv;
+          delete body.text;
+        } else {
+          csvText = new TextDecoder(importForm.elements.encoding.value).decode(arrayBuf);
+          body.csv = csvText;
+          delete body.text;
+        }
+      }
+      else if (!body.text.trim()) throw new Error('请粘贴交易文字或选择账单文件 (CSV/XLSX)');
       const maps = root.querySelectorAll('[data-map]'); if (maps.length) body.mapping = Object.fromEntries(Array.from(maps).map(s => [s.dataset.map, Number(s.value)]));
       previewRequest = body; const result = await api('/finance/import/preview', body); renderPreview(result); message(result.mapping_required ? '请先指定账单的日期和金额列' : '识别完成，请核对预览');
     } catch (e) { message(e.message, true); } finally { busy = false; }
@@ -449,13 +517,59 @@
       btn.disabled = false; btn.textContent = '🔄 检查新账单';
     }
   });
-  root.querySelector('#btnShowUnlockModal')?.addEventListener('click', () => {
-    const modal = root.querySelector('#emailUnlockModal');
-    if (modal) {
-      modal.style.display = 'flex';
-      root.querySelector('#emailUnlockPasswordInput')?.focus();
+  let activePendingZip = null;
+  root.addEventListener('click', async e => {
+    const unlockBtn = e.target.closest('.btn-pending-unlock');
+    if (unlockBtn) {
+      const id = unlockBtn.dataset.id;
+      const channel = unlockBtn.dataset.channel;
+      const filename = unlockBtn.dataset.filename;
+      activePendingZip = { id, channel, filename };
+
+      const modal = root.querySelector('#emailUnlockModal');
+      const titleEl = root.querySelector('#emailUnlockModalTitle');
+      const descEl = root.querySelector('#emailUnlockModalDesc');
+      const fileEl = root.querySelector('#emailUnlockModalFile');
+      const submitBtn = root.querySelector('#btnSubmitUnlockModal');
+
+      if (channel === 'wechat') {
+        if (titleEl) titleEl.textContent = '🔑 输入微信支付账单解压码';
+        if (descEl) descEl.textContent = '请打开手机「微信」App ➜ 查看「微信支付」官方服务通知中收到的 6 位解压码：';
+        if (submitBtn) submitBtn.textContent = '立即解压微信账单';
+      } else if (channel === 'alipay') {
+        if (titleEl) titleEl.textContent = '🔑 输入支付宝账单解压码';
+        if (descEl) descEl.textContent = '请打开手机「支付宝」App ➜ 底部「消息」➜ 查看「账单文件已生成」通知中的 6 位解压码：';
+        if (submitBtn) submitBtn.textContent = '立即解压支付宝账单';
+      } else {
+        if (titleEl) titleEl.textContent = '🔑 输入账单解压码';
+        if (descEl) descEl.textContent = '请输入该账单压缩包的 6 位解压密码：';
+        if (submitBtn) submitBtn.textContent = '立即解压入账';
+      }
+      if (fileEl) fileEl.textContent = `待解压文件：${filename}`;
+
+      if (modal) {
+        modal.style.display = 'flex';
+        const input = root.querySelector('#emailUnlockPasswordInput');
+        if (input) { input.value = ''; input.focus(); }
+      }
+      return;
+    }
+
+    const dismissBtn = e.target.closest('.btn-pending-dismiss');
+    if (dismissBtn) {
+      const id = dismissBtn.dataset.id;
+      if (confirm('确定要忽略此待解压账单吗？')) {
+        try {
+          await api(`/finance/email/pending/${encodeURIComponent(id)}`, {}, 'DELETE');
+          await loadEmailStatus();
+        } catch (err) {
+          message(err.message, true);
+        }
+      }
+      return;
     }
   });
+
   root.querySelector('#btnCancelUnlockModal')?.addEventListener('click', () => {
     const modal = root.querySelector('#emailUnlockModal');
     if (modal) modal.style.display = 'none';
@@ -467,10 +581,15 @@
     const btn = root.querySelector('#btnSubmitUnlockModal');
     btn.disabled = true; btn.textContent = '解压中...';
     try {
-      const res = await api('/finance/email/unlock', { password: pwd });
+      const res = await api('/finance/email/unlock', {
+        id: activePendingZip?.id,
+        channel: activePendingZip?.channel,
+        password: pwd
+      });
       message(res.message);
       root.querySelector('#emailUnlockModal').style.display = 'none';
       if (input) input.value = '';
+      await loadEmailStatus();
       await refresh();
     } catch (e) {
       message(e.message, true);
@@ -492,6 +611,21 @@
       if (action === 'delete') await remove(id);
       if (action === 'merge' && confirm('确认这是同一笔交易？合并后保留已有流水及导入去重信息。')) { await api(`/finance/transactions/${encodeURIComponent(id)}/merge`, { target_id: row.duplicate_of }); await refresh(); message('已合并，收支只计算一次'); }
       if (action === 'export') exportCSV();
+      if (action === 'reclean') {
+        button.disabled = true;
+        const origText = button.textContent;
+        button.textContent = '⏳ 整理中...';
+        try {
+          const res = await api('/finance/transactions/reclean', { method: 'POST' });
+          await refresh();
+          message(res.updated > 0 ? `✨ 智能整理完成：已识别并优化 ${res.updated} 笔交易的商户与分类！` : `✨ 已检查全部 ${res.total} 笔流水，当前商户与分类均已是最优状态！`);
+        } catch (err) {
+          message(err.message || '整理失败', true);
+        } finally {
+          button.disabled = false;
+          button.textContent = origText;
+        }
+      }
       if (action === 'retry') await flushOutbox();
       if (action === 'edit-outbox') edit(outbox.find(r => r.id === id));
       if (action === 'reset-account') { const f = root.querySelector('#financeAccountForm'); f.reset(); f.elements.id.value = ''; }
@@ -516,15 +650,28 @@
       const displayCurrency = getDisplayCurrency();
       const month = localDay().slice(0, 7);
       let expense = 0;
-      for (const r of records) {
-        if (r.type === 'money' && r.date && r.date.startsWith(month)) {
-          const d = r.data || {};
-          if (d.status && d.status !== 'confirmed') continue;
-          const raw = Number(d.amount) || 0;
-          const cur = d.currency || 'CNY';
+      // 权威数据源：当后端账目已加载完成时，直接以 data.transactions 为唯一准绳，与记账模块 100% 对齐
+      if (loaded && Array.isArray(data.transactions)) {
+        const monthly = data.transactions.filter(t => t.date && t.date.startsWith(month) && t.status === 'confirmed');
+        for (const t of monthly) {
+          const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
+          const cur = t.currency || 'CNY';
           const conv = convert(raw, cur, displayCurrency);
-          if (d.flow === 'expense') expense += conv;
-          else if (d.flow === 'refund') expense -= conv;
+          if (t.flow === 'expense') expense += conv;
+          else if (t.flow === 'refund') expense -= conv;
+        }
+      } else {
+        const list = Array.isArray(records) ? records : [];
+        for (const r of list) {
+          if (r.type === 'money' && r.date && r.date.startsWith(month)) {
+            const d = r.data || {};
+            if (d.status && d.status !== 'confirmed') continue;
+            const raw = Number(d.amount) || 0;
+            const cur = d.currency || 'CNY';
+            const conv = convert(raw, cur, displayCurrency);
+            if (d.flow === 'expense') expense += conv;
+            else if (d.flow === 'refund') expense -= conv;
+          }
         }
       }
       const budgetMinor = data.preferences?.budgets?.[displayCurrency] || 0;

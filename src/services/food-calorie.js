@@ -6,6 +6,8 @@
  * 3. Dynamic macro & portion calculation (Calories, Protein, Carbs, Fat)
  */
 
+const fs = require('fs');
+const path = require('path');
 const https = require('https');
 const http = require('http');
 const { URL } = require('url');
@@ -170,10 +172,23 @@ function assembleMealData(summary, itemsList, advice) {
   };
 }
 
+function normalizeVisualMetrics(visualMetrics) {
+  if (!visualMetrics || typeof visualMetrics !== 'object') return null;
+  const occPct = visualMetrics.plateOccupancyPct ?? visualMetrics.fillRatio ?? 65;
+  const scale = Number(visualMetrics.scaleFactor) || Math.max(0.75, Math.min(1.35, 0.7 + (occPct / 100) * 0.75));
+  const estGrams = visualMetrics.estimatedTotalGrams ?? Math.round(450 * scale);
+  const vegPct = visualMetrics.vegPct ?? Math.round((visualMetrics.greenRatio ?? 0.25) * 100);
+  const proteinPct = visualMetrics.proteinPct ?? Math.round((visualMetrics.proteinRatio ?? 0.4) * 100);
+  const carbPct = visualMetrics.carbPct ?? Math.round((visualMetrics.carbRatio ?? 0.35) * 100);
+  const warmRedRatio = visualMetrics.warmRedRatio ?? (visualMetrics.proteinRatio ?? 0.3);
+  return { ...visualMetrics, plateOccupancyPct: occPct, estimatedTotalGrams: estGrams, vegPct, proteinPct, carbPct, warmRedRatio, scaleFactor: scale };
+}
+
 /**
  * Heuristic & Nutrition5k Volumetric fallback matching meal based on hints and image pixel segmentation
  */
-function heuristicAnalyze(hint = '', visualMetrics = null) {
+function heuristicAnalyze(hint = '', rawVisualMetrics = null) {
+  const visualMetrics = normalizeVisualMetrics(rawVisualMetrics);
   const cleanHint = (hint || '').toLowerCase();
   let chosenPreset = null;
 
@@ -218,9 +233,10 @@ function heuristicAnalyze(hint = '', visualMetrics = null) {
   return res;
 }
 
-async function analyzeWithDeepSeek({ hint = '', imageBase64 = '', mimeType = 'image/jpeg', visualMetrics = null } = {}) {
+async function analyzeWithDeepSeek({ hint = '', imageBase64 = '', mimeType = 'image/jpeg', visualMetrics: rawVisualMetrics = null, userProfile = null } = {}) {
   const deepseekKey = process.env.DEEPSEEK_API_KEY;
-  if (!deepseekKey || (!hint && !imageBase64 && !visualMetrics)) return null;
+  if (!deepseekKey || (!hint && !imageBase64 && !rawVisualMetrics)) return null;
+  const visualMetrics = normalizeVisualMetrics(rawVisualMetrics);
   const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
 
   try {
@@ -230,19 +246,44 @@ async function analyzeWithDeepSeek({ hint = '', imageBase64 = '', mimeType = 'im
 - 估算餐盘食物总克重: 约 ${visualMetrics.estimatedTotalGrams}g`
       : '';
 
-    const promptText = `请仔细观察并分析这盘食物实拍图片（若有图片）。
+    const prof = userProfile || { height: 180, weight: 80, age: 21, sex: 'male', target: 72, bmr: 1825 };
+    const pHeight = Number(prof.height) || 180;
+    const pWeight = Number(prof.weight) || 80;
+    const pAge = Number(prof.age) || 21;
+    const pTarget = Number(prof.target) || 72;
+    const pSexLabel = prof.sex === 'female' ? '女' : '男';
+    const pBmr = Number(prof.bmr) || Math.round(10 * pWeight + 6.25 * pHeight - 5 * pAge + (prof.sex === 'female' ? -161 : 5));
+    const gapKg = (pWeight - pTarget).toFixed(1);
+    const goalLine = pWeight > pTarget
+      ? `科学目标体重: ${pTarget}kg (距离目标需减脂 ${gapKg}kg)`
+      : (pWeight < pTarget
+        ? `科学目标体重: ${pTarget}kg (距离目标需增肌 ${Math.abs(pWeight - pTarget).toFixed(1)}kg)`
+        : `目标体重: ${pTarget}kg (当前处于维持期)`);
+
+    const userContext = `
+【就餐用户个性化身体档案与目标】：
+- 生理性别: ${pSexLabel} | 年龄: ${pAge}岁
+- 身高: ${pHeight}cm | 当前体重: ${pWeight}kg
+- ${goalLine}
+- 基础代谢率 (BMR): ${pBmr} kcal/天`;
+
+    const promptText = `你是一位顶尖运动营养师与食物多模态视觉识别AI。请仔细观察并分析这盘食物实拍图片（若有图片）。
 ${hint ? `用户补充说明/菜品信息: "${hint}"。` : '用户未提供文字，请完全依靠多模态视觉能力，从图像中精准辨识菜品名称（如：螺蛳粉、牛肉面、黄焖鸡米饭等）！'}${cvContext}
+${userContext}
+
 请估算其具体的组成食材、精准克重(grams)、卡路里(kcal)以及三大营养素(蛋白质、碳水、脂肪，单位克)。
+同时在 "advice" 字段中，不要泛泛而谈，必须结合上面该用户的 ${pHeight}cm / ${pWeight}kg / ${pAge}岁身体画像与 ${pTarget}kg 目标，给出具体的本餐点评、全天热量缺口评估以及下一餐或运动加餐建议！
+
 请务必以纯JSON格式返回，不要包含markdown代码块：
 {
-  "summary": "精确菜品名称（如：柳州螺蛳粉）",
-  "total_calories": 850,
-  "macros": { "protein": 28.0, "carbs": 110.0, "fat": 32.0 },
+  "summary": "精确菜品名称（如：香煎鸡胸肉糙米便当）",
+  "total_calories": 520,
+  "macros": { "protein": 42.0, "carbs": 55.0, "fat": 12.0 },
   "items": [
-    { "name": "干米粉", "portion": "120g", "grams": 120, "calories": 420, "protein": 8.0, "carbs": 92.0, "fat": 1.0, "desc": "米粉主料" },
-    { "name": "炸蛋", "portion": "60g", "grams": 60, "calories": 180, "protein": 8.0, "carbs": 1.0, "fat": 15.0, "desc": "吸油炸蛋" }
+    { "name": "鸡胸肉", "portion": "150g", "grams": 150, "calories": 200, "protein": 38.0, "carbs": 0.0, "fat": 3.8, "desc": "高蛋白主料" },
+    { "name": "糙米饭", "portion": "180g", "grams": 180, "calories": 200, "protein": 4.0, "carbs": 42.0, "fat": 1.0, "desc": "优质慢碳" }
   ],
-  "advice": "针对减脂或增肌的饮食点评与建议"
+  "advice": "结合 180cm/80kg 男生减脂目标的个性化营养点评与缺口建议"
 }`;
 
     // 构建符合 OpenAI / DeepSeek 多模态标准的消息体
@@ -362,10 +403,10 @@ ${hint ? `用户补充说明/菜品信息: "${hint}"。` : '用户未提供文�
 /**
  * Call external Vision AI model if API key exists, otherwise fallback to heuristic
  */
-async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '', visualMetrics = null }) {
+async function analyzeFoodImage({ imageBase64, mimeType = 'image/jpeg', hint = '', visualMetrics = null, userProfile = null }) {
   // 1. 优先使用 DeepSeek-Flash 官方多模态视觉识别能力（支持 image_url 图像直读）
   if (process.env.DEEPSEEK_API_KEY && (imageBase64 || hint)) {
-    const dsResult = await analyzeWithDeepSeek({ hint, imageBase64, mimeType, visualMetrics });
+    const dsResult = await analyzeWithDeepSeek({ hint, imageBase64, mimeType, visualMetrics, userProfile });
     if (dsResult) {
       if (visualMetrics) dsResult.visual_metrics = visualMetrics;
       return dsResult;
