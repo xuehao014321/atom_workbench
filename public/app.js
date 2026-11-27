@@ -1106,8 +1106,8 @@
     const isSubj=d.skip_type==='subjective';
     const overdue=!d.done&&!isSkipped&&record.date<isoDate();
     const title=record.sample?(LANG==='en'&&d.titleEn?d.titleEn:localizedHtml(d.title)):userHtml(d.title);
-    const isAiBrief=d.list==='AI日报'||d.category==='AI日报';
-    const note=isAiBrief?'':(record.sample?localizedHtml(d.note||''):userHtml(d.note||''));
+    const hasNote=Boolean(String(d.note||d.detail||'').trim());
+    const noteFlagHtml=hasNote?'<span class="task-note-flag" title="有备注 · 点击查看详情" aria-label="有备注">📝</span>':'';
     const rowCls=`task-row ${d.done?'done':''} ${isSkipped?`skipped ${isSubj?'skipped-subjective':'skipped-objective'}`:''} ${overdue?'overdue':''}`;
     const checkCls=`check-btn ${d.done?'checked':(isSkipped?'skipped-box':'')}`;
     const checkInner=d.done?icon('i-check'):(isSkipped?(isSubj?'🥀':'🍃'):'');
@@ -1121,7 +1121,7 @@
     }else{
       statusActionHtml=`<button type="button" class="task-status-chip chip-quick-skip" data-action="open-skip-popover" data-id="${record.id}" title="今日不便完成？一键记录原因或顺延">🍃 翻篇▾</button>`;
     }
-    return`<div class="${rowCls}" data-task-id="${record.id}"><button class="${checkCls}" data-action="toggle-task" data-id="${record.id}" aria-label="${t('切换完成状态')}" title="${d.done?'点击取消完成':'点击标记完成'}">${checkInner}</button><span class="task-title" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="点击编辑日程">${title} <i class="list-tag">${localizedHtml(d.list||d.category||'生活')}</i><small>${escapeHtml(formatTaskTime(d))}${note?` · ${note}`:''}${d.remind&&!d.done&&!isSkipped?` · ${t('到时提醒')}`:''}</small></span>${statusActionHtml}<button type="button" class="task-edit-trigger-btn" data-action="edit-task" data-id="${record.id}" title="编辑日程" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.6;display:inline-flex;align-items:center;">✏️</button><span class="priority-flag ${d.priority==='high'?'high':''}"></span>${deletable?`<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button>`:''}</div>`;
+    return`<div class="${rowCls}" data-task-id="${record.id}"><button class="${checkCls}" data-action="toggle-task" data-id="${record.id}" aria-label="${t('切换完成状态')}" title="${d.done?'点击取消完成':'点击标记完成'}">${checkInner}</button><span class="task-title" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="${hasNote?'有备注 · 点击查看或编辑':'点击编辑日程'}">${title}${noteFlagHtml} <i class="list-tag">${localizedHtml(d.list||d.category||'生活')}</i><small>${escapeHtml(formatTaskTime(d))}${d.remind&&!d.done&&!isSkipped?` · ${t('到时提醒')}`:''}</small></span>${statusActionHtml}<button type="button" class="task-edit-trigger-btn" data-action="edit-task" data-id="${record.id}" title="编辑日程" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.6;display:inline-flex;align-items:center;">✏️</button><span class="priority-flag ${d.priority==='high'?'high':''}"></span>${deletable?`<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button>`:''}</div>`;
   }
   function recordRow(record){const meta=TYPE_META[record.type]||TYPE_META.home;const flowClass=record.type==='money'?record.data.flow:'';const editBtn=record.type==='fitness'?`<button type="button" class="task-edit-trigger-btn" data-action="edit-fitness" data-id="${record.id}" title="编辑记录" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.7;display:inline-flex;align-items:center;">✏️</button>`:'';return`<div class="record-row"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span class="record-main"><strong>${recordTitleHtml(record)}</strong><small>${escapeHtml(formatDateHeading(record.date))} · ${recordDetailHtml(record)}</small></span><span class="record-amount ${flowClass}">${escapeHtml(valueFor(record))}</span>${editBtn}<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`;}
 
@@ -1191,7 +1191,9 @@
     badgeEl.textContent = `${prefix} · ${targetDate.slice(5)}`;
     listEl.innerHTML = targetItems.map(r => {
       const title = escapeHtml(r.data?.title || 'AI日报');
-      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="点击查看详细备注或编辑"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-item-tag">AI日报</span></div></div>`;
+      const hasNote = Boolean(String(r.data?.note || r.data?.detail || '').trim());
+      const noteFlag = hasNote ? '<span class="ai-brief-note-flag" title="有详细备注 · 点击查看">📝</span>' : '';
+      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="${hasNote ? '含详细备注 · 点击查看或编辑' : '点击编辑这条 AI 日报'}"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-meta-group">${noteFlag}<span class="ai-brief-item-tag">AI日报</span></span></div></div>`;
     }).join('');
   }
   window.renderDashboard = renderDashboard;
@@ -1973,7 +1975,9 @@
         const stateIcon = d.done ? '<span style="margin-right:2px;">✅</span>' : (isSk ? `<span style="margin-right:2px;">${isSubj ? '🥀' : '🍃'}</span>` : '');
         const stateCls = d.done ? 'is-done' : (isSk ? `is-skipped ${isSubj ? 'is-skipped-subjective' : ''}` : '');
         const tipText = d.done ? `[已完成] ${d.title}` : (isSk ? `[未达成: ${d.skip_reason || '今日翻篇'}] ${d.title}` : d.title);
-        return `<div class="cal-task-pill ${catClass} ${stateCls}" title="${escapeHtml(tipText)}">${stateIcon}${timeBadge}<span class="pill-title-text">${title}</span></div>`;
+        const hasNote = Boolean(String(d.note || d.detail || '').trim());
+        const noteDot = hasNote ? '<span class="pill-note-flag" title="含备注">📝</span>' : '';
+        return `<div class="cal-task-pill ${catClass} ${stateCls}" title="${escapeHtml(tipText)}">${stateIcon}${timeBadge}<span class="pill-title-text">${title}</span>${noteDot}</div>`;
       });
 
       // 合并：纪念日药丸置顶
