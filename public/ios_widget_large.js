@@ -21,33 +21,45 @@
 const SERVER_URL = "https://your-atom-server.example.com";
 const WIDGET_TOKEN = "请填入你的FINANCE_INGEST_TOKEN";
 const SHORTCUT_NAME = "日常集打卡";
+// 外观主题："auto" 跟随系统深浅色 | "light" 始终温润陶瓷白 | "dark" 始终深空黑
+const FORCE_THEME = "auto";
 
 function buildActionUrl(command) {
   return `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(command)}`;
 }
 
+function pickColor(lightHex, darkHex, alpha = 1) {
+  const light = new Color(lightHex, alpha);
+  const dark = new Color(darkHex, alpha);
+  if (FORCE_THEME === "light") return light;
+  if (FORCE_THEME === "dark") return dark;
+  return Color.dynamic(light, dark);
+}
+
 // 自适应昼夜双色板：浅色温润陶瓷纸感，深色邃黑磨砂玻璃感
 const PALETTE = {
-  bgTop: Color.dynamic(new Color("#FBF9F5"), new Color("#121318")),
-  bgBottom: Color.dynamic(new Color("#F4F0E8"), new Color("#0C0D11")),
-  surface: Color.dynamic(new Color("#FFFFFF", 0.92), new Color("#1B1D25", 0.92)),
-  surfaceSoft: Color.dynamic(new Color("#F2EEE6", 0.75), new Color("#161820", 0.75)),
-  border: Color.dynamic(new Color("#E6DFD3", 0.85), new Color("#2B2E3B", 0.85)),
-  divider: Color.dynamic(new Color("#DED6C8", 0.7), new Color("#262936", 0.8)),
+  bgTop: pickColor("#FBF9F5", "#121318"),
+  bgBottom: pickColor("#F4F0E8", "#0C0D11"),
+  surface: pickColor("#FFFFFF", "#1B1D25", 0.92),
+  surfaceSoft: pickColor("#F2EEE6", "#161820", 0.78),
+  border: pickColor("#E6DFD3", "#2B2E3B", 0.85),
+  divider: pickColor("#DED6C8", "#262936", 0.75),
 
-  ink: Color.dynamic(new Color("#191816"), new Color("#F6F5F1")),
-  inkSub: Color.dynamic(new Color("#6E6A63"), new Color("#9A9DA9")),
-  inkMute: Color.dynamic(new Color("#A49F96"), new Color("#5E6270")),
+  ink: pickColor("#191816", "#F6F5F1"),
+  inkSub: pickColor("#6E6A63", "#9A9DA9"),
+  inkMute: pickColor("#A49F96", "#5E6270"),
 
-  coral: Color.dynamic(new Color("#F26444"), new Color("#FF7A5C")),
-  coralTint: Color.dynamic(new Color("#F26444", 0.12), new Color("#FF7A5C", 0.16)),
-  aqua: Color.dynamic(new Color("#0EA5E9"), new Color("#38BDF8")),
-  aquaTint: Color.dynamic(new Color("#0EA5E9", 0.12), new Color("#38BDF8", 0.16)),
-  mint: Color.dynamic(new Color("#10B981"), new Color("#34D399")),
-  mintTint: Color.dynamic(new Color("#10B981", 0.13), new Color("#34D399", 0.16)),
-  amber: Color.dynamic(new Color("#D97706"), new Color("#FBBF24")),
-  amberTint: Color.dynamic(new Color("#F59E0B", 0.12), new Color("#FBBF24", 0.16)),
-  track: Color.dynamic(new Color("#E8E3D9"), new Color("#272A36"))
+  coral: pickColor("#F26444", "#FF7A5C"),
+  coralTint: pickColor("#F26444", "#FF7A5C", 0.14),
+  aqua: pickColor("#0EA5E9", "#38BDF8"),
+  aquaTint: pickColor("#0EA5E9", "#38BDF8", 0.14),
+  mint: pickColor("#10B981", "#34D399"),
+  mintTint: pickColor("#10B981", "#34D399", 0.14),
+  amber: pickColor("#D97706", "#FBBF24"),
+  amberTint: pickColor("#F59E0B", "#FBBF24", 0.14),
+  lavender: pickColor("#8B5CF6", "#A78BFA"),
+  rose: pickColor("#F43F5E", "#FB7185"),
+  track: pickColor("#E8E3D9", "#272A36")
 };
 
 async function main() {
@@ -166,6 +178,26 @@ async function createWidget() {
     const nextPendingIndex = tasks.findIndex(t => !t.done);
     for (let i = 0; i < Math.min(4, tasks.length); i++) {
       renderTimelineCard(leftCol, tasks[i], i === nextPendingIndex);
+    }
+    if (tasks.length <= 2) {
+      leftCol.addSpacer();
+      const calmCard = leftCol.addStack();
+      calmCard.layoutVertically();
+      calmCard.backgroundColor = PALETTE.surfaceSoft;
+      calmCard.cornerRadius = 13;
+      calmCard.borderWidth = 1;
+      calmCard.borderColor = PALETTE.border;
+      calmCard.setPadding(10, 10, 10, 10);
+      calmCard.spacing = 3;
+      calmCard.url = SERVER_URL;
+
+      const allDone = tasks.every(t => t.done);
+      const cTitle = calmCard.addText(allDone ? "✨ 今日日程已完成" : "🫧 留白时段");
+      cTitle.font = Font.boldRoundedSystemFont(10.5);
+      cTitle.textColor = allDone ? PALETTE.mint : PALETTE.inkSub;
+      const cSub = calmCard.addText(allDone ? "轻点打开日常集规划明日 ↗" : "轻点这里添加新日程 ↗");
+      cSub.font = Font.mediumRoundedSystemFont(8.5);
+      cSub.textColor = PALETTE.inkMute;
     }
   }
 
@@ -395,6 +427,30 @@ function drawCapsuleBar(width, height, pct) {
   return ctx.getImage();
 }
 
+function resolveHabitColor(token, done) {
+  if (done) return PALETTE.mint;
+  const key = String(token || "").trim().toLowerCase();
+  const map = {
+    sage: PALETTE.mint,
+    mint: PALETTE.mint,
+    green: PALETTE.mint,
+    sky: PALETTE.aqua,
+    blue: PALETTE.aqua,
+    aqua: PALETTE.aqua,
+    coral: PALETTE.coral,
+    orange: PALETTE.coral,
+    amber: PALETTE.amber,
+    gold: PALETTE.amber,
+    yellow: PALETTE.amber,
+    lavender: PALETTE.lavender,
+    purple: PALETTE.lavender,
+    rose: PALETTE.rose,
+    pink: PALETTE.rose,
+    red: PALETTE.rose
+  };
+  return map[key] || PALETTE.amber;
+}
+
 function renderHabitPill(container, habit) {
   const card = container.addStack();
   card.layoutHorizontally();
@@ -404,13 +460,22 @@ function renderHabitPill(container, habit) {
   card.borderWidth = 1;
   card.borderColor = PALETTE.border;
   card.setPadding(6, 9, 6, 9);
-  card.spacing = 5;
+  card.spacing = 6;
   if (habit && habit.id) {
     card.url = buildActionUrl(`toggle_habit:${habit.id}`);
   }
 
-  const icon = card.addText(habit.icon || "✨");
-  icon.font = Font.systemFont(11);
+  const rawIcon = String(habit.icon || "").trim();
+  const isColorToken = !rawIcon || /^[a-z0-9_-]+$/i.test(rawIcon);
+  if (isColorToken) {
+    const dot = card.addStack();
+    dot.size = new Size(7, 7);
+    dot.cornerRadius = 3.5;
+    dot.backgroundColor = resolveHabitColor(rawIcon, habit.done);
+  } else {
+    const icon = card.addText(rawIcon);
+    icon.font = Font.systemFont(11);
+  }
 
   const name = card.addText(habit.name || "习惯");
   name.font = Font.boldRoundedSystemFont(10.5);
