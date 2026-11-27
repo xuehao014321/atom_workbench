@@ -246,11 +246,11 @@ async function analyzeWithDeepSeek({ hint = '', imageBase64 = '', mimeType = 'im
 - 估算餐盘食物总克重: 约 ${visualMetrics.estimatedTotalGrams}g`
       : '';
 
-    const prof = userProfile || { height: 180, weight: 80, age: 21, sex: 'male', target: 72, bmr: 1825 };
-    const pHeight = Number(prof.height) || 180;
-    const pWeight = Number(prof.weight) || 80;
-    const pAge = Number(prof.age) || 21;
-    const pTarget = Number(prof.target) || 72;
+    const prof = userProfile || { height: 170, weight: 65, age: 25, sex: 'male', target: 65 };
+    const pHeight = Number(prof.height) || 170;
+    const pWeight = Number(prof.weight) || 65;
+    const pAge = Number(prof.age) || 25;
+    const pTarget = Number(prof.target) || pWeight;
     const pSexLabel = prof.sex === 'female' ? '女' : '男';
     const pBmr = Number(prof.bmr) || Math.round(10 * pWeight + 6.25 * pHeight - 5 * pAge + (prof.sex === 'female' ? -161 : 5));
     const gapKg = (pWeight - pTarget).toFixed(1);
@@ -283,7 +283,7 @@ ${userContext}
     { "name": "鸡胸肉", "portion": "150g", "grams": 150, "calories": 200, "protein": 38.0, "carbs": 0.0, "fat": 3.8, "desc": "高蛋白主料" },
     { "name": "糙米饭", "portion": "180g", "grams": 180, "calories": 200, "protein": 4.0, "carbs": 42.0, "fat": 1.0, "desc": "优质慢碳" }
   ],
-  "advice": "结合 180cm/80kg 男生减脂目标的个性化营养点评与缺口建议"
+  "advice": "结合该用户当前身高/体重/目标体重的个性化营养点评与缺口建议"
 }`;
 
     // 构建符合 OpenAI / DeepSeek 多模态标准的消息体

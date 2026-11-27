@@ -36,6 +36,7 @@ const shortcutRouter = require('./src/routes/shortcut');
 const financeRouter = require('./src/routes/finance');
 const plannerRouter = require('./src/routes/planner');
 const calorieRouter = require('./src/routes/calorie');
+const reviewRouter = require('./src/routes/review');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -67,13 +68,11 @@ app.get(['/api', '/api/'], (req, res) => {
 // Mount Auth & Multi-Tenant Isolation Gate
 app.use('/api/auth', authRouter);
 app.use('/api/shortcut', shortcutRouter);
-app.use('/api/fitness', calorieRouter);
-app.use('/api', calorieRouter);
-app.use('/fitness', calorieRouter);
-app.use('/', calorieRouter);
 app.use('/api', authMiddleware);
 
 // Mount Protected API Routes
+app.use('/api', calorieRouter);
+app.use('/api', reviewRouter);
 app.use('/api', financeRouter);
 app.use('/api', plannerRouter);
 app.use('/api', crudRouter);

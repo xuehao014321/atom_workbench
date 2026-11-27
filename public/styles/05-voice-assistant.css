@@ -1,0 +1,446 @@
+/* =========================================================
+   AI 语音速记交互样式 (Desktop Topbar & Mobile Protruding FAB)
+   ========================================================= */
+
+.voice-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-weight: 600;
+  transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  color: var(--plum);
+  border-color: rgba(77, 48, 69, 0.2);
+}
+
+.voice-trigger-btn:hover {
+  background: var(--plum-soft);
+  transform: translateY(-1px);
+}
+
+/* 手机端居中微凸悬浮麦克风 (FAB) */
+.mobile-voice-btn {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .mobile-voice-btn {
+    display: flex;
+    position: fixed;
+    /* 位于底部 66px 导航栏的正中央上方微凸位置 */
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--plum);
+    color: #fff;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 22px rgba(77, 48, 69, 0.38);
+    border: 3.5px solid var(--paper);
+    z-index: 45;
+    cursor: pointer;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s, background-color 0.2s;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-voice-btn:active {
+    transform: translateX(-50%) scale(0.92);
+  }
+
+  .mobile-voice-btn svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .mobile-voice-btn.recording {
+    background: #c0392b;
+    box-shadow: 0 0 0 6px rgba(192, 57, 43, 0.25), 0 8px 22px rgba(192, 57, 43, 0.4);
+    animation: voice-pulse-bounce 1.5s infinite;
+  }
+}
+
+@keyframes voice-pulse-bounce {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50% { transform: translateX(-50%) scale(1.08); }
+}
+
+/* 语音速记浮层弹窗 */
+.voice-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 16, 14, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: voice-fade-in 0.2s ease-out;
+}
+
+.voice-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+@keyframes voice-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.voice-modal-sheet {
+  background: var(--card);
+  border-radius: 24px;
+  width: 100%;
+  max-width: 420px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 22px 24px 20px;
+  border: 1px solid rgba(85, 69, 55, 0.14);
+  box-shadow: 0 24px 60px rgba(45, 34, 25, 0.24);
+  transform: translateY(0);
+  animation: voice-slide-up 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes voice-slide-up {
+  from { transform: translateY(16px) scale(0.97); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+#calendarModal .voice-sheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+.voice-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  position: relative;
+}
+
+.voice-pulse-ring-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--plum-soft);
+  color: var(--plum);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.voice-pulse-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid var(--plum);
+  opacity: 0.6;
+  animation: voice-wave 1.6s infinite ease-out;
+}
+
+.voice-pulse-ring-wrap.recording .voice-pulse-ring {
+  border-color: #c0392b;
+  animation: voice-wave 1.2s infinite ease-out;
+}
+
+.voice-pulse-ring-wrap.recording {
+  background: #fde8e7;
+  color: #c0392b;
+}
+
+@keyframes voice-wave {
+  0% { transform: scale(0.85); opacity: 0.8; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+
+.voice-title-box {
+  flex: 1;
+}
+
+.voice-title-box .eyebrow {
+  margin: 0 0 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.voice-title-box h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.voice-step-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#voiceModal [hidden] {
+  display: none !important;
+}
+
+.voice-sheet-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+.voice-transcript-card {
+  min-height: 85px;
+  max-height: 180px;
+  overflow-y: auto;
+  background: rgba(85, 69, 55, 0.04);
+  border: 1px solid rgba(85, 69, 55, 0.1);
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  transition: all 0.2s ease;
+  word-break: break-word;
+}
+
+.voice-transcript-card p {
+  margin: 0;
+}
+
+.voice-transcript-card .placeholder {
+  color: #9c9387;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.voice-transcript-card:focus-within {
+  border-color: var(--plum);
+  background: #fff;
+}
+
+.voice-hints {
+  flex-shrink: 0;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.voice-sheet-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid rgba(85, 69, 55, 0.1);
+  flex-shrink: 0;
+  background: var(--card);
+}
+
+.voice-sheet-actions .btn {
+  border-radius: 12px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 40px;
+}
+
+#voiceCommitBtn {
+  background: #16a34a !important;
+  border-color: #16a34a !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.28) !important;
+}
+
+#voiceCommitBtn:hover {
+  background: #15803d !important;
+  border-color: #15803d !important;
+}
+
+/* 录音与实时文本输入框 */
+.voice-input-wrapper {
+  position: relative;
+  background: rgba(85, 69, 55, 0.04);
+  border: 1.5px solid rgba(85, 69, 55, 0.12);
+  border-radius: 16px;
+  padding: 12px 14px 40px;
+  transition: all 0.2s ease;
+}
+
+.voice-input-wrapper:focus-within {
+  border-color: var(--plum);
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(77, 48, 69, 0.08);
+}
+
+.voice-live-textarea {
+  width: 100%;
+  min-height: 80px;
+  max-height: 160px;
+  border: none;
+  background: transparent;
+  resize: none;
+  outline: none;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink);
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.voice-live-textarea::placeholder {
+  color: #9c9387;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.voice-re-mic-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(85, 69, 55, 0.14);
+  background: rgba(255, 255, 255, 0.9);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.voice-re-mic-btn:hover {
+  background: #fff;
+  border-color: var(--plum);
+  color: var(--plum);
+}
+
+#voiceMicStatusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #27ae60;
+  display: inline-block;
+}
+
+.voice-re-mic-btn.recording #voiceMicStatusDot {
+  background: #e74c3c;
+  animation: pulse-dot 1s infinite alternate;
+}
+
+@keyframes pulse-dot {
+  from { opacity: 0.4; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1.2); }
+}
+
+/* 第二步：AI 拆解明细确认与修改卡片 */
+.voice-confirm-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  padding-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.voice-confirm-card {
+  background: rgba(85, 69, 55, 0.03);
+  border: 1px solid rgba(85, 69, 55, 0.12);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  touch-action: pan-y;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.voice-confirm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--plum);
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.voice-field-row {
+  display: flex;
+  gap: 10px;
+}
+
+.voice-field-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.voice-field-item label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.voice-field-item input,
+.voice-field-item select {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid rgba(85, 69, 55, 0.16);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13.5px;
+  color: var(--ink);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.voice-field-item input:focus,
+.voice-field-item select:focus {
+  border-color: var(--plum);
+  box-shadow: 0 0 0 2px rgba(77, 48, 69, 0.12);
+}
+
+.voice-amount-highlight {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  color: var(--terra) !important;
+}
+

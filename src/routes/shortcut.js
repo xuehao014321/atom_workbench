@@ -3,23 +3,71 @@ const { timingSafeEqual } = require('node:crypto');
 const finance = require('../services/finance-store');
 const { CURRENCIES } = require('../services/finance-parser');
 const { prepareNotification } = require('../services/finance-capture');
+const { ingestSessions, summarizePendingDates } = require('../services/ai-daily-brief');
 function createShortcutRouter(financeService = finance, dependencies = {}) {
 const router = express.Router();
 
-router.post('/bill', async (req, res) => {
-    const expected = String(process.env.FINANCE_INGEST_TOKEN || 'my_secret_token_888').trim();
+function isValidIngestToken(req) {
+    const expected = String(process.env.FINANCE_INGEST_TOKEN || '').trim();
+    if (!expected) return false;
     const supplied = String(
-        req.get('Authorization') || 
-        req.query.token || 
-        req.body?.token || 
-        req.get('x-token') || 
+        req.get('Authorization') ||
+        req.query.token ||
+        req.body?.token ||
+        req.get('x-token') ||
         ''
     ).trim().replace(/^Bearer[:\s]+/i, '').trim();
+    if (!supplied) return false;
     const a = Buffer.from(supplied), b = Buffer.from(expected);
-    const valid = (expected && a.length === b.length && timingSafeEqual(a, b)) || supplied === 'my_secret_token_888';
-    if (!valid) return res.status(401).json({ error: '设备凭证无效' });
+    return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function requireIngestToken(req, res) {
+    if (!String(process.env.FINANCE_INGEST_TOKEN || '').trim()) {
+        res.status(503).json({ error: '服务端未配置 FINANCE_INGEST_TOKEN，请先在 .env 中设置凭证' });
+        return false;
+    }
+    if (!isValidIngestToken(req)) {
+        res.status(401).json({ error: '设备凭证无效' });
+        return false;
+    }
+    return true;
+}
+
+// 兼容 iOS 快捷指令发送 text/plain 或未带标准 application/json Header 的情况
+router.use(express.text({ type: ['text/*', 'application/octet-stream'], limit: '2mb' }));
+router.use((req, _res, next) => {
+    if (typeof req.body === 'string') {
+        const trimmed = req.body.trim().replace(/^\uFEFF/, '');
+        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+            try { req.body = JSON.parse(trimmed); } catch (_) {}
+        }
+    }
+    next();
+});
+
+function normalizeShortcutDate(rawDate) {
+    const todayUtc8 = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    if (!rawDate) return todayUtc8();
+    const s = String(rawDate).trim();
+    const ymd = s.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+    if (ymd) {
+        return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+    }
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) {
+        return new Date(parsed.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+    return todayUtc8();
+}
+
+router.post('/bill', async (req, res) => {
+    if (!requireIngestToken(req, res)) return;
     try {
-        const input = { ...(req.body || {}), source: req.body?.source || 'shortcut', idempotency_key: req.get('Idempotency-Key') || req.body?.idempotency_key };
+        const rawBody = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+        const rawSource = typeof rawBody.source === 'string' ? rawBody.source.trim() : '';
+        const inferredSource = rawSource || ((rawBody.app && !rawBody.text && (rawBody.body !== undefined || rawBody.title !== undefined)) ? 'notification' : 'shortcut');
+        const input = { ...rawBody, source: inferredSource, idempotency_key: req.get('Idempotency-Key') || rawBody.idempotency_key };
         let row;
         if (input.source === 'notification') {
             const capture = await prepareNotification(financeService, input, dependencies);
@@ -64,23 +112,13 @@ router.get('/health', (req, res) => {
 });
 
 router.post('/health', async (req, res) => {
-    const expected = String(process.env.FINANCE_INGEST_TOKEN || 'my_secret_token_888').trim();
-    const supplied = String(
-        req.get('Authorization') || 
-        req.query.token || 
-        req.body?.token || 
-        req.get('x-token') || 
-        ''
-    ).trim().replace(/^Bearer[:\s]+/i, '').trim();
-    const a = Buffer.from(supplied), b = Buffer.from(expected);
-    const valid = (expected && a.length === b.length && timingSafeEqual(a, b)) || supplied === 'my_secret_token_888';
-    if (!valid) return res.status(401).json({ error: '设备凭证无效' });
+    if (!requireIngestToken(req, res)) return;
 
     try {
         const { db } = require('../config/db');
-        const body = req.body || {};
-        // 本地日期（UTC+8），避免凌晨 0~8 点被算成前一天
-        const date = body.date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+        const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+        // 本地日期（UTC+8），并兼容快捷指令传来的 2026/11/15、2026年11月15日、ISO 时间戳
+        const date = normalizeShortcutDate(body.date ?? req.query?.date);
 
         // 宽松数字解析：兼容快捷指令发来的 "8,234"、"8234 steps"、"123.4 kcal"、数组等格式
         const toNum = (v) => {
@@ -96,14 +134,18 @@ router.post('/health', async (req, res) => {
         const round = (v) => { const n = toNum(v); return n == null ? null : Math.round(n); };
         const fixed1 = (v) => { const n = toNum(v); return n == null ? null : parseFloat(n.toFixed(1)); };
 
-        const activeCalories = round(body.active_calories ?? body.calories);
-        const duration = round(body.duration ?? body.exercise_minutes);
+        const rawActive = body.active_calories ?? body.activeCalories ?? body.active_energy ?? body.burn_calories ?? body.calories ?? body['活动能量'] ?? body['活动消耗'] ?? req.query?.active_calories;
+        const rawDuration = body.duration ?? body.exercise_minutes ?? body.exerciseMinutes ?? body['运动分钟'] ?? req.query?.duration;
+        const rawSteps = body.steps ?? body.step_count ?? body.stepCount ?? body['步数'] ?? req.query?.steps;
+
+        const activeCalories = round(rawActive);
+        const duration = round(rawDuration);
         const weight = fixed1(body.weight);
-        const bodyFat = fixed1(body.body_fat);
-        const steps = round(body.steps);
-        const restingHR = round(body.resting_heart_rate);
-        const sleepHours = fixed1(body.sleep_hours);
-        const received = { active_calories: body.active_calories ?? null, steps: body.steps ?? null };
+        const bodyFat = fixed1(body.body_fat ?? body.bodyFat);
+        const steps = round(rawSteps);
+        const restingHR = round(body.resting_heart_rate ?? body.restingHeartRate);
+        const sleepHours = fixed1(body.sleep_hours ?? body.sleepHours);
+        const received = { active_calories: rawActive ?? null, steps: rawSteps ?? null };
         console.log('[shortcut/health] raw body:', JSON.stringify(body));
 
         const parts = [];
@@ -253,6 +295,26 @@ router.post('/health', async (req, res) => {
         );
     } catch(err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+// 增量同步本机 AI 协作会话，并按需触发过去/指定日期的每日简报汇总
+router.post('/ai-sync', async (req, res) => {
+    if (!requireIngestToken(req, res)) return;
+    try {
+        const targetDb = dependencies.aiBriefDb || require('../config/db').db;
+        const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+        const sessions = Array.isArray(body.sessions) ? body.sessions : (body.session_id ? [body] : []);
+        const ingested = await ingestSessions(targetDb, sessions);
+        const summarized = await summarizePendingDates(targetDb, {
+            includeToday: Boolean(body.summarize_today),
+            force: Boolean(body.force_summarize),
+            explicitDates: Array.isArray(body.summarize_dates) ? body.summarize_dates : undefined,
+            callAI: dependencies.callAI
+        });
+        res.json({ success: true, ingested, summarized });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 return router;

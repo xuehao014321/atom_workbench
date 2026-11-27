@@ -3,31 +3,116 @@ const router = express.Router();
 const { db } = require('../config/db');
 
 // ---- Settings endpoints ---- //
+function parseFitnessProfile(raw) {
+    if (!raw) return null;
+    try {
+        const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+        const out = {};
+        if (Number(obj.height) > 0) out.height = Number(obj.height);
+        if (Number(obj.startWeight) > 0) out.startWeight = Number(obj.startWeight);
+        if (Number(obj.weight) > 0) out.weight = Number(obj.weight);
+        if (Number(obj.target) > 0) out.target = Number(obj.target);
+        if (Number(obj.age) > 0) out.age = Number(obj.age);
+        if (typeof obj.birthday === 'string' && obj.birthday.trim()) out.birthday = obj.birthday.trim().slice(0, 20);
+        if (obj.sex === 'female' || obj.sex === 'male') out.sex = obj.sex;
+        if (Number(obj.activity) > 0) out.activity = Number(obj.activity);
+        return Object.keys(out).length ? out : null;
+    } catch {
+        return null;
+    }
+}
+
 router.get('/settings', (req, res) => {
     db.get('SELECT * FROM settings ORDER BY id DESC LIMIT 1', (err, row) => {
-        res.json(row || {});
-    });
-});
-
-router.post('/settings', (req, res) => {
-    const { brand_name, brand_tagline, push_webhook, theme_mode } = req.body;
-    db.get('SELECT * FROM settings ORDER BY id DESC LIMIT 1', (err, row) => {
-        const id = row?.id || 1;
-        const bName = brand_name !== undefined ? brand_name : (row?.brand_name || '日常集');
-        const bTagline = brand_tagline !== undefined ? brand_tagline : (row?.brand_tagline || 'ATOMIC LIFE');
-        const pWebhook = push_webhook !== undefined ? push_webhook : (row?.push_webhook || '');
-        const tMode = theme_mode !== undefined ? theme_mode : (row?.theme_mode || 'light');
-        
-        db.run(`UPDATE settings SET brand_name = ?, brand_tagline = ?, push_webhook = ?, theme_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, 
-        [bName, bTagline, pWebhook, tMode, id], function(err) {
-            if(err) return res.status(500).json({error: err.message});
-            res.json({ success: true, push_webhook: pWebhook });
+        if (err) return res.status(500).json({ error: err.message });
+        if (!row) return res.json({});
+        res.json({
+            ...row,
+            fitness_profile: parseFitnessProfile(row.fitness_profile)
         });
     });
 });
 
+router.post('/settings', (req, res) => {
+    const { brand_name, brand_tagline, push_webhook, theme_mode, fitness_profile } = req.body || {};
+    db.get('SELECT * FROM settings ORDER BY id DESC LIMIT 1', (err, row) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const bName = brand_name !== undefined ? brand_name : (row?.brand_name || '日常集');
+        const bTagline = brand_tagline !== undefined ? brand_tagline : (row?.brand_tagline || 'ATOMIC LIFE');
+        const pWebhook = push_webhook !== undefined ? push_webhook : (row?.push_webhook || '');
+        const tMode = theme_mode !== undefined ? theme_mode : (row?.theme_mode || 'light');
+
+        let fProfileJson = row?.fitness_profile || '';
+        let parsedProfile = parseFitnessProfile(fProfileJson);
+        if (fitness_profile !== undefined) {
+            const incoming = parseFitnessProfile(fitness_profile);
+            parsedProfile = incoming ? { ...(parsedProfile || {}), ...incoming } : null;
+            fProfileJson = parsedProfile ? JSON.stringify(parsedProfile) : '';
+        }
+
+        const reply = (runErr) => {
+            if (runErr) return res.status(500).json({ error: runErr.message });
+            res.json({ success: true, push_webhook: pWebhook, fitness_profile: parsedProfile });
+        };
+
+        if (row && row.id) {
+            db.run(
+                `UPDATE settings SET brand_name = ?, brand_tagline = ?, push_webhook = ?, theme_mode = ?, fitness_profile = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+                [bName, bTagline, pWebhook, tMode, fProfileJson, row.id],
+                reply
+            );
+        } else {
+            db.run(
+                `INSERT INTO settings (brand_name, brand_tagline, push_webhook, theme_mode, fitness_profile) VALUES (?, ?, ?, ?, ?)`,
+                [bName, bTagline, pWebhook, tMode, fProfileJson],
+                reply
+            );
+        }
+    });
+});
+
 // ---- Generic Table CRUD endpoints ---- //
-const tables = ['money_records', 'habits', 'habit_logs', 'fitness_logs', 'planner_tasks', 'shopping_items', 'media_records', 'anniversaries'];
+const TABLE_COLUMNS = {
+    money_records: new Set([
+        'id', 'flow', 'amount', 'category', 'date', 'note', 'created_at',
+        'currency', 'amount_minor', 'account_id', 'transfer_account_id', 'destination_amount_minor',
+        'merchant', 'source', 'external_id', 'status', 'warnings', 'raw_text',
+        'refund_of', 'duplicate_of', 'deleted_at', 'updated_at',
+        'original_currency', 'original_amount_minor', 'source_app', 'captured_at',
+        'parse_method', 'payment_method', 'order_status', 'merchant_order_id',
+        'product_desc', 'discount_info'
+    ]),
+    habits: new Set([
+        'id', 'name', 'mode', 'target', 'unit', 'icon', 'order_idx', 'deleted_at'
+    ]),
+    habit_logs: new Set([
+        'id', 'habit_id', 'date', 'value', 'done', 'deleted_at', 'updated_at'
+    ]),
+    fitness_logs: new Set([
+        'id', 'date', 'weight', 'body_fat', 'calories', 'duration', 'note',
+        'meals', 'intake_calories', 'burn_calories', 'steps', 'deleted_at', 'created_at'
+    ]),
+    planner_tasks: new Set([
+        'id', 'title', 'date', 'time', 'start_time', 'end_time', 'duration',
+        'priority', 'category', 'list', 'detail', 'note', 'remind',
+        'repeat_type', 'recurring_id', 'done', 'status', 'skip_reason', 'skip_type',
+        'deleted_at', 'created_at'
+    ]),
+    shopping_items: new Set([
+        'id', 'name', 'quantity', 'price', 'urgency', 'priority', 'category',
+        'note', 'bought', 'deleted_at', 'created_at'
+    ]),
+    media_records: new Set([
+        'id', 'title', 'type', 'status', 'rating', 'review', 'cover_url',
+        'finish_date', 'deleted_at', 'created_at'
+    ]),
+    anniversaries: new Set([
+        'id', 'name', 'title', 'date', 'type', 'remind_days', 'blessing',
+        'is_lunar', 'lunar_month', 'lunar_day', 'is_leap', 'deleted_at', 'created_at'
+    ])
+};
+const tables = Object.keys(TABLE_COLUMNS);
 const tableOrders = {
     habits: 'order_idx ASC, id ASC',
     habit_logs: 'date DESC, updated_at DESC',
@@ -57,17 +142,30 @@ tables.forEach(table => {
     // POST / PUT (Upsert) - Using SQLite ON CONFLICT DO UPDATE to preserve existing columns
     router.post(`/${table}`, (req, res) => {
         const item = req.body;
-        if (!item || !item.id) return res.status(400).json({error: "id is required"});
-        
-        const keys = Object.keys(item);
+        if (!item || typeof item !== 'object' || Array.isArray(item) || !item.id) {
+            return res.status(400).json({ error: "id is required" });
+        }
+
+        const allowedColumns = TABLE_COLUMNS[table];
+        const rawKeys = Object.keys(item);
+        const invalidKeys = rawKeys.filter(k => !allowedColumns.has(k));
+        if (invalidKeys.length > 0) {
+            return res.status(400).json({
+                error: `Invalid field(s) for ${table}`,
+                invalidFields: invalidKeys
+            });
+        }
+
+        const keys = rawKeys.filter(k => item[k] !== undefined);
+        const quotedCols = keys.map(k => `"${k}"`).join(',');
         const placeholders = keys.map(() => '?').join(',');
-        const values = Object.values(item);
-        const updateClause = keys.filter(k => k !== 'id').map(k => `${k} = excluded.${k}`).join(', ');
-        
+        const values = keys.map(k => item[k]);
+        const updateClause = keys.filter(k => k !== 'id').map(k => `"${k}" = excluded."${k}"`).join(', ');
+
         const query = updateClause.length > 0
-            ? `INSERT INTO ${table} (${keys.join(',')}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET ${updateClause}`
-            : `INSERT OR IGNORE INTO ${table} (${keys.join(',')}) VALUES (${placeholders})`;
-        
+            ? `INSERT INTO "${table}" (${quotedCols}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET ${updateClause}`
+            : `INSERT OR IGNORE INTO "${table}" (${quotedCols}) VALUES (${placeholders})`;
+
         db.run(query, values, function(err) {
             if (err) res.status(500).json({ error: err.message });
             else res.json({ success: true, id: item.id });

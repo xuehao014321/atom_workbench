@@ -1,231 +1,4 @@
-
-window.__SMART_PAGE__ = {
-  database: {
-    query: async function({databaseId}) {
-      try {
-        var epMap = {
-          'XDJ9kkEBnREX9CUtUfEylL': 'money_records',
-          '1n7fUHrSSCo22FzkBxqvwS': 'planner_tasks',
-          'xvLETFHPJf2bVZ4TsaSfQB': 'fitness_logs',
-          'qka5QurPgidUyG1XOW6PYd': 'shopping_items',
-          'BKWwKXS1xqnYvm3aJymRKs': 'media_records',
-          'kfEDRZCc2mxiJSYx7sdMYJ': 'habit_logs'
-        };
-        var ep = '/api/' + epMap[databaseId];
-        var res = await fetch(ep);
-        if (!res.ok) throw new Error('读取数据失败');
-        var data = await res.json();
-        if (!Array.isArray(data)) throw new Error('数据格式不正确');
-        var results = data.map(function(row) {
-          var p = { record_id: row.id };
-          if (epMap[databaseId]==='money_records') {
-            p.__money = row;
-            p["日期"] = row.date; p["分类"] = row.category; p["金额"] = row.amount; p["备注"] = (row.flow === 'income' ? '收入：' : '') + (row.note || '');
-          } else if (epMap[databaseId]==='planner_tasks') {
-            p["日期"] = row.date; p["内容"] = row.title; p["类型"] = row.list || row.category || '生活'; p["状态"] = row.done === 1 ? '已完成' : (row.status === 'skipped' ? '已翻篇' : '待完成'); p["status"] = row.status || (row.done === 1 ? 'done' : 'pending'); p["skip_reason"] = row.skip_reason || ''; p["skip_type"] = row.skip_type || ''; p["时间"] = row.time || ''; p["开始时间"] = row.start_time || row.time || ''; p["结束时间"] = row.end_time || ''; p["持续时长"] = row.duration || 0; p["备注"] = row.note || row.detail || ''; p["优先级"] = row.priority || 'normal'; p["提醒"] = row.remind === 1 || row.remind === true; p["重复"] = row.repeat_type || 'none'; p["周期ID"] = row.recurring_id || null;
-          } else if (epMap[databaseId]==='fitness_logs') {
-            p["日期"] = row.date; p["体重"] = row.weight; p["体脂率"] = row.body_fat; p["备注"] = row.note; p["运动时长"] = row.duration;
-            p["热量"] = row.calories;
-            p["burn_calories"] = row.burn_calories;
-            p["intake_calories"] = row.intake_calories;
-            p["steps"] = row.steps;
-            p["meals"] = row.meals;
-          } else if (epMap[databaseId]==='shopping_items') {
-            p["物品名称"] = row.name; p["数量"] = row.quantity || String(row.note || '').match(/^\[数量:\s*(.*?)\]/)?.[1] || ''; p["预估价格"] = row.price; p["备注"] = row.note; p["是否已买"] = row.bought === 1 ? '已买' : '想买'; p["优先级"] = row.priority || row.urgency; p["分类"] = row.category;
-          } else if (epMap[databaseId]==='media_records') {
-            p["标题"] = row.title; p["类型"] = row.type; p["状态"] = row.status; p["评分"] = row.rating; p["短评"] = row.review;
-          } else if (epMap[databaseId]==='habit_logs') {
-            p["日期"] = row.date; p["习惯"] = row.habit_id; p["habit_id"] = row.habit_id; p["数值"] = row.value; p["完成"] = row.done;
-          }
-          return p;
-        });
-        return { results: results, hasMore: false };
-      } catch(e) { throw e; }
-    },
-    addRecord: async function({databaseId, properties}) {
-      var epMap = {
-        'XDJ9kkEBnREX9CUtUfEylL': 'money_records',
-        '1n7fUHrSSCo22FzkBxqvwS': 'planner_tasks',
-        'xvLETFHPJf2bVZ4TsaSfQB': 'fitness_logs',
-        'qka5QurPgidUyG1XOW6PYd': 'shopping_items',
-        'BKWwKXS1xqnYvm3aJymRKs': 'media_records',
-        'kfEDRZCc2mxiJSYx7sdMYJ': 'habit_logs'
-      };
-      if (!epMap[databaseId]) throw new Error('Unknown database: ' + databaseId);
-      function extractVal(v) {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'object') {
-          if (v.name !== undefined) return v.name;
-          if (v.select !== undefined) return typeof v.select === 'object' ? (v.select.name ?? v.select.text ?? '') : v.select;
-          if (v.text !== undefined) return v.text;
-          if (v.number !== undefined) return v.number;
-          if (v.currency !== undefined) return v.currency;
-          if (v.date !== undefined) return v.date;
-          if (v.checkbox !== undefined) return v.checkbox;
-        }
-        return v;
-      }
-      var ep = '/api/' + epMap[databaseId];
-      var p = properties;
-      var payload = { id: extractVal(p.id) || Date.now().toString() };
-      if (epMap[databaseId]==='money_records') {
-        payload.date = extractVal(p['日期'] ?? p['date']); payload.amount = extractVal(p['金额'] ?? p['amount']); payload.category = extractVal(p['分类'] ?? p['category']); payload.note = extractVal(p['备注'] ?? p['note']) || ''; payload.flow = payload.note.startsWith('收入') ? 'income' : 'expense';
-        Object.assign(payload, p.__money || {});
-      } else if (epMap[databaseId]==='planner_tasks') {
-        payload.date = p['日期']?.date || p['日期'] || isoDate(); payload.title = p['要做什么']?.text || p['内容']?.text || p['title'] || ''; payload.start_time = p['开始时间']?.text || p['start_time'] || p['时间']?.text || p['时间'] || ''; payload.end_time = p['结束时间']?.text || p['end_time'] || ''; payload.duration = p['持续时长']?.number || p['duration'] || null; payload.time = p['时间']?.text || p['时间'] || (payload.start_time && payload.end_time ? `${payload.start_time}-${payload.end_time}` : payload.start_time); payload.priority = p['优先级']?.select?.name || p['优先级']?.text || p['优先级'] || 'normal'; payload.list = p['清单']?.select?.name || p['类型']?.select?.name || p['类型']?.text || p['类型'] || '生活'; payload.category = payload.list; payload.note = p['备注']?.text || p['备注'] || ''; payload.detail = payload.note; payload.remind = p['提醒']?.checkbox !== undefined ? (p['提醒'].checkbox ? 1 : 0) : (p['提醒'] ? 1 : 0); payload.repeat_type = p['重复']?.text || p['repeat_type'] || 'none'; payload.recurring_id = p['周期ID']?.text || p['recurring_id'] || null; payload.done = p['完成']?.checkbox || p['状态']?.select?.name === '已完成' || p['状态']?.text === '已完成' ? 1 : 0; payload.status = p['status'] || (payload.done ? 'done' : (p['状态']?.text === '已翻篇' ? 'skipped' : 'pending')); payload.skip_reason = p['skip_reason'] || ''; payload.skip_type = p['skip_type'] || '';
-      } else if (epMap[databaseId]==='fitness_logs') {
-        payload.date = extractVal(p['日期'] ?? p['date']) || isoDate();
-        const w = extractVal(p['体重'] ?? p['weight']);
-        payload.weight = (w !== undefined && w !== null && w !== '' && Number(w) > 0) ? Number(w) : null;
-        const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']);
-        payload.body_fat = (bf !== undefined && bf !== null && bf !== '' && Number(bf) > 0) ? Number(bf) : null;
-        payload.calories = Number(extractVal(p['热量'] ?? p['calories'])) || 0;
-        payload.burn_calories = Number(extractVal(p['burn_calories'] ?? p['消耗'])) || 0;
-        payload.intake_calories = Number(extractVal(p['intake_calories'] ?? p['摄入'])) || 0;
-        payload.steps = Number(extractVal(p['steps'] ?? p['步数'])) || 0;
-        const rawM = p['meals'] ?? p['餐食'];
-        payload.meals = typeof rawM === 'string' ? rawM : JSON.stringify(Array.isArray(rawM) ? rawM : []);
-        payload.duration = Number(extractVal(p['运动'] ?? p['运动时长'] ?? p['duration'])) || 0;
-        payload.note = extractVal(p['备注'] ?? p['note']) || '';
-      } else if (epMap[databaseId]==='shopping_items') {
-        payload.name = extractVal(p['物品'] ?? p['物品名称'] ?? p['name']) || ''; payload.quantity = String(extractVal(p['数量'] ?? p['quantity']) || ''); payload.category = extractVal(p['分类'] ?? p['category']) || '日用品'; payload.price = Number(extractVal(p['金额'] ?? p['预估价格'] ?? p['price'])) || 0; payload.priority = extractVal(p['优先级'] ?? p['priority']) || 'normal'; payload.note = extractVal(p['备注'] ?? p['note']) || ''; const b = extractVal(p['状态'] ?? p['是否已买'] ?? p['bought']); payload.bought = (b === '已买' || b === true || b === 1 || b === '1') ? 1 : 0;
-      } else if (epMap[databaseId]==='media_records') {
-        payload.title = extractVal(p['标题'] ?? p['name'] ?? p['title']) || ''; payload.type = extractVal(p['类型'] ?? p['type']) || '电影'; const s = extractVal(p['状态'] ?? p['status']); if (s !== undefined) payload.status = s; payload.rating = Number(extractVal(p['评分'] ?? p['rating'])) || 0; payload.review = extractVal(p['短评'] ?? p['review']) || ''; payload.cover_url = extractVal(p['封面'] ?? p['cover_url']) || '';
-      } else if (epMap[databaseId]==='habit_logs') {
-        var hId = p.habit_id || p['习惯']?.text || 'habit-custom';
-        var dStr = p['日期']?.date || p['日期'] || isoDate();
-        payload.id = `${hId}_${dStr}`;
-        payload.habit_id = hId;
-        payload.date = dStr;
-        payload.value = Number(p['数值']?.number !== undefined ? p['数值'].number : 1);
-        var tgt = Number(p['目标']?.number || 1);
-        payload.done = p['完成'] !== undefined ? (p['完成'] ? 1 : 0) : (payload.value >= tgt ? 1 : 0);
-      }
-      var res = await fetch(ep, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      var resData = await res.json().catch(function(){ return {}; });
-      return { id: resData.id || payload.id };
-    },
-    updateRecord: async function({databaseId, recordId, properties}) {
-      var epMap = {
-        'XDJ9kkEBnREX9CUtUfEylL': 'money_records',
-        '1n7fUHrSSCo22FzkBxqvwS': 'planner_tasks',
-        'xvLETFHPJf2bVZ4TsaSfQB': 'fitness_logs',
-        'qka5QurPgidUyG1XOW6PYd': 'shopping_items',
-        'BKWwKXS1xqnYvm3aJymRKs': 'media_records',
-        'kfEDRZCc2mxiJSYx7sdMYJ': 'habit_logs'
-      };
-      if (!epMap[databaseId]) throw new Error('Unknown database: ' + databaseId);
-      function extractVal(v) {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'object') {
-          if (v.name !== undefined) return v.name;
-          if (v.select !== undefined) return typeof v.select === 'object' ? (v.select.name ?? v.select.text ?? '') : v.select;
-          if (v.text !== undefined) return v.text;
-          if (v.number !== undefined) return v.number;
-          if (v.currency !== undefined) return v.currency;
-          if (v.date !== undefined) return v.date;
-          if (v.checkbox !== undefined) return v.checkbox;
-        }
-        return v;
-      }
-      var ep = '/api/' + epMap[databaseId];
-      var p = properties;
-      var payload = { id: recordId };
-      if (epMap[databaseId]==='money_records') {
-        if (p['分类'] !== undefined || p['category'] !== undefined) payload.category = extractVal(p['分类'] ?? p['category']);
-        if (p['金额'] !== undefined || p['amount'] !== undefined) payload.amount = extractVal(p['金额'] ?? p['amount']);
-        if (p['备注'] !== undefined || p['note'] !== undefined) { payload.note = extractVal(p['备注'] ?? p['note']); payload.flow = payload.note.startsWith('收入') ? 'income' : 'expense'; }
-        Object.assign(payload, p.__money || {}, { id: recordId });
-      } else if (epMap[databaseId]==='planner_tasks') {
-        if (p['状态']?.text !== undefined) { payload.done = p['状态'].text === '已完成' ? 1 : 0; payload.status = p['状态'].text === '已完成' ? 'done' : (p['状态'].text === '已翻篇' ? 'skipped' : 'pending'); }
-        if (p['status'] !== undefined) payload.status = p['status'];
-        if (p['skip_reason'] !== undefined) payload.skip_reason = p['skip_reason'];
-        if (p['skip_type'] !== undefined) payload.skip_type = p['skip_type'];
-        if (p['done'] !== undefined) payload.done = p['done'] ? 1 : 0;
-        if (p['内容']?.text !== undefined) payload.title = p['内容'].text;
-        if (p['title'] !== undefined) payload.title = p['title'];
-        if (p['日期']?.date !== undefined) payload.date = p['日期'].date;
-        if (p['date'] !== undefined) payload.date = p['date'];
-        if (p['开始时间']?.text !== undefined) payload.start_time = p['开始时间'].text;
-        if (p['start_time'] !== undefined) payload.start_time = p['start_time'];
-        if (p['结束时间']?.text !== undefined) payload.end_time = p['结束时间'].text;
-        if (p['end_time'] !== undefined) payload.end_time = p['end_time'];
-        if (p['持续时长']?.number !== undefined) payload.duration = p['持续时长'].number;
-        if (p['duration'] !== undefined) payload.duration = p['duration'];
-        if (p['时间']?.text !== undefined) payload.time = p['时间'].text;
-        if (p['time'] !== undefined) payload.time = p['time'];
-        if (p['清单']?.select?.name !== undefined) { payload.list = p['清单'].select.name; payload.category = payload.list; }
-        if (p['list'] !== undefined) { payload.list = p['list']; payload.category = p['list']; }
-        if (p['优先级']?.select?.name !== undefined) payload.priority = p['优先级'].select.name;
-        if (p['priority'] !== undefined) payload.priority = p['priority'];
-        if (p['备注']?.text !== undefined) { payload.note = p['备注'].text; payload.detail = payload.note; }
-        if (p['note'] !== undefined) { payload.note = p['note']; payload.detail = p['note']; }
-        if (p['提醒']?.checkbox !== undefined) payload.remind = p['提醒'].checkbox ? 1 : 0;
-        if (p['remind'] !== undefined) payload.remind = p['remind'] ? 1 : 0;
-        if (p['重复']?.text !== undefined) payload.repeat_type = p['重复'].text;
-        if (p['周期ID']?.text !== undefined) payload.recurring_id = p['周期ID'].text;
-      } else if (epMap[databaseId]==='fitness_logs') {
-        const w = extractVal(p['体重'] ?? p['weight']); if (w !== undefined) payload.weight = (w !== null && w !== '' && Number(w) > 0) ? Number(w) : null;
-        const bf = extractVal(p['体脂率'] ?? p['bodyFat'] ?? p['body_fat']); if (bf !== undefined) payload.body_fat = (bf !== null && bf !== '' && Number(bf) > 0) ? Number(bf) : null;
-        const cal = extractVal(p['热量'] ?? p['calories']); if (cal !== undefined) payload.calories = Number(cal);
-        const bcal = extractVal(p['burn_calories'] ?? p['消耗']); if (bcal !== undefined) payload.burn_calories = Number(bcal);
-        const ical = extractVal(p['intake_calories'] ?? p['摄入']); if (ical !== undefined) payload.intake_calories = Number(ical);
-        const stp = extractVal(p['steps'] ?? p['步数']); if (stp !== undefined) payload.steps = Number(stp);
-        const m = p['meals'] ?? p['餐食']; if (m !== undefined) payload.meals = typeof m === 'string' ? m : JSON.stringify(Array.isArray(m) ? m : []);
-        const dur = extractVal(p['运动'] ?? p['运动时长'] ?? p['duration']); if (dur !== undefined) payload.duration = Number(dur);
-        const d = extractVal(p['日期'] ?? p['date']); if (d !== undefined) payload.date = d;
-        const nt = extractVal(p['备注'] ?? p['note']); if (nt !== undefined) payload.note = nt;
-      } else if (epMap[databaseId]==='shopping_items') {
-        const b = extractVal(p['是否已买'] ?? p['bought'] ?? p['状态']); if (b !== undefined) payload.bought = (b === '已买' || b === true || b === 1 || b === '1') ? 1 : 0;
-        const nm = extractVal(p['物品名称'] ?? p['name']); if (nm !== undefined) payload.name = nm;
-        const qty = extractVal(p['数量'] ?? p['quantity']); if (qty !== undefined) payload.quantity = String(qty);
-        const cat = extractVal(p['分类'] ?? p['category']); if (cat !== undefined) payload.category = cat;
-        const pr = extractVal(p['预估价格'] ?? p['price'] ?? p['金额']); if (pr !== undefined) payload.price = Number(pr) || 0;
-        const prio = extractVal(p['优先级'] ?? p['priority']); if (prio !== undefined) payload.priority = prio;
-        const nt = extractVal(p['备注'] ?? p['note']); if (nt !== undefined) payload.note = nt;
-      } else if (epMap[databaseId]==='media_records') {
-        const s = extractVal(p['状态'] ?? p['status']); if (s !== undefined) payload.status = s;
-        const r = extractVal(p['评分'] ?? p['rating']); if (r !== undefined) payload.rating = Number(r) || 0;
-        const rv = extractVal(p['短评'] ?? p['review']); if (rv !== undefined) payload.review = rv;
-        const t = extractVal(p['标题'] ?? p['title']); if (t !== undefined) payload.title = t;
-        const tp = extractVal(p['类型'] ?? p['type']); if (tp !== undefined) payload.type = tp;
-      } else if (epMap[databaseId]==='habit_logs') {
-        const v = extractVal(p['数值'] ?? p['value']); if (v !== undefined) payload.value = Number(v);
-        const dn = extractVal(p['完成'] ?? p['done']); if (dn !== undefined) payload.done = dn ? 1 : 0;
-      }
-      var res = await fetch(ep, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return { success: true };
-    },
-    deleteRecord: async function({databaseId, recordId}) {
-      var epMap = {
-        'XDJ9kkEBnREX9CUtUfEylL': 'money_records',
-        '1n7fUHrSSCo22FzkBxqvwS': 'planner_tasks',
-        'xvLETFHPJf2bVZ4TsaSfQB': 'fitness_logs',
-        'qka5QurPgidUyG1XOW6PYd': 'shopping_items',
-        'BKWwKXS1xqnYvm3aJymRKs': 'media_records',
-        'kfEDRZCc2mxiJSYx7sdMYJ': 'habit_logs'
-      };
-      if (epMap[databaseId]) {
-        var ep = '/api/' + epMap[databaseId] + '/' + recordId;
-        var res = await fetch(ep, { method: 'DELETE' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-      }
-      return { success: true };
-    }
-  }
-};
-
-(function() {
-  var MS = {"version":2,"records":[{"id":"u-dyda2gq8s-mt12tgzs","type":"money","date":"2026-08-19","createdAt":1787203488312,"sample":true,"data":{"flow":"income","amount":18500,"category":"工资","note":"本月技术研发薪酬入账"}},{"id":"u-fp59h6tuf-mt12tgzs","type":"money","date":"2026-08-15","createdAt":1787203478312,"sample":true,"data":{"flow":"income","amount":2400,"category":"兼职","note":"独立博客技术专栏稿费"}},{"id":"u-dkt6sjtgm-mt12tgzs","type":"money","date":"2026-08-08","createdAt":1787203468312,"sample":true,"data":{"flow":"income","amount":560,"category":"理财","note":"稳健型定投月度分红"}},{"id":"u-o1pmypr3a-mt12tgzs","type":"money","date":"2026-08-20","createdAt":1787203497312,"sample":true,"data":{"flow":"expense","amount":42,"category":"吃饭","note":"手冲耶加雪菲 & 全麦贝果"}},{"id":"u-d4csdf6hm-mt12tgzs","type":"money","date":"2026-08-20","createdAt":1787203496312,"sample":true,"data":{"flow":"expense","amount":38,"category":"吃饭","note":"工作日轻食鸡胸肉沙拉"}},{"id":"u-ijcqzd70j-mt12tgzs","type":"money","date":"2026-08-19","createdAt":1787203486312,"sample":true,"data":{"flow":"expense","amount":168,"category":"吃饭","note":"日料双人定食聚餐"}},{"id":"u-u9cz5n2oi-mt12tgzs","type":"money","date":"2026-08-17","createdAt":1787203466312,"sample":true,"data":{"flow":"expense","amount":520,"category":"吃饭","note":"周末和牛寿喜烧家庭聚会"}},{"id":"u-8xbdylpom-mt12tgzs","type":"money","date":"2026-08-14","createdAt":1787203436312,"sample":true,"data":{"flow":"expense","amount":28,"category":"吃饭","note":"精品手作绿豆冰沙"}},{"id":"u-9tiuagr6z-mt12tgzs","type":"money","date":"2026-08-20","createdAt":1787203495312,"sample":true,"data":{"flow":"expense","amount":6,"category":"交通","note":"地铁通勤往返"}},{"id":"u-e02h8bzio-mt12tgzs","type":"money","date":"2026-08-18","createdAt":1787203476312,"sample":true,"data":{"flow":"expense","amount":128,"category":"交通","note":"高铁站往返网约专车"}},{"id":"u-jh0t1efp6-mt12tgzs","type":"money","date":"2026-08-12","createdAt":1787203416312,"sample":true,"data":{"flow":"expense","amount":16.8,"category":"交通","note":"共享单车月卡续费"}},{"id":"u-wiod81a94-mt12tgzs","type":"money","date":"2026-08-19","createdAt":1787203484312,"sample":true,"data":{"flow":"expense","amount":199,"category":"购物","note":"优衣库高支纯棉重磅白T"}},{"id":"u-xmi5bvrxv-mt12tgzs","type":"money","date":"2026-08-16","createdAt":1787203454312,"sample":true,"data":{"flow":"expense","amount":145,"category":"购物","note":"客制化机械键盘静音轴体"}},{"id":"u-5ltznurbf-mt12tgzs","type":"money","date":"2026-08-11","createdAt":1787203404312,"sample":true,"data":{"flow":"expense","amount":380,"category":"购物","note":"无印良品水洗亚麻四件套"}},{"id":"u-k9l7xin55-mt12tgzs","type":"money","date":"2026-08-18","createdAt":1787203473312,"sample":true,"data":{"flow":"expense","amount":85,"category":"娱乐","note":"IMAX 激光厅《星际穿越》电影票"}},{"id":"u-skeaqgftd-mt12tgzs","type":"money","date":"2026-08-13","createdAt":1787203423312,"sample":true,"data":{"flow":"expense","amount":136,"category":"娱乐","note":"Steam 夏季特惠独立神作"}},{"id":"u-3gzncrilw-mt12tgzs","type":"money","date":"2026-08-06","createdAt":1787203353312,"sample":true,"data":{"flow":"expense","amount":220,"category":"娱乐","note":"Livehouse 摇滚乐队现场"}},{"id":"u-lp5dvwlpt-mt12tgzs","type":"money","date":"2026-08-17","createdAt":1787203463312,"sample":true,"data":{"flow":"expense","amount":3600,"category":"房租","note":"本月青年公寓房租"}},{"id":"u-3lqcjy8h4-mt12tgzs","type":"money","date":"2026-08-16","createdAt":1787203450312,"sample":true,"data":{"flow":"expense","amount":235.5,"category":"其他","note":"夏季阶梯电费与燃气"}},{"id":"u-wwpx7zcqr-mt12tgzs","type":"money","date":"2026-08-15","createdAt":1787203443312,"sample":true,"data":{"flow":"expense","amount":210,"category":"看病","note":"深海高纯度鱼油与复合维生素"}},{"id":"u-tvg38q6t2-mt12tgzs","type":"money","date":"2026-08-10","createdAt":1787203393312,"sample":true,"data":{"flow":"expense","amount":129,"category":"学习","note":"前端系统架构性能优化专栏"}},{"id":"u-i8qtbyvdy-mt12tgzs","type":"fitness","date":"2026-07-22","createdAt":1784697898312,"sample":true,"data":{"weight":67.7,"bodyFat":21.7,"calories":1760,"duration":20,"note":"腿部大肌群训练，深度酸痛"}},{"id":"u-yftkeoopf-mt12tgzs","type":"fitness","date":"2026-07-23","createdAt":1784784298312,"sample":true,"data":{"weight":67.7,"bodyFat":21.5,"calories":1650,"duration":35,"note":"有氧拳击 40分钟，大汗淋漓"}},{"id":"u-c4hj1wnyg-mt12tgzs","type":"fitness","date":"2026-07-24","createdAt":1784870698312,"sample":true,"data":{"weight":67.7,"bodyFat":21.5,"calories":1980,"duration":50,"note":"5km 户外轻松跑，配速 5分20秒"}},{"id":"u-r99tmqsp9-mt12tgzs","type":"fitness","date":"2026-07-25","createdAt":1784957098312,"sample":true,"data":{"weight":67.6,"bodyFat":21.6,"calories":1870,"duration":35,"note":"胸背抗阻分化训练，状态拉满"}},{"id":"u-ar5lhk1q7-mt12tgzs","type":"fitness","date":"2026-07-26","createdAt":1785043498312,"sample":true,"data":{"weight":67.3,"bodyFat":21.5,"calories":1760,"duration":20,"note":"HIIT 高强度燃脂 + 核心强化"}},{"id":"u-v0nubjag3-mt12tgzs","type":"fitness","date":"2026-07-27","createdAt":1785129898312,"sample":true,"data":{"weight":67,"bodyFat":21.3,"calories":1650,"duration":50,"note":"状态平稳，晨起心率正常"}},{"id":"u-eefge8j6p-mt12tgzs","type":"fitness","date":"2026-07-28","createdAt":1785216298312,"sample":true,"data":{"weight":66.9,"bodyFat":21.1,"calories":1980,"duration":20,"note":"泡沫轴全身筋膜彻底放松"}},{"id":"u-yddjywvuv-mt12tgzs","type":"fitness","date":"2026-07-29","createdAt":1785302698312,"sample":true,"data":{"weight":66.9,"bodyFat":20.9,"calories":1870,"duration":35,"note":"低碳轻断食日，大量补充电解质水"}},{"id":"u-d9r4i72aa-mt12tgzs","type":"fitness","date":"2026-07-30","createdAt":1785389098312,"sample":true,"data":{"weight":67,"bodyFat":20.8,"calories":1760,"duration":50,"note":"腿部大肌群训练，深度酸痛"}},{"id":"u-u0nawubcf-mt12tgzs","type":"fitness","date":"2026-07-31","createdAt":1785475498312,"sample":true,"data":{"weight":66.9,"bodyFat":20.9,"calories":1650,"duration":35,"note":"有氧拳击 40分钟，大汗淋漓"}},{"id":"u-kdbpcdsa2-mt12tgzs","type":"fitness","date":"2026-08-01","createdAt":1785561898312,"sample":true,"data":{"weight":66.6,"bodyFat":20.8,"calories":1980,"duration":20,"note":"5km 户外轻松跑，配速 5分20秒"}},{"id":"u-csc947n8o-mt12tgzs","type":"fitness","date":"2026-08-02","createdAt":1785648298312,"sample":true,"data":{"weight":66.3,"bodyFat":20.7,"calories":1870,"duration":50,"note":"胸背抗阻分化训练，状态拉满"}},{"id":"u-mmpzl2yla-mt12tgzs","type":"fitness","date":"2026-08-03","createdAt":1785734698312,"sample":true,"data":{"weight":66.1,"bodyFat":20.4,"calories":1760,"duration":20,"note":"HIIT 高强度燃脂 + 核心强化"}},{"id":"u-y0w9oayir-mt12tgzs","type":"fitness","date":"2026-08-04","createdAt":1785821098312,"sample":true,"data":{"weight":66.1,"bodyFat":20.2,"calories":1650,"duration":35,"note":"状态平稳，晨起心率正常"}},{"id":"u-0wu09fjkn-mt12tgzs","type":"fitness","date":"2026-08-05","createdAt":1785907498312,"sample":true,"data":{"weight":66.2,"bodyFat":20.1,"calories":1980,"duration":50,"note":"泡沫轴全身筋膜彻底放松"}},{"id":"u-gi09zaagw-mt12tgzs","type":"fitness","date":"2026-08-06","createdAt":1785993898312,"sample":true,"data":{"weight":66.1,"bodyFat":20.2,"calories":1870,"duration":35,"note":"低碳轻断食日，大量补充电解质水"}},{"id":"u-z0z0woo68-mt12tgzs","type":"fitness","date":"2026-08-07","createdAt":1786080298312,"sample":true,"data":{"weight":65.9,"bodyFat":20.2,"calories":1760,"duration":20,"note":"腿部大肌群训练，深度酸痛"}},{"id":"u-v94evyz3v-mt12tgzs","type":"fitness","date":"2026-08-08","createdAt":1786166698312,"sample":true,"data":{"weight":65.6,"bodyFat":20.1,"calories":1650,"duration":50,"note":"有氧拳击 40分钟，大汗淋漓"}},{"id":"u-uchxx9oed-mt12tgzs","type":"fitness","date":"2026-08-09","createdAt":1786253098312,"sample":true,"data":{"weight":65.4,"bodyFat":19.8,"calories":1980,"duration":20,"note":"5km 户外轻松跑，配速 5分20秒"}},{"id":"u-rhrzjkxcn-mt12tgzs","type":"fitness","date":"2026-08-10","createdAt":1786339498312,"sample":true,"data":{"weight":65.3,"bodyFat":19.6,"calories":1870,"duration":35,"note":"胸背抗阻分化训练，状态拉满"}},{"id":"u-wqfojswqj-mt12tgzs","type":"fitness","date":"2026-08-11","createdAt":1786425898312,"sample":true,"data":{"weight":65.4,"bodyFat":19.5,"calories":1760,"duration":50,"note":"HIIT 高强度燃脂 + 核心强化"}},{"id":"u-jlrsde1qg-mt12tgzs","type":"fitness","date":"2026-08-12","createdAt":1786512298312,"sample":true,"data":{"weight":65.4,"bodyFat":19.5,"calories":1650,"duration":35,"note":"状态平稳，晨起心率正常"}},{"id":"u-p09134b62-mt12tgzs","type":"fitness","date":"2026-08-13","createdAt":1786598698312,"sample":true,"data":{"weight":65.2,"bodyFat":19.5,"calories":1980,"duration":20,"note":"泡沫轴全身筋膜彻底放松"}},{"id":"u-u0cjrhm46-mt12tgzs","type":"fitness","date":"2026-08-14","createdAt":1786685098312,"sample":true,"data":{"weight":64.9,"bodyFat":19.4,"calories":1870,"duration":50,"note":"低碳轻断食日，大量补充电解质水"}},{"id":"u-xzqvp9fu5-mt12tgzs","type":"fitness","date":"2026-08-15","createdAt":1786771498312,"sample":true,"data":{"weight":64.6,"bodyFat":19.2,"calories":1760,"duration":20,"note":"腿部大肌群训练，深度酸痛"}},{"id":"u-x8cj3c133-mt12tgzs","type":"fitness","date":"2026-08-16","createdAt":1786857898312,"sample":true,"data":{"weight":64.5,"bodyFat":18.9,"calories":1650,"duration":35,"note":"有氧拳击 40分钟，大汗淋漓"}},{"id":"u-fvbutafth-mt12tgzs","type":"fitness","date":"2026-08-17","createdAt":1786944298312,"sample":true,"data":{"weight":64.6,"bodyFat":18.8,"calories":1980,"duration":50,"note":"5km 户外轻松跑，配速 5分20秒"}},{"id":"u-cwslyja8u-mt12tgzs","type":"fitness","date":"2026-08-18","createdAt":1787030698312,"sample":true,"data":{"weight":64.6,"bodyFat":18.8,"calories":1870,"duration":35,"note":"胸背抗阻分化训练，状态拉满"}},{"id":"u-cmyfig260-mt12tgzs","type":"fitness","date":"2026-08-19","createdAt":1787117098312,"sample":true,"data":{"weight":64.5,"bodyFat":18.8,"calories":1760,"duration":20,"note":"HIIT 高强度燃脂 + 核心强化"}},{"id":"u-utm14cw1q-mt12tgzs","type":"fitness","date":"2026-08-20","createdAt":1787203498312,"sample":true,"data":{"weight":64.2,"bodyFat":18.8,"calories":1650,"duration":50,"note":"状态平稳，晨起心率正常"}},{"id":"u-npcela80m-mt12tgzs","type":"planner","date":"2026-08-20","createdAt":1787203497312,"sample":true,"data":{"title":"项目架构评审与核心模块重构","time":"10:00","priority":"high","list":"工作","note":"对齐数据在线同步与异常回滚机制","remind":true,"done":true}},{"id":"u-qh88xa54b-mt12tgzs","type":"planner","date":"2026-08-20","createdAt":1787203496312,"sample":true,"data":{"title":"取回送洗的亚麻外套与干洗衣物","time":"14:30","priority":"normal","list":"生活","note":"凭取衣码在驿站柜子自提","remind":true,"done":true}},{"id":"u-dgoxjpzjb-mt12tgzs","type":"planner","date":"2026-08-20","createdAt":1787203495312,"sample":true,"data":{"title":"整理 Notion 知识库与本周书影音","time":"17:00","priority":"normal","list":"个人","note":"归档读完的《原子习惯》书摘","remind":false,"done":false}},{"id":"u-d4ouhrr3m-mt12tgzs","type":"planner","date":"2026-08-20","createdAt":1787203494312,"sample":true,"data":{"title":"与家人视频通话沟通中秋假期安排","time":"19:30","priority":"high","list":"家庭","note":"提前确认返程车票时间","remind":true,"done":false}},{"id":"u-le1xbvunc-mt12tgzs","type":"planner","date":"2026-08-20","createdAt":1787203493312,"sample":true,"data":{"title":"阅读《设计心理学》第 3 章并做笔记","time":"21:30","priority":"low","list":"个人","note":"记录生活人机工效与物品暗示","remind":false,"done":false}},{"id":"u-vsdolq8bd-mt12tgzs","type":"planner","date":"2026-08-21","createdAt":1787203492312,"sample":true,"data":{"title":"技术团队敏捷周会与沉淀分享","time":"09:30","priority":"high","list":"工作","note":"准备 10 分钟本地 PWA 离线方案演示","remind":true,"done":false}},{"id":"u-nun69ovb8-mt12tgzs","type":"planner","date":"2026-08-21","createdAt":1787203491312,"sample":true,"data":{"title":"预约周末专业牙科洁牙与口腔检查","time":"15:00","priority":"normal","list":"个人","note":"带上医保电子凭证","remind":true,"done":false}},{"id":"u-20s98vdo6-mt12tgzs","type":"planner","date":"2026-08-21","createdAt":1787203490312,"sample":true,"data":{"title":"采购新鲜水果与下周手冲咖啡豆","time":"18:30","priority":"low","list":"生活","note":"按待买清单选购水洗耶加雪菲","remind":false,"done":false}},{"id":"u-fc6bw0yky-mt12tgzs","type":"planner","date":"2026-08-23","createdAt":1787203489312,"sample":true,"data":{"title":"Q3 季度核心产品体验改进汇报","time":"14:00","priority":"high","list":"工作","note":"准备交互原型与数据监控大盘","remind":true,"done":false}},{"id":"u-nhb6629wa-mt12tgzs","type":"planner","date":"2026-08-25","createdAt":1787203488312,"sample":true,"data":{"title":"客厅智能家居 Mesh 组网优化升级","time":"10:00","priority":"normal","list":"家庭","note":"调试传感器联动与自动化场景","remind":false,"done":false}},{"id":"u-dhism7q9u-mt12tgzs","type":"planner","date":"2026-08-27","createdAt":1787203487312,"sample":true,"data":{"title":"莫干山周末轻徒步与森林露营","time":"08:00","priority":"normal","list":"个人","note":"检查登山杖、防潮垫与户外电源","remind":true,"done":false}},{"id":"u-5b4jjp3cj-mt12tgzs","type":"home","date":"2026-08-20","createdAt":1787203497312,"sample":true,"data":{"name":"人体工学办公椅","quantity":"1 把","category":"数码","price":1699,"priority":"high","note":"双背联动支撑，拯救腰椎","bought":false}},{"id":"u-z4qj06czr-mt12tgzs","type":"home","date":"2026-08-18","createdAt":1787203496312,"sample":true,"data":{"name":"4K 显示器屏幕挂灯","quantity":"1 台","category":"数码","price":199,"priority":"normal","note":"非对称光源，减少眼疲劳","bought":true,"boughtDate":"2026-08-19"}},{"id":"u-j7k7z4nyb-mt12tgzs","type":"home","date":"2026-08-16","createdAt":1787203495312,"sample":true,"data":{"name":"氮化镓 100W 多口桌面充","quantity":"1 个","category":"数码","price":189,"priority":"normal","note":"桌面理线降噪","bought":false}},{"id":"u-5i44mz8g7-mt12tgzs","type":"home","date":"2026-08-20","createdAt":1787203494312,"sample":true,"data":{"name":"耶加雪菲水洗咖啡豆","quantity":"2 袋","category":"食品","price":88,"priority":"high","note":"浅度烘焙，茉莉与柑橘调","bought":false}},{"id":"u-p6dqi7vvb-mt12tgzs","type":"home","date":"2026-08-19","createdAt":1787203493312,"sample":true,"data":{"name":"0蔗糖纯浓缩希腊酸奶","quantity":"1 箱","category":"食品","price":45,"priority":"normal","note":"高蛋白健身加餐","bought":false}},{"id":"u-10ghemqd6-mt12tgzs","type":"home","date":"2026-08-17","createdAt":1787203492312,"sample":true,"data":{"name":"纯全麦免煮燕麦片","quantity":"2 罐","category":"食品","price":32,"priority":"normal","note":"早餐碳水储备","bought":true,"boughtDate":"2026-08-18"}},{"id":"u-6us4mpkfw-mt12tgzs","type":"home","date":"2026-08-19","createdAt":1787203491312,"sample":true,"data":{"name":"浓缩多效洗衣凝珠","quantity":"2 盒","category":"日用","price":59,"priority":"normal","note":"除菌除螨除汗味","bought":true,"boughtDate":"2026-08-20"}},{"id":"u-pue9vxu1l-mt12tgzs","type":"home","date":"2026-08-15","createdAt":1787203490312,"sample":true,"data":{"name":"雪松木无火香薰精油","quantity":"1 套","category":"日用","price":120,"priority":"low","note":"书房静心助眠","bought":false}},{"id":"u-yifslhvft-mt12tgzs","type":"home","date":"2026-08-14","createdAt":1787203489312,"sample":true,"data":{"name":"超细纤维加厚吸水毛巾","quantity":"2 条","category":"日用","price":36,"priority":"low","note":"运动擦汗专用","bought":true,"boughtDate":"2026-08-15"}}],"habits":[{"key":"wake","name":"早起晨光 (07:00)","nameEn":"Wake up early","type":"check","target":1,"unit":"次","tone":"sage","sample":true,"id":"habit-wake","entries":{"2026-07-22":1,"2026-07-26":1,"2026-07-27":1,"2026-07-28":1,"2026-07-29":1,"2026-07-30":1,"2026-07-31":1,"2026-08-01":1,"2026-08-02":1,"2026-08-03":1,"2026-08-04":1,"2026-08-05":1,"2026-08-09":1,"2026-08-10":1,"2026-08-11":1,"2026-08-12":1,"2026-08-13":1,"2026-08-14":1,"2026-08-15":1,"2026-08-16":1,"2026-08-17":1,"2026-08-18":1,"2026-08-19":1,"2026-08-20":1}},{"key":"water","name":"喝足好水","nameEn":"Drink water","type":"counter","target":8,"unit":"杯","tone":"terracotta","sample":true,"id":"habit-water","entries":{"2026-07-22":10,"2026-07-23":9,"2026-07-24":8,"2026-07-26":9,"2026-07-27":8,"2026-07-28":10,"2026-07-29":9,"2026-07-30":8,"2026-07-31":10,"2026-08-01":9,"2026-08-02":8,"2026-08-03":10,"2026-08-04":9,"2026-08-05":8,"2026-08-06":10,"2026-08-07":9,"2026-08-08":4,"2026-08-10":9,"2026-08-11":8,"2026-08-12":10,"2026-08-13":9,"2026-08-14":8,"2026-08-15":10,"2026-08-16":9,"2026-08-17":8,"2026-08-18":10,"2026-08-19":9,"2026-08-20":6}},{"key":"reading","name":"深度阅读","nameEn":"Reading","type":"number","target":30,"unit":"分钟","tone":"plum","sample":true,"id":"habit-reading","entries":{"2026-07-22":50,"2026-07-23":40,"2026-07-24":30,"2026-07-25":50,"2026-07-26":40,"2026-07-27":15,"2026-07-30":30,"2026-07-31":50,"2026-08-01":40,"2026-08-02":30,"2026-08-03":50,"2026-08-04":40,"2026-08-05":30,"2026-08-06":50,"2026-08-07":40,"2026-08-08":30,"2026-08-09":50,"2026-08-11":15,"2026-08-14":30,"2026-08-15":50,"2026-08-16":40,"2026-08-17":30,"2026-08-18":50,"2026-08-19":40,"2026-08-20":30}},{"key":"exercise","name":"核心运动与拉伸","nameEn":"Exercise & stretch","type":"check","target":1,"unit":"次","tone":"sage","sample":true,"id":"habit-exercise","entries":{"2026-07-22":1,"2026-07-23":1,"2026-07-24":1,"2026-07-25":1,"2026-07-26":1,"2026-07-27":1,"2026-07-28":1,"2026-08-03":1,"2026-08-04":1,"2026-08-05":1,"2026-08-06":1,"2026-08-07":1,"2026-08-08":1,"2026-08-09":1,"2026-08-10":1,"2026-08-11":1,"2026-08-17":1,"2026-08-18":1,"2026-08-19":1,"2026-08-20":1}},{"key":"sleep","name":"充足睡眠","nameEn":"Sleep well","type":"number","target":7.5,"unit":"小时","tone":"sand","sample":true,"id":"habit-sleep","entries":{"2026-07-22":7.7,"2026-07-23":7.5,"2026-07-24":8.1,"2026-07-25":7.9,"2026-07-26":7.7,"2026-07-27":7.5,"2026-07-28":8.1,"2026-07-29":7.9,"2026-07-30":6,"2026-08-02":7.9,"2026-08-03":7.7,"2026-08-04":7.5,"2026-08-05":8.1,"2026-08-06":7.9,"2026-08-07":7.7,"2026-08-08":7.5,"2026-08-09":8.1,"2026-08-10":7.9,"2026-08-11":7.7,"2026-08-12":7.5,"2026-08-13":8.1,"2026-08-14":6,"2026-08-16":7.5,"2026-08-17":8.1,"2026-08-18":7.9,"2026-08-19":7.7,"2026-08-20":7.5}},{"key":"money_log","name":"每日复盘与记账","nameEn":"Daily review & log","type":"check","target":1,"unit":"次","tone":"plum","sample":true,"id":"habit-money_log","entries":{"2026-07-22":1,"2026-07-23":1,"2026-07-24":1,"2026-07-25":1,"2026-07-26":1,"2026-07-27":1,"2026-07-28":1,"2026-07-29":1,"2026-07-30":1,"2026-07-31":1,"2026-08-02":1,"2026-08-03":1,"2026-08-04":1,"2026-08-05":1,"2026-08-06":1,"2026-08-07":1,"2026-08-08":1,"2026-08-09":1,"2026-08-10":1,"2026-08-11":1,"2026-08-12":1,"2026-08-13":1,"2026-08-14":1,"2026-08-15":1,"2026-08-16":1,"2026-08-17":1,"2026-08-18":1,"2026-08-19":1,"2026-08-20":1}},{"key":"mindful","name":"正念呼吸与冥想","nameEn":"Mindfulness","type":"number","target":15,"unit":"分钟","tone":"sand","sample":true,"id":"habit-mindful","entries":{"2026-07-24":15,"2026-07-26":15,"2026-07-27":15,"2026-07-28":15,"2026-07-29":15,"2026-07-30":15,"2026-07-31":15,"2026-08-01":15,"2026-08-02":15,"2026-08-05":15,"2026-08-08":15,"2026-08-09":15,"2026-08-10":15,"2026-08-11":15,"2026-08-12":15,"2026-08-13":15,"2026-08-14":15,"2026-08-15":15,"2026-08-16":15,"2026-08-17":15,"2026-08-20":15}}],"mediaItems":[{"id":"u-ij240chyo-mt12tgzt","name":"《原子习惯》","type":"书","status":"看完","rating":5,"review":"微小的改变带来复利般的惊人力量，系统大于目标。","date":"2026-08-17","cover":"","sample":true},{"id":"u-3md6g3410-mt12tgzt","name":"《置身事内：中国政府与经济发展》","type":"书","status":"看完","rating":5,"review":"语言通俗却极具洞察，理解地方治理与微观经济的必读书。","date":"2026-08-05","cover":"","sample":true},{"id":"u-a7ezml6ou-mt12tgzt","name":"《设计心理学》","type":"书","status":"在看","rating":4,"review":"重新审视生活里的一切人机工效与物品暗示。","date":"2026-08-20","cover":"","sample":true},{"id":"u-pzhv0uudx-mt12tgzt","name":"《卡拉马佐夫兄弟》","type":"书","status":"想看","rating":5,"review":"准备挑战陀翁的巅峰之作。","date":"2026-08-19","cover":"","sample":true},{"id":"u-kx1umv9au-mt12tgzt","name":"《宇宙探索编辑部》","type":"电影","status":"看完","rating":5,"review":"荒诞又真诚，浪漫得很具体。骑着驴找外星人的诗意。","date":"2026-08-18","cover":"","sample":true},{"id":"u-246usp0ju-mt12tgzt","name":"《星际穿越》","type":"电影","status":"看完","rating":5,"review":"爱是唯一可以超越时间与空间维度的存在。诺兰巅峰。","date":"2026-08-12","cover":"","sample":true},{"id":"u-8rwkhv7fk-mt12tgzt","name":"《奥本海默》","type":"电影","status":"看完","rating":5,"review":"普罗米修斯盗取了天火，声音与静默的张力极佳。","date":"2026-07-29","cover":"","sample":true},{"id":"u-k8bprgsxx-mt12tgzt","name":"《完美的日子》","type":"电影","status":"看完","rating":5,"review":"文德斯拍出了日常琐碎里最动人的禅意与宁静。","date":"2026-07-21","cover":"","sample":true},{"id":"u-mhyakenla-mt12tgzt","name":"《漫长的季节》","type":"剧","status":"看完","rating":5,"review":"往前看，别回头。东北往事与时代落幕的深沉挽歌。","date":"2026-08-02","cover":"","sample":true},{"id":"u-u0hzcmtq9-mt12tgzt","name":"《人生切割术》第一季","type":"剧","status":"看完","rating":5,"review":"设定绝妙的反乌托邦悬疑，工作与生活的终极撕裂。","date":"2026-07-26","cover":"","sample":true},{"id":"u-7y7i1q9sm-mt12tgzt","name":"《First Love / 初恋》宇多田光","type":"音乐","status":"看完","rating":5,"review":"无论什么时候听，前奏一响就起鸡皮疙瘩。","date":"2026-08-15","cover":"","sample":true},{"id":"u-g6qx55l77-mt12tgzt","name":"《Kind of Blue》Miles Davis","type":"音乐","status":"看完","rating":5,"review":"深夜写代码与安静思考时的最佳爵士伴侣。","date":"2026-08-10","cover":"","sample":true},{"id":"u-j1e3m74dy-mt12tgzt","name":"《塞尔达传说：王国之泪》","type":"游戏","status":"看完","rating":5,"review":"物理引擎与建造机制的奇迹，探索感与自由度天花板。","date":"2026-08-08","cover":"","sample":true},{"id":"u-hbik4ejmy-mt12tgzt","name":"《黑神话：悟空》","type":"游戏","status":"在看","rating":5,"review":"踏上取经路，中式美学与动作设计的扎实答卷。","date":"2026-08-19","cover":"","sample":true}],"drafts":{},"settings":{"theme":"plum","brand":{"name":"日常集","avatar":"日","tagline":"生活有迹可循","theme":"plum"},"recordsSinceExport":0,"moneySinceExport":0,"fitnessSinceExport":0,"mediaView":"wall","mediaStatusFilter":"all","mediaRatingFilter":0,"archiveFilter":"all","weeklyPlan":[{"id":"p-1","group":"运动","title":"力量训练（胸背分化抗阻） 2次","titleEn":"Strength training ×2","note":"每次 45-60 分钟","done":true},{"id":"p-2","group":"运动","title":"中低强度有氧（慢跑/单车） 3次","titleEn":"Moderate cardio ×3","note":"心率控制在 130-145 bpm","done":true},{"id":"p-3","group":"运动","title":"核心强化与全身深度拉伸 2次","titleEn":"Core & stretching ×2","note":"泡沫轴筋膜放松 15分钟","done":false},{"id":"p-4","group":"饮食","title":"每餐保证一掌心优质蛋白质","titleEn":"Palm-size protein per meal","note":"深海鱼、鸡蛋、鸡胸肉或豆制品","done":true},{"id":"p-5","group":"饮食","title":"午晚餐新鲜深色蔬菜占一半","titleEn":"Veggies = half plate","note":"羽衣甘蓝、西兰花、菠菜","done":true},{"id":"p-6","group":"饮食","title":"戒除含糖饮料与油炸深加工食品","titleEn":"No sugary drinks / deep fried","note":"多喝乌龙茶或手冲黑咖啡","done":true},{"id":"p-7","group":"恢复","title":"晚间 23:00 前放下手机准备睡眠","titleEn":"Screen-free by 23:00","note":"保证 7.5 小时深度休息","done":false}],"fitnessProfile":{"height":178,"target":62.5,"age":24,"sex":"male","activity":1.55}}};
-  if (localStorage.getItem('atom_v16') !== '1') {
-    localStorage.setItem('daily_atlas_state_v2', JSON.stringify(MS));
-    localStorage.setItem('atom_v16', '1');
-  }
-})();
-
-
+// Core Workbench Runtime (modularized with /js/*.js)
 (() => {
   'use strict';
 
@@ -296,28 +69,76 @@ window.__SMART_PAGE__ = {
 
   async function syncHabitDefinitions() {
     try {
-      const allowedNames = new Set(['喝水', '运动', '英语', '金融小故事', '睡够8小时']);
       const res = await fetch('/api/habits');
       if (res.ok) {
         const rows = await res.json();
         if (Array.isArray(rows) && rows.length > 0) {
           const modeToType = { 'boolean': 'check', 'check': 'check', 'counter': 'counter', 'duration': 'number', 'number': 'number' };
-          rows.forEach(rh => {
-            if (!allowedNames.has(rh.name) || rh.deleted_at) return;
-            const existing = state.habits.find(h => h.name === rh.name);
-            if (existing) {
-              existing.id = rh.id;
-              if (rh.target) existing.target = Number(rh.target);
-              if (rh.unit) existing.unit = rh.unit;
+          const validTones = new Set(['sage', 'terracotta', 'sand', 'plum']);
+          const existingById = new Map((state.habits || []).map(h => [h.id, h]));
+          const existingByName = new Map((state.habits || []).map(h => [h.name, h]));
+          const nextHabits = [];
+          const seenIds = new Set();
+          rows.forEach((rh, idx) => {
+            if (!rh || rh.deleted_at) return;
+            const existing = existingById.get(rh.id) || existingByName.get(rh.name);
+            const defMatch = HABIT_DEFS.find(d => d.name === rh.name || `habit-${d.key}` === rh.id);
+            const tone = validTones.has(rh.icon) ? rh.icon : (existing?.tone || defMatch?.tone || 'sage');
+            const merged = {
+              ...(defMatch || {}),
+              ...(existing || {}),
+              id: rh.id,
+              key: existing?.key || defMatch?.key || `custom-${rh.id || idx}`,
+              name: rh.name || existing?.name || '习惯',
+              type: modeToType[rh.mode] || existing?.type || defMatch?.type || 'check',
+              target: Number(rh.target) > 0 ? Number(rh.target) : (existing?.target || defMatch?.target || 1),
+              unit: rh.unit || existing?.unit || defMatch?.unit || '次',
+              tone,
+              entries: existing?.entries || {},
+              sample: false
+            };
+            nextHabits.push(merged);
+            seenIds.add(merged.id);
+          });
+          // 保留仅在本地新建但尚未同步的自定义习惯
+          (state.habits || []).forEach(h => {
+            if (h && h._syncPending && !seenIds.has(h.id)) {
+              nextHabits.push(h);
             }
           });
+          state.habits = nextHabits;
         }
       }
-      // 严格保证客户端 state.habits 只有这 5 个习惯，多余的坚决剔除
-      state.habits = state.habits.filter(h => allowedNames.has(h.name));
       saveState();
       renderHabits();
       renderHabitManageList();
+    } catch(e) {}
+  }
+
+  async function syncRemoteSettings() {
+    try {
+      const res = await fetch('/api/settings');
+      if (!res.ok) return;
+      const s = await res.json();
+      if (!s || typeof s !== 'object') return;
+      state.settings = state.settings || {};
+      if (s.brand_name || s.brand_tagline) {
+        state.settings.brand = {
+          ...(state.settings.brand || { name: '日常集', avatar: '日', tagline: '生活有迹可循', theme: 'plum' }),
+          ...(s.brand_name ? { name: s.brand_name } : {}),
+          ...(s.brand_tagline ? { tagline: s.brand_tagline } : {})
+        };
+      }
+      const fp = s.fitness_profile;
+      if (fp && typeof fp === 'object' && Object.keys(fp).length > 0) {
+        state.settings.fitnessProfile = {
+          ...(state.settings.fitnessProfile || {}),
+          ...fp
+        };
+      }
+      saveState();
+      applyBrand();
+      renderFitness();
     } catch(e) {}
   }
 
@@ -343,7 +164,8 @@ window.__SMART_PAGE__ = {
   function pullAllRemote(cb){
     if (!ONLINE || LOCAL_ONLY) { if(cb) cb(false); return; }
     if (typeof syncAnniversaries === 'function') syncAnniversaries();
-    syncHabitDefinitions();
+    syncRemoteSettings();
+    const habitDefsPromise = syncHabitDefinitions();
     var pending = 6, done = 0, changed = false;
     function oneDone(c){
       done++;
@@ -354,7 +176,11 @@ window.__SMART_PAGE__ = {
       }
     }
     dbFetchAll(DB_MONEY, function(rows){ if(rows){ mergeMoney(rows); oneDone(true); } else oneDone(false); });
-    dbFetchAll(DB_HABIT, function(rows){ if(rows){ mergeHabit(rows); oneDone(true); } else oneDone(false); });
+    dbFetchAll(DB_HABIT, function(rows){
+      Promise.resolve(habitDefsPromise).finally(function(){
+        if(rows){ mergeHabit(rows); oneDone(true); } else oneDone(false);
+      });
+    });
     dbFetchAll(DB_PLAN, function(rows){ if(rows){ mergePlan(rows); oneDone(true); } else oneDone(false); });
     dbFetchAll(DB_FITNESS, function(rows){ if(rows){ mergeFitness(rows); oneDone(true); } else oneDone(false); });
     dbFetchAll(DB_SHOPPING, function(rows){ if(rows){ mergeShopping(rows); oneDone(true); } else oneDone(false); });
@@ -466,9 +292,8 @@ window.__SMART_PAGE__ = {
   function isSampleBogusFitness(r) {
     if (!r || r.type !== 'fitness') return false;
     if (r.sample) return true;
-    const w = Number(r.data?.weight || 0);
     const nt = String(r.data?.note || '');
-    return w > 0 && w < 70 && (nt.includes('状态平稳') || nt.includes('示例') || nt.includes('sample') || w === 60 || w === 61.2);
+    return /示例|sample/i.test(nt);
   }
 
   function parseMealsArray(raw) {
@@ -515,7 +340,7 @@ window.__SMART_PAGE__ = {
 
   function getLatestValidWeight() {
     const rec = sortedRecords('fitness', false).find(r => Number(r.data?.weight) > 0);
-    return Number(rec?.data?.weight) || Number(state.settings?.fitnessProfile?.startWeight) || 80.0;
+    return Number(rec?.data?.weight) || Number(state.settings?.fitnessProfile?.startWeight) || 65.0;
   }
 
   function mergeFitness(rows){
@@ -552,20 +377,9 @@ window.__SMART_PAGE__ = {
     var remoteIds = new Set(remoteRecords.map(function(r){ return r.remoteId || r.id; }));
     var unsynced = state.records.filter(function(r){
       if (r.type !== 'fitness' || r.sample) return false;
-      if (remoteRecords.length > 0 && !r.remoteId && String(r.data?.note || '').includes('身体真实档案起点')) return false;
       return (!r.remoteId || r._syncPending) && !remoteIds.has(r.remoteId || r.id);
     });
     state.records = state.records.filter(function(r){return r.type!=='fitness';}).concat(remoteRecords).concat(unsynced);
-    if (!state.records.some(function(r){ return r.type === 'fitness'; })) {
-      state.records.push({
-        id: uid(),
-        type: 'fitness',
-        date: isoDate(),
-        createdAt: Date.now(),
-        sample: false,
-        data: { weight: 80.0, bodyFat: null, calories: 0, burn_calories: 0, intake_calories: 0, steps: 0, meals: [], duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
-      });
-    }
   }
 
   function mergeShopping(rows){
@@ -891,90 +705,8 @@ window.__SMART_PAGE__ = {
   }
   function deleteRemoteMedia(rid){ if(rid) dbDelete(DB_MEDIA, rid); }
 
-  const LANG_PARAM = new URL(location).searchParams.get('lang');
-  const LANG = LANG_PARAM === 'en' ? 'en' : 'zh';
-  document.documentElement.lang = LANG;
-  const EN_I18N = {
-    "日常集 · 生活工作台":"Daily Atlas · Life Workbench","日常集——把财务、习惯、健康、日程与待买清单安放在一个地方。":"Daily Atlas brings your finances, habits, health, schedule, and shopping list into one calm place.",
-    "日":"D","日常集":"Daily Atlas","生活工作台":"Life Workbench","生活有迹可循":"A life you can trace","自定义":"Customize","自定义工作台外观":"Customize workbench appearance","主导航":"Main navigation","手机导航":"Mobile navigation","语言 / Language":"Language",
-    "今日总览":"Today","生活模块":"LIFE","记账理财":"Money","习惯健康":"Habits & Health","减脂健身":"Fitness","日程统筹":"Planner","待买清单":"Shopping List","书影音":"Media Log","数据":"DATA","时光档案":"Life Archive",
-    "本机安全保存":"Saved safely on this device","每次修改立即保存；换设备前请导出备份。":"Every change is saved instantly. Export a backup before switching devices.","距备份提醒还有 20 条":"20 entries until the next backup reminder","今天，慢慢来":"Take today at your own pace","已自动保存":"Autosaved","保存失败":"Save failed","清空示例":"Clear samples","导入":"Import","导出备份":"Export backup",
-    "数据暂时存不下了":"Your data could not be saved","请先导出备份，再清理浏览器空间。刚才的修改仍保留在当前页面。":"Export a backup first, then free up browser storage. Your latest changes are still available on this page.","发现本地数据损坏":"Corrupted local data found","已为你打开安全空白页，请导入之前的备份恢复。":"A safe blank workspace has been opened. Import a previous backup to restore your data.","导入备份":"Import backup","该给生活存个档了":"Time to archive your life","新增记录已达到 20 条，建议现在导出一份备份。":"You have added 20 entries. We recommend exporting a backup now.","立即导出":"Export now",
-    "今日生活指数":"TODAY'S LIFE SCORE","三件要事，一点运动，留一笔清楚账。":"Three priorities, a little movement, and one clear entry.","快速开始":"QUICK START","记下一件小事":"Capture one small thing","输入时自动保存":"Saved as you type","记一笔":"Add transaction","支出或收入":"Expense or income","排日程":"Plan task","待办与提醒":"Tasks and reminders","记体重":"Log weight","减脂趋势":"Fitness trend","待买物品":"Shopping item","采购清单":"Shopping list",
-    "本月支出":"Monthly spending","预算余量充足":"Plenty of budget left","今日习惯":"Today's habits","从一件小事开始":"Start with one small thing","今日待办":"Today's tasks","0 件":"0 tasks","节奏刚刚好":"A comfortable pace","今日节奏":"TODAY'S RHYTHM","待办清单":"Task list","查看全部":"View all","连续发生":"KEEP IT GOING","习惯打卡":"Habit check-in","管理":"Manage","生活脉络":"LIFE THREAD","最近记录":"Recent entries","进入档案":"Open archive","轻提醒":"GENTLE NOTE","规律不是把每天塞满，而是知道什么值得留下。":"Routine is not about filling every day. It is about knowing what is worth keeping.","根据你的记录生成":"Generated from your entries",
-    "导出 Excel":"Export Excel","收支手账":"MONEY JOURNAL","记一笔账":"Add a transaction","草稿自动保存":"Draft autosaved","草稿已保存":"Draft saved","草稿保存失败":"Draft save failed","支出":"Expense","收入":"Income","金额":"Amount","分类":"Category","日期":"Date","备注":"Note","这笔钱花在了哪里":"What was this money for?","记下这笔":"Save transaction","本月收入":"Monthly income","本月剩余":"Monthly balance","月度对比":"MONTHLY COMPARISON","暂无对比":"No comparison yet","有了上月数据后，这里会显示变化":"Changes will appear once last month's data is available","月度预算":"MONTHLY BUDGET","花得明白，不必紧绷":"Spend with clarity, not pressure","预算 ¥":"Budget ¥","已使用 0%":"0% used","剩余 ¥0":"¥0 left","消费结构":"SPENDING BREAKDOWN","钱花在了哪里":"Where your money went","流水":"TRANSACTIONS","最近账目":"Recent transactions","全部分类":"All categories","消费结构饼图":"Spending breakdown pie chart","暂无支出":"No spending yet",
-    "吃饭":"Dining","交通":"Transport","购物":"Shopping","娱乐":"Entertainment","房租":"Rent","看病":"Healthcare","学习":"Learning","其他":"Other","工资":"Salary","奖金":"Bonus","兼职":"Side income","理财":"Investments",
-    "今天打卡":"TODAY'S CHECK-IN","完成一点，就算前进":"Every small completion counts","每次点击立即保存":"Every click saves instantly","新增习惯":"Add habit","今日完成":"Completed today","最佳连续":"Best streak","0 天":"0 days","近 30 天完成率":"30-day completion","30 天热力图":"30-DAY HEATMAP","坚持，是有形状的":"Consistency has a shape","手机可横向滑动":"Swipe horizontally on mobile","喝水":"Drink water","睡觉":"Sleep","运动":"Exercise","看书":"Read","冥想":"Meditate","杯":"cups","小时":"hours","次":"times","分钟":"minutes","页":"pages","目标":"Target","连续":"streak","已完成":"Completed","待完成":"To do","待打卡":"Not checked in","未完成":"Not completed","删除习惯":"Delete habit",
-    "目标设置":"Goal settings","每日记录":"DAILY LOG","体重与体脂":"Weight & body fat","体重 kg":"Weight kg","体脂率 %":"Body fat %","摄入热量 kcal":"Calories kcal","运动分钟":"Exercise minutes","睡眠、饮食或身体感受":"Sleep, meals, or how your body feels","保存今日数据":"Save today's data","当前体重":"Current weight","距离目标":"To goal","10 斤":"5.0 kg","当前 BMI":"Current BMI","目标进度":"GOAL PROGRESS","稳稳向 55 kg 前进":"Moving steadily toward 55 kg","起点 60 kg":"Start 60 kg","目标 55 kg":"Goal 55 kg","体重趋势":"WEIGHT TREND","日波动与 7 天平均":"Daily changes and 7-day average","体重":"Weight","7 日平均":"7-day average","本周计划":"WEEKLY PLAN","运动与三餐安排":"Movement and meal plan","新增计划":"Add plan","身体日志":"BODY LOG","再记录一天，就能看到趋势":"Log one more day to see your trend","删除计划":"Delete plan",
-    "力量训练 2 次":"2 strength sessions","每次 30–40 分钟":"30–40 minutes each","中低强度有氧 3 次":"3 low-to-moderate cardio sessions","快走、骑行或游泳":"Brisk walking, cycling, or swimming","每餐一掌心蛋白质":"One palm of protein per meal","鱼、蛋、瘦肉或豆制品":"Fish, eggs, lean meat, or tofu","午晚餐蔬菜占一半":"Fill half your lunch and dinner with vegetables","优先深色蔬菜":"Choose dark leafy vegetables first","主食不过度削减":"Do not cut carbs too aggressively","每餐约一拳头":"About one fist-sized serving per meal","睡够 7 小时":"Get 7 hours of sleep","恢复也是减脂计划":"Recovery is part of the plan","饮食":"Nutrition","恢复":"Recovery","无补充说明":"No additional notes","按自己的节奏完成":"Complete it at your own pace",
-    "提醒事项":"REMINDERS","添加待办":"Add task","要做什么":"Task","写下一件具体的事":"Write down one specific task","时间":"Time","清单":"List","生活":"Life","工作":"Work","家庭":"Family","个人":"Personal","优先级":"Priority","普通":"Normal","高优先级":"High priority","低优先级":"Low priority","地点、准备事项或补充说明":"Location, preparation, or notes","到时间提醒我":"Remind me when it is due","加入日程":"Add to planner","今天":"Today","昨天":"Yesterday","已逾期":"Overdue","未来 7 天":"Next 7 days","一周日历":"WEEK CALENDAR","接下来七天":"The next seven days","智能清单":"SMART LIST","我的提醒事项":"My reminders","全部":"All","计划内":"Scheduled","全天":"All day","到时提醒":"Reminder on","留白":"Open","切换完成状态":"Toggle completion","删除":"Delete",
-    "想买先记下":"SAVE IT FOR LATER","添加待买物品":"Add shopping item","物品名称":"Item name","例如：洗衣液、燕麦奶":"For example: detergent or oat milk","数量":"Quantity","2 盒":"2 cartons","食品":"Food","日用品":"Household","家居":"Home","数码":"Electronics","药品":"Medicine","预计单价 ¥":"Estimated unit price ¥","有空买":"When convenient","急需":"Urgent","等等再买":"Wait before buying","品牌、规格或购买渠道":"Brand, size, or where to buy","加入待买清单":"Add to shopping list","预计预算":"Estimated budget","本月买到":"Bought this month","需要的时候再买":"Buy it when you need it","待买":"To buy","已买":"Bought","数量未填":"No quantity","未分类":"Uncategorized","待定":"TBD","预计":"Estimate","燕麦奶":"Oat milk","无糖款":"Unsweetened","洗衣液":"Laundry detergent","1 瓶":"1 bottle","补充装":"Refill pack",
-    "我的精神收藏":"MY MEDIA SHELF","记下一部作品":"Add a title","名字":"Title","电影、剧、书或番的名字":"Film, show, book, or anime title","类型":"Type","电影":"Film","剧":"Series","书":"Book","番":"Anime","状态":"Status","想看":"Want to watch","在看":"In progress","看完":"Finished","弃了":"Dropped","我的评分":"My rating","暂不评分":"Not rated yet","记录日期":"Log date","一句话短评":"One-line review","这一部为什么值得记住":"Why is this one worth remembering?","可选封面":"Optional cover","自动压缩保存，也可以只写名字":"Compressed and saved automatically; a title alone is fine","加入我的书影音":"Add to media log","今年看完":"Finished this year","0 部":"0 titles","平均评分":"Average rating","最爱类型":"Favorite type","年度统计":"YEAR IN REVIEW","，我的精神足迹":", my media journey","适合截图分享":"Ready to screenshot and share","书影音收藏":"Media collection","封面墙":"Cover wall","列表":"List","全部状态":"All statuses","全部评分":"All ratings","5 星":"5 stars","4 星以上":"4+ stars","3 星以上":"3+ stars","未评分":"Not rated","封面":" cover","宇宙探索编辑部":"Journey to the West","漫长的季节":"The Long Season","献给阿尔吉侬的花束":"Flowers for Algernon","葬送的芙莉莲":"Frieren: Beyond Journey's End","机器人之梦":"Robot Dreams","荒诞又真诚，浪漫得很具体。":"Absurd yet sincere, with a wonderfully tangible sense of romance.","往前看，别回头。":"Keep moving forward. Do not look back.","聪明与幸福之间，并没有简单答案。":"There is no simple answer between intelligence and happiness.","时间把告别变成了理解。":"Time turns farewell into understanding.",
-    "所有日常，都有出处":"EVERY DAY LEAVES A TRACE","按日期折叠的生活记录":"A life log grouped by date","财务":"Money","健康":"Health","日程":"Planner","记账":"Money","习惯":"Habits","条记录":"entries","生活记录":"Life entry","一笔收支":"Transaction","一项日程":"Task","身体记录":"Body log",
-    "习惯设置":"HABIT SETTINGS","新增自己的习惯":"Create your own habit","习惯名称":"Habit name","例如：早睡、拉伸、背单词":"For example: sleep early, stretch, or learn words","打卡方式":"Tracking method","完成 / 未完成":"Done / not done","计数累加":"Counter","填写数值":"Numeric value","主题色":"Theme color","鼠尾草绿":"Sage green","暮色紫":"Twilight plum","陶土橙":"Terracotta","燕麦色":"Oat","每日目标":"Daily target","单位":"Unit","次 / 分钟 / 页":"times / minutes / pages","当前习惯":"Current habits","删除后历史打卡也会一起移除":"Deleting a habit also removes its check-in history","取消":"Cancel","添加习惯":"Add habit","关闭":"Close",
-    "周计划":"WEEKLY PLAN","添加运动或饮食计划":"Add an exercise or nutrition plan","类别":"Category","其他":"Other","计划名称":"Plan name","例如：慢跑 2 次":"For example: jog twice","补充说明":"Additional notes","频次、时长或具体做法":"Frequency, duration, or details","现有周计划":"Current weekly plan","可随时删除不再需要的项目":"Remove plans you no longer need at any time","添加计划":"Add plan",
-    "减脂档案":"FITNESS PROFILE","身高 cm":"Height cm","目标 kg":"Goal kg","年龄":"Age","生理性别":"Sex","女":"Female","男":"Male","日常活动":"Daily activity","久坐":"Sedentary","轻度活动":"Lightly active","中度活动":"Moderately active","高强度活动":"Highly active","保存目标":"Save goal",
-    "工作台外观":"WORKBENCH APPEARANCE","把它变成你的日常集":"Make this workbench yours","页面名称":"Page name","头像文字":"Avatar text","副标题":"Tagline","森林绿":"Forest green","陶土棕":"Clay brown","深海蓝":"Deep sea blue","恢复默认":"Restore defaults","保存外观":"Save appearance",
-    "午饭":"Lunch","公交":"Bus","买衣服":"Clothes","电影票":"Movie ticket","整理本周生活清单":"Organize this week's life list","先处理最重要的三件事":"Start with the three most important things","预约牙科检查":"Book a dental checkup","带上医保卡":"Bring insurance card","周末采购":"Weekend shopping","按待买清单购买":"Shop from the list","状态平稳":"Feeling steady",
-    "今天的节奏很好，也记得留一点空白。":"You found a good rhythm today. Remember to leave a little breathing room.","已经在稳稳推进，继续保持自己的节奏。":"You are making steady progress. Keep your own pace.","今天先从一件小事开始，慢慢来就好。":"Start with one small thing today. Take it slowly.","已超出本月预算":"Over this month's budget","今天全部完成":"Everything completed today","第一条记录，会从这里开始":"Your first entry will appear here","生活已经积攒了一些痕迹，趁现在为它存一份备份。":"Your life has gathered a few traces. This is a good time to save a backup.","你不是在追赶完美，而是在让好习惯慢慢变得自然。":"You are not chasing perfection; you are letting good habits become natural.","这个分类还没有流水":"No transactions in this category yet","今天还没记账":"No transaction logged today","有空时补一笔，让月度趋势保持完整。":"Add one when you have time to keep your monthly trend complete.","已新增 20 笔账目":"20 transactions added","建议现在导出一次备份。":"We recommend exporting a backup now.","先看消费结构，再决定哪些支出可以放慢一点。":"Review the spending breakdown, then decide what can wait.",
-    "目标已达成，进入稳定期":"Goal reached. You are now in the maintenance phase.","多记录几天后估算达成时间":"Log a few more days to estimate your goal date","今天还没称重":"No weight logged today","尽量在相似时间、相似状态下记录，关注 7 天平均线。":"Log under similar conditions and focus on the 7-day average.","不用追赶，选一项适合今天状态的完成。":"No need to catch up. Choose one plan that fits how you feel today.","今天已记录，本周计划也完成了":"Today's data is logged and this week's plan is complete","做得很好，记得给身体留恢复时间。":"Well done. Remember to leave time for recovery.","还没有周计划，点击右上角新增一项":"No weekly plan yet. Add one from the top right.","记录体重和体脂，关注趋势而不是单日数字":"Log weight and body fat, and focus on the trend rather than a single day.","这个智能清单里暂时没有事项":"No items in this smart list yet","待买清单已经清空":"Your shopping list is clear","这里还没有物品":"No items here yet","这个筛选条件下还没有作品":"No titles match these filters","这个范围还没有记录":"No entries in this range","建议现在导出备份":"Export a backup now","还没有习惯":"No habits yet","还没有周计划":"No weekly plan yet",
-    "存不下了，先导出备份":"Storage is full. Export a backup first.","已经攒到 20 笔，记得导出备份":"You have reached 20 transactions. Remember to export a backup.","已立即保存到本机":"Saved to this device instantly","记录已删除":"Entry deleted","备份格式不正确":"Invalid backup format","备份中有损坏的记录，请换一份备份重试":"The backup contains corrupted entries. Try another backup.","备份已导出，请妥善保存":"Backup exported. Keep it somewhere safe.","Excel 已导出":"Excel file exported","备份导入成功":"Backup imported successfully","导入失败，请检查备份文件":"Import failed. Check the backup file.","封面读取失败":"Could not read the cover image","封面格式不支持":"Unsupported cover image format","封面图片请控制在 12MB 以内":"Keep the cover image under 12 MB","封面已压缩，可以保存了":"Cover compressed and ready to save","已加入书影音清单":"Added to your media log","新习惯已加入":"New habit added","新计划已加入":"New plan added","目标设置已更新":"Goal settings updated","完成一项，心里轻一点":"One task done, one less thing on your mind","习惯已删除":"Habit deleted","计划已删除":"Plan deleted","买到了，已移入完成":"Bought and moved to completed","已从书影音清单移除":"Removed from your media log","已恢复默认外观":"Default appearance restored","月度预算已更新":"Monthly budget updated","示例内容已清空":"Sample content cleared","另一个页面的数据已同步":"Data from another tab has been synced","工作台外观已更新":"Workbench appearance updated","请输入有效金额":"Enter a valid amount","请记录今天的体重":"Log today's weight"
-  };
-  const I18N = {zh:Object.fromEntries(Object.keys(EN_I18N).map(key=>[key,key])),en:EN_I18N};
-  const t = (key, vars={}) => String(I18N[LANG][key] ?? key).replace(/\{(\w+)\}/g,(_,name)=>vars[name] ?? '');
-  const dynamicTranslators = [
-    [/^距备份提醒还有 (\d+) 条$/,m=>`${m[1]} entries until the next backup reminder`],
-    [/^(\d+) 月 (\d+) 日 · 星期([日一二三四五六])$/,m=>new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',weekday:'long'}).format(new Date(new Date().getFullYear(),Number(m[1])-1,Number(m[2])))],
-    [/^(\d+) 月 (\d+) 日$/,m=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'}).format(new Date(new Date().getFullYear(),Number(m[1])-1,Number(m[2])))],
-    [/^还可安排 (.+)$/,m=>`${m[1]} available`],[/^已经完成 (\d+) 件$/,m=>`${m[1]} completed`],[/^(\d+) 件$/,m=>`${m[1]} tasks`],
-    [/^比上月(多|少)花了 (.+)$/,m=>`${m[1]==='多'?'Spent':'Saved'} ${m[2]} ${m[1]==='多'?'more':'versus last month'}`],[/^([↑↓]) (\d+)% · 上月 (.+)$/,m=>`${m[1]} ${m[2]}% · Last month ${m[3]}`],
-    [/^已使用 (-?\d+)%$/,m=>`${m[1]}% used`],[/^剩余 (.+)$/,m=>`${m[1]} left`],[/^本月支出已超预算 (.+)$/,m=>`Monthly spending is ${m[1]} over budget`],
-    [/^目标 (.+) (.+) · 连续 (\d+) 天$/,m=>`Target ${m[1]} ${translateText(m[2])} · ${m[3]}-day streak`],[/^(\d+) 天$/,m=>`${m[1]} days`],[/^(\d+)：(.+)$/,m=>`${m[1]}: ${translateText(m[2])}`],
-    [/^起点 (.+) kg$/,m=>`Start ${m[1]} kg`],[/^目标 (.+) kg$/,m=>`Goal ${m[1]} kg`],[/^按当前趋势，约还需 (\d+) 天$/,m=>`About ${m[1]} days at the current trend`],
-    [/^按 Mifflin–St Jeor 公式估算，当前每日消耗约 (\d+) kcal。记录饮食后可判断热量缺口。$/,m=>`Estimated daily expenditure is about ${m[1]} kcal using the Mifflin–St Jeor formula. Log meals to assess your calorie deficit.`],
-    [/^当前估算每日热量缺口 (-?\d+) kcal，不在健康建议的 500–750 kcal 范围内，请调整饮食或运动。$/,m=>`Your estimated daily calorie deficit is ${m[1]} kcal, outside the recommended 500–750 kcal range. Adjust food intake or exercise.`],
-    [/^当前估算每日热量缺口 (-?\d+) kcal，在建议的 500–750 kcal 范围内。$/,m=>`Your estimated daily calorie deficit is ${m[1]} kcal, within the recommended 500–750 kcal range.`],
-    [/^本周计划还有 (\d+) 项$/,m=>`${m[1]} items remain in this week's plan`],[/^(\d+) \/ (\d+) 已完成$/,m=>`${m[1]} / ${m[2]} completed`],[/^(\d+) 项$/,m=>`${m[1]} items`],[/^(\d+) 件待完成$/,m=>`${m[1]} to do`],
-    [/^(\d+) 部$/,m=>`${m[1]} titles`],[/^(\d+) 星$/,m=>`${m[1]} stars`],[/^(\d+) 条记录$/,m=>`${m[1]} entries`],[/^“(.+)”$/,m=>`“${translateText(m[1])}”`],
-    [/^将导入 (\d+) 条记录，并替换当前数据。是否继续？$/,m=>`Import ${m[1]} entries and replace the current data?`],[/^将清空 (\d+) 条示例记录和示例打卡，你自己的内容会保留。是否继续？$/,m=>`Clear ${m[1]} sample entries and sample check-ins? Your own content will be kept.`],
-    [/^确定删除“(.+)”吗？删除后无法撤回。$/,m=>`Delete “${translateText(m[1])}”? This cannot be undone.`],[/^确定删除习惯“(.+)”吗？历史打卡也会一起删除。$/,m=>`Delete the habit “${translateText(m[1])}” and all of its history?`],[/^确定删除计划“(.+)”吗？$/,m=>`Delete the plan “${translateText(m[1])}”?`],[/^确定从清单中删除“(.+)”吗？$/,m=>`Remove “${translateText(m[1])}” from the list?`],
-    [/^(.+)，完成得漂亮$/,m=>`${translateText(m[1])} completed — nicely done`]
-  ];
-  function translateText(value){
-    if(LANG!=='en') return String(value ?? '');
-    const source=String(value ?? ''),trimmed=source.trim();
-    if(!trimmed)return source;
-    let translated=EN_I18N[trimmed];
-    if(!translated){for(const [pattern,format] of dynamicTranslators){const match=trimmed.match(pattern);if(match){translated=format(match);break;}}}
-    if(!translated&&trimmed.includes(' · ')){const parts=trimmed.split(' · '),mapped=parts.map(part=>EN_I18N[part]||part);if(mapped.some((part,index)=>part!==parts[index]))translated=mapped.join(' · ');}
-    if(!translated)return source;
-    return source.replace(trimmed,translated);
-  }
-  function localizeSubtree(root){
-    if(LANG!=='en'||!root)return;
-    const translateAttributes=element=>{
-      if(!(element instanceof Element)||element.closest('[data-user-content]'))return;
-      ['placeholder','title','aria-label','alt','data-title'].forEach(name=>{if(element.hasAttribute(name))element.setAttribute(name,translateText(element.getAttribute(name)));});
-      if(element.tagName==='META'&&element.getAttribute('name')==='description')element.setAttribute('content',translateText(element.getAttribute('content')));
-    };
-    if(root.nodeType===Node.TEXT_NODE){const parent=root.parentElement;if(parent&&!parent.closest('script,style,[data-user-content]')){const translated=translateText(root.nodeValue);if(translated!==root.nodeValue)root.nodeValue=translated;}return;}
-    if(!(root instanceof Element)&&root!==document)return;
-    if(root instanceof Element)translateAttributes(root);
-    const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT);
-    let node;while((node=walker.nextNode())){
-      if(node.nodeType===Node.ELEMENT_NODE)translateAttributes(node);
-      else if(!node.parentElement?.closest('script,style,[data-user-content]')){
-        const option=node.parentElement?.closest('option');if(option&&!option.hasAttribute('value'))option.setAttribute('value',option.value);
-        const translated=translateText(node.nodeValue);if(translated!==node.nodeValue)node.nodeValue=translated;
-      }
-    }
-  }
-  function startI18n(){
-    document.querySelectorAll('[data-lang]').forEach(button=>{button.classList.toggle('active',button.dataset.lang===LANG);button.setAttribute('aria-pressed',String(button.dataset.lang===LANG));button.addEventListener('click',()=>{if(button.dataset.lang===LANG)return;const url=new URL(location);url.searchParams.set('lang',button.dataset.lang);location.assign(url.href);});});
-    localizeSubtree(document);
-    if(LANG==='en')new MutationObserver(mutations=>mutations.forEach(mutation=>{if(mutation.type==='characterData')localizeSubtree(mutation.target);else mutation.addedNodes.forEach(localizeSubtree);})).observe(document.documentElement,{subtree:true,childList:true,characterData:true});
-  }
-  const nativeConfirm=window.confirm.bind(window);window.confirm=message=>nativeConfirm(translateText(message));
+  // Modular i18n runtime loaded from /js/i18n.js
+  const { LANG, EN_I18N, I18N, t, translateText, localizeSubtree, startI18n } = window.AtomI18n;
 
   let STORAGE_KEY = 'daily_atlas_state_v2';
   function getActiveStorageKey() {
@@ -1039,8 +771,8 @@ window.__SMART_PAGE__ = {
       type: 'fitness',
       date: isoDate(),
       createdAt: Date.now(),
-      sample: false,
-      data: { weight: 80.0, bodyFat: null, calories: 0, duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
+      sample: true,
+      data: { weight: 65.0, bodyFat: null, calories: 0, duration: 0, note: '示例体重记录（可在目标设置中自定义个人身体档案）' }
     }];
   }
 
@@ -1087,7 +819,7 @@ window.__SMART_PAGE__ = {
         {id:uid(),name:'机器人之梦',type:'电影',status:'想看',rating:0,review:'',date:shiftDate(-2),cover:'',sample:true}
       ],
       drafts:{},
-      settings:{budget:5000,recordsSinceExport:0,moneySinceExport:0,lastExportAt:null,archiveFilter:'all',moneyFilter:'all',plannerFilter:'all',shoppingFilter:'pending',mediaView:'wall',mediaStatusFilter:'all',mediaRatingFilter:0,hiddenHabitKeys:[],brand:{name:'日常集',avatar:'日',tagline:'生活有迹可循',theme:'plum'},fitnessProfile:{height:180,target:72,startWeight:80,age:21,birthday:'2005-03-08',sex:'male',activity:1.55},weeklyPlan:DEFAULT_PLAN.map(x=>({...x}))}
+      settings:{budget:5000,recordsSinceExport:0,moneySinceExport:0,lastExportAt:null,archiveFilter:'all',moneyFilter:'all',plannerFilter:'all',shoppingFilter:'pending',mediaView:'wall',mediaStatusFilter:'all',mediaRatingFilter:0,hiddenHabitKeys:[],brand:{name:'日常集',avatar:'日',tagline:'生活有迹可循',theme:'plum'},fitnessProfile:{height:170,target:65,startWeight:65,age:25,birthday:'',sex:'male',activity:1.55},weeklyPlan:DEFAULT_PLAN.map(x=>({...x}))}
     };
   }
 
@@ -1105,20 +837,26 @@ window.__SMART_PAGE__ = {
     if(!validRecords) throw new Error('备份中有损坏的记录，请换一份备份重试');
     const defaults=makeInitialState();
     const existing = (Array.isArray(candidate.habits) ? candidate.habits : []).map(normalizeHabit);
-    // 严格锁定并只保留用户指定的 5 个习惯：喝水、运动、英语、金融小故事、睡够8小时
-    const targetHabits = [
+    const defaultHabits = [
       { key: 'water', name: '喝水', nameEn: 'Drink water', type: 'counter', target: 8, unit: '杯', tone: 'sage' },
       { key: 'exercise', name: '运动', nameEn: 'Exercise', type: 'check', target: 1, unit: '次', tone: 'terracotta' },
       { key: 'english', name: '英语', nameEn: 'English', type: 'check', target: 1, unit: '次', tone: 'sand' },
       { key: 'finance_story', name: '金融小故事', nameEn: 'Finance story', type: 'check', target: 1, unit: '次', tone: 'plum' },
       { key: 'sleep_8h', name: '睡够8小时', nameEn: 'Sleep 8h', type: 'check', target: 1, unit: '次', tone: 'plum' }
     ];
-    const habits = targetHabits.map(def => {
-      const match = existing.find(h => h.name === def.name || h.key === def.key || (def.key === 'water' && h.name?.includes('水')));
-      return match
-        ? { ...def, ...match, id: match.id || `habit-${def.key}`, name: def.name, type: def.type, target: def.target, unit: def.unit, entries: match.entries || {} }
-        : { ...def, id: `habit-${def.key}`, entries: {}, sample: false };
-    });
+    let habits;
+    if (existing.length > 0) {
+      const seen = new Set();
+      habits = existing.filter(h => {
+        if (!h || !h.name) return false;
+        const k = h.id || h.key || h.name;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    } else {
+      habits = defaultHabits.map(def => ({ ...def, id: `habit-${def.key}`, entries: {}, sample: false }));
+    }
     const shouldRefreshSamples=Number(candidate.version||1)<2&&candidate.records.some(record=>record.sample);
     const sourceRecords=shouldRefreshSamples
       ? [...candidate.records.filter(record=>!record.sample),...defaults.records.filter(record=>record.sample)]
@@ -1136,36 +874,18 @@ window.__SMART_PAGE__ = {
       return {...record,id:record.id||uid(),data};
     });
     const mediaItems=(Array.isArray(candidate.mediaItems)?candidate.mediaItems:defaults.mediaItems).filter(item=>item&&item.name).map(item=>({id:item.id||uid(),name:String(item.name),type:['电影','剧','书','番'].includes(item.type)?item.type:'电影',status:['想看','在看','看完','弃了'].includes(item.status)?item.status:'想看',rating:clamp(Number(item.rating||0),0,5),review:String(item.review||''),date:/^\d{4}-\d{2}-\d{2}$/.test(item.date||'')?item.date:isoDate(),cover:typeof item.cover==='string'?item.cover:'',sample:Boolean(item.sample)}));
-    // 仅清除历史虚假/示例体重与体脂记录，绝不误删无体重的 Apple Health 消耗或饮食记录
+    // 仅清除带示例标记的假体重记录，绝不误删用户真实身体记录
     const cleanRecords = records.filter(record => !isSampleBogusFitness(record));
-    if (!cleanRecords.some(r => r.type === 'fitness')) {
-      cleanRecords.push({
-        id: uid(),
-        type: 'fitness',
-        date: isoDate(),
-        createdAt: Date.now(),
-        sample: false,
-        data: { weight: 80.0, bodyFat: null, calories: 0, duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
-      });
-    }
+    const rawProfile = candidate.settings?.fitnessProfile || {};
     const userProfile = {
-      height: 180,
-      target: 72.0,
-      startWeight: 80.0,
-      age: 21,
-      birthday: '2005-03-08',
-      sex: 'male',
-      activity: 1.55,
-      ...(candidate.settings?.fitnessProfile || {})
+      height: Number(rawProfile.height) > 0 ? Number(rawProfile.height) : 170,
+      target: Number(rawProfile.target) > 0 ? Number(rawProfile.target) : 65.0,
+      startWeight: Number(rawProfile.startWeight) > 0 ? Number(rawProfile.startWeight) : 65.0,
+      age: Number(rawProfile.age) > 0 ? Number(rawProfile.age) : 25,
+      birthday: typeof rawProfile.birthday === 'string' ? rawProfile.birthday : '',
+      sex: rawProfile.sex === 'female' ? 'female' : 'male',
+      activity: Number(rawProfile.activity) > 0 ? Number(rawProfile.activity) : 1.55
     };
-    userProfile.height = 180;
-    userProfile.startWeight = 80.0;
-    userProfile.age = 21;
-    userProfile.birthday = '2005-03-08';
-    userProfile.sex = 'male';
-    if (!userProfile.target || userProfile.target === 55 || userProfile.target === 62.5) {
-      userProfile.target = 72.0;
-    }
     return {
       version:2,records:cleanRecords,habits,mediaItems,
       anniversaries: Array.isArray(candidate.anniversaries) ? candidate.anniversaries : [],
@@ -1192,41 +912,6 @@ window.__SMART_PAGE__ = {
     catch(error){dataCorrupted=true;return makeInitialState();}
   }
   let state=loadState();
-
-  // 🎯 一键自动无损重置：将虚假旧数据替换为用户 80kg/180cm/21岁 真实档案
-  (function ensureRealFitnessProfile() {
-    try {
-      const resetKey = 'atom_fitness_v3_reset_80kg';
-      if (!localStorage.getItem(resetKey) || state.settings?.fitnessProfile?.startWeight === 60 || state.settings?.fitnessProfile?.target === 55 || Number(state.settings?.fitnessProfile?.height) === 165) {
-        state.settings = state.settings || {};
-        state.settings.fitnessProfile = {
-          height: 180,
-          target: 72.0,
-          startWeight: 80.0,
-          age: 21,
-          birthday: '2005-03-08',
-          sex: 'male',
-          activity: 1.55
-        };
-        // 仅清空历史示例/假体重记录，保留 Apple Health 与饮食日志
-        state.records = (state.records || []).filter(r => !isSampleBogusFitness(r));
-        if (!state.records.some(r => r.type === 'fitness')) {
-          state.records.push({
-            id: uid(),
-            type: 'fitness',
-            date: isoDate(),
-            createdAt: Date.now(),
-            sample: false,
-            data: { weight: 80.0, bodyFat: null, calories: 0, duration: 0, note: '身体真实档案起点：身高180cm · 体重80kg · 年龄21岁' }
-          });
-        }
-        localStorage.setItem(resetKey, '1');
-        saveState();
-      }
-    } catch (e) {
-      console.warn('ensureRealFitnessProfile failed:', e);
-    }
-  })();
 
   window.addEventListener('finance:updated', function(event){
     mergeMoney(event.detail.transactions.map(function(row){return {record_id:row.id,'日期':row.date,'分类':row.category,'金额':row.amount,'备注':row.note,__money:row};}));
@@ -1472,25 +1157,58 @@ window.__SMART_PAGE__ = {
     document.getElementById('taskProgress').textContent=`${todayTasks.filter(r=>!r.data.done&&r.data.status!=='skipped').length} 件`;
     document.getElementById('taskHint').textContent=doneTasks?`已经完成 ${doneTasks} 件`:'节奏刚刚好';
     document.getElementById('dashboardTasks').innerHTML=todayTasks.length?todayTasks.slice(0,4).map(r=>taskRow(r)).join(''):empty('今天还没有待办，给自己留点空间');
+    renderDashboardAiBrief(today);
     document.getElementById('dashboardHabits').innerHTML=state.habits.slice(0,5).map(h=>`<div class="habit-pill"><span class="habit-dot ${h.tone}"></span><strong>${habitNameHtml(h)}</strong><small>${t(habitDone(h)?'已完成':'待打卡')}</small><button class="check-btn ${habitDone(h)?'checked':''}" data-action="habit-quick" data-id="${h.id}">${habitDone(h)?icon('i-check'):''}</button></div>`).join('');
     const recent=sortedRecords().slice(0,5);document.getElementById('recentRecords').innerHTML=recent.length?recent.map(r=>{const meta=TYPE_META[r.type]||TYPE_META.home;return`<div class="timeline-item"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${escapeHtml(formatDateHeading(r.date))} · ${t(meta.label)}</small></span><span class="record-value">${escapeHtml(valueFor(r))}</span></div>`;}).join(''):empty('第一条记录，会从这里开始');
     document.getElementById('insightText').textContent=completed?'你不是在追赶完美，而是在让好习惯慢慢变得自然。':'规律不是把每天塞满，而是知道什么值得留下。';
+  }
+  function renderDashboardAiBrief(today = isoDate()){
+    const listEl = document.getElementById('dashboardAiBriefList');
+    const badgeEl = document.getElementById('aiBriefDateBadge');
+    if(!listEl || !badgeEl) return;
+    const yesterday = shiftDate(-1);
+    const aiRows = sortedRecords('planner').filter(r => (r.data?.list === 'AI日报' || r.data?.category === 'AI日报'));
+    const yestRows = aiRows.filter(r => r.date === yesterday);
+    const pastRows = aiRows.filter(r => r.date < today);
+    let targetDate = yesterday;
+    let targetItems = yestRows;
+    let prefix = '昨天';
+    if (!targetItems.length && pastRows.length) {
+      targetDate = pastRows[0].date;
+      targetItems = pastRows.filter(r => r.date === targetDate);
+      prefix = '最近';
+    } else if (!targetItems.length && aiRows.length) {
+      targetDate = aiRows[0].date;
+      targetItems = aiRows.filter(r => r.date === targetDate);
+      prefix = targetDate === today ? '今日预览' : '最近';
+    }
+    if (!targetItems.length) {
+      badgeEl.textContent = '等待同步';
+      listEl.innerHTML = empty('昨日暂无 AI 协作记录；电脑开启后会自动汇总并推入日程。');
+      return;
+    }
+    badgeEl.textContent = `${prefix} · ${targetDate.slice(5)}`;
+    listEl.innerHTML = targetItems.map(r => {
+      const title = escapeHtml(r.data?.title || 'AI日报');
+      const note = escapeHtml(r.data?.note || r.data?.detail || '暂无详细备注');
+      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="点击查看或编辑这条 AI 日报"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-item-tag">AI日报</span></div><p class="ai-brief-item-note">${note}</p></div>`;
+    }).join('');
   }
   window.renderDashboard = renderDashboard;
   window.getFitnessProfile = function() {
     const p = state.settings?.fitnessProfile || {};
     const latestRec = sortedRecords('fitness', false).find(r => Number(r.data?.weight) > 0);
-    const curWeight = Number(latestRec?.data?.weight) || Number(p.startWeight) || 80.0;
-    const h = Number(p.height) || 180;
-    const a = Number(p.age) || 21;
-    const sex = p.sex || 'male';
+    const curWeight = Number(latestRec?.data?.weight) || Number(p.startWeight) || 65.0;
+    const h = Number(p.height) || 170;
+    const a = Number(p.age) || 25;
+    const sex = p.sex === 'female' ? 'female' : 'male';
     return {
       height: h,
       weight: curWeight,
-      startWeight: Number(p.startWeight) || 80.0,
-      target: Number(p.target) || 72.0,
+      startWeight: Number(p.startWeight) || curWeight,
+      target: Number(p.target) || curWeight,
       age: a,
-      birthday: p.birthday || '2005-03-08',
+      birthday: typeof p.birthday === 'string' ? p.birthday : '',
       sex: sex,
       bmr: Math.round(10 * curWeight + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5)),
       activity: Number(p.activity) || 1.55
@@ -1534,6 +1252,32 @@ window.__SMART_PAGE__ = {
     document.getElementById('habitHeatmap').innerHTML=header+state.habits.map(h=>`<div class="heatmap-row"><span class="heatmap-name">${habitNameHtml(h)}<i class="streak-badge">${LANG==='en'?`${habitStreak(h)} days`:`${habitStreak(h)} 天`}</i></span>${dates.map(date=>{const value=Number(h.entries?.[date]||0);return`<span class="heat-cell ${habitDone(h,date)?'done':value?'partial':''}" title="${date}${LANG==='en'?': ':'：'}${value||t('未完成')}"></span>`;}).join('')}</div>`).join('');
   }
 
+  let selectedEnergyDate = isoDate();
+
+  function computeDayEnergyBalance(dateStr, bmrVal, activity = 1.55) {
+    const daySummary = getDayFitnessSummary(dateStr);
+    const dayIntake = daySummary.intakeCalories;
+    const dayBurn = daySummary.totalBurn;
+    const hasAppleHealth = daySummary.appleHealthBurn > 0 || daySummary.steps > 0 || Boolean(daySummary.appleHealthNote);
+    // 若已同步 Apple Health，其 Active Energy 已覆盖日常走动与活动消耗，避免再叠加日常活动系数造成重复计算；
+    // 若未同步 Apple Health，则计入久坐基础日常活动（0.2 × BMR，不含专项运动）再叠加已完成专项运动消耗。
+    const neatVal = hasAppleHealth ? 0 : Math.round(bmrVal * 0.2);
+    const totalExp = bmrVal + neatVal + dayBurn;
+    const netDeficit = totalExp - dayIntake;
+    return {
+      dateStr,
+      daySummary,
+      dayIntake,
+      dayBurn,
+      hasAppleHealth,
+      neatVal,
+      bmrVal,
+      tdeeVal: Math.round(bmrVal * Number(activity || 1.55)),
+      totalExp,
+      netDeficit
+    };
+  }
+
   function getFitnessRecordIntake(r) {
     if (!r || !r.data) return 0;
     const meals = parseMealsArray(r.data.meals);
@@ -1542,31 +1286,46 @@ window.__SMART_PAGE__ = {
   }
 
   function fitnessStats(){
-    const records=sortedRecords('fitness',true).filter(r=>Number(r.data?.weight)>0),profile=state.settings.fitnessProfile||{};
-    const current=records.at(-1)?.data.weight||profile.startWeight||60;
-    const start=profile.startWeight||records[0]?.data.weight||current;
-    const target=profile.target||55;
-    const height=profile.height||175;
-    const bmi=height>0?current/((height/100)**2):22.0;
-    const isGain = target > start;
-    let dailyRate=0;
-    if(records.length>=2){
-      const first=records[0],last=records.at(-1),days=Math.max(1,(new Date(last.date)-new Date(first.date))/86400000);
-      dailyRate = isGain ? (last.data.weight - first.data.weight) / days : (first.data.weight - last.data.weight) / days;
-    }
-    const bmr=10*current+6.25*height-5*(profile.age||30)+(profile.sex==='male'?5:-161);
-    const tdee=bmr*Number(profile.activity||1.375);
-    const intakeByDate = {};
-    (state.records || []).filter(r => r.type === 'fitness').forEach(r => {
-      const val = getFitnessRecordIntake(r);
-      if (val > 0) intakeByDate[r.date] = (intakeByDate[r.date] || 0) + val;
+    const rawWeightRecords = sortedRecords('fitness', true).filter(r => Number(r.data?.weight) > 0);
+    const seenDates = new Set();
+    const records = [];
+    rawWeightRecords.forEach(r => {
+      if (seenDates.has(r.date)) return;
+      seenDates.add(r.date);
+      records.push(pickCanonicalDayFitnessRecord(r.date) || r);
     });
-    const intakeDays = Object.values(intakeByDate);
-    const avgIntake = intakeDays.length ? sum(intakeDays, v => v) / intakeDays.length : 0;
-    const deficit=avgIntake?tdee-avgIntake:0;
-    if(!isGain && dailyRate<=0 && deficit>0) dailyRate=deficit/7700;
-    if(isGain && dailyRate<=0 && deficit<0) dailyRate=Math.abs(deficit)/7700;
-    
+    const profile = state.settings.fitnessProfile || {};
+    const current = Number(records.at(-1)?.data?.weight) || Number(profile.startWeight) || 80.0;
+    const start = Number(profile.startWeight) || Number(records[0]?.data?.weight) || current;
+    const target = Number(profile.target) || 72.0;
+    const height = Number(profile.height) || 180;
+    const age = Number(profile.age) || 21;
+    const sex = profile.sex === 'female' ? 'female' : 'male';
+    const activity = Number(profile.activity) || 1.55;
+    const bmi = height > 0 ? current / ((height / 100) ** 2) : 22.0;
+    const isGain = target > start;
+    let dailyRate = 0;
+    let spanDays = 0;
+    if (records.length >= 2) {
+      const first = records[0], last = records.at(-1);
+      spanDays = Math.max(1, Math.round((new Date(last.date) - new Date(first.date)) / 86400000));
+      dailyRate = isGain ? (last.data.weight - first.data.weight) / spanDays : (first.data.weight - last.data.weight) / spanDays;
+    }
+    const bmr = Math.round(10 * current + 6.25 * height - 5 * age + (sex === 'female' ? -161 : 5));
+    const tdee = Math.round(bmr * activity);
+
+    // 统一口径：按有完整饮食记录的日期（>= 600 kcal）结合当日真实总消耗计算平均缺口，避免单餐零食误算成极端缺口
+    const fitnessDates = [...new Set((state.records || []).filter(r => r.type === 'fitness' && !isSampleBogusFitness(r)).map(r => r.date))];
+    const dayBalances = fitnessDates.map(d => computeDayEnergyBalance(d, bmr, activity));
+    const intakeDays = dayBalances.filter(b => b.dayIntake > 0);
+    const fullIntakeDays = dayBalances.filter(b => b.dayIntake >= 600);
+    const hasPartialIntakeOnly = fullIntakeDays.length === 0 && intakeDays.length > 0;
+    const avgIntake = fullIntakeDays.length ? Math.round(sum(fullIntakeDays, b => b.dayIntake) / fullIntakeDays.length) : 0;
+    const avgExpenditure = fullIntakeDays.length ? Math.round(sum(fullIntakeDays, b => b.totalExp) / fullIntakeDays.length) : tdee;
+    const deficit = fullIntakeDays.length ? (avgExpenditure - avgIntake) : 0;
+    if (!isGain && dailyRate <= 0 && deficit > 0) dailyRate = deficit / 7700;
+    if (isGain && dailyRate <= 0 && deficit < 0) dailyRate = Math.abs(deficit) / 7700;
+
     const remaining = Math.abs(current - target);
     const totalDiff = Math.abs(target - start);
     let progress = 0;
@@ -1577,9 +1336,16 @@ window.__SMART_PAGE__ = {
     } else {
       progress = clamp(((start - current) / totalDiff) * 100, 0, 100);
     }
-    
+
     const days = remaining > 0.05 && dailyRate > 0 ? Math.ceil(remaining / dailyRate) : null;
-    return {records, profile, current, start, target, height, bmi, bmr, tdee, avgIntake, deficit, remaining, days, isGain, progress};
+    const healthyMinDays = remaining > 0.05 ? Math.ceil((remaining * 7700) / 750) : 0;
+    const healthyMaxDays = remaining > 0.05 ? Math.ceil((remaining * 7700) / 500) : 0;
+    return {
+      records, profile, current, start, target, height, age, sex, activity, bmi,
+      bmr, tdee, avgIntake, avgExpenditure, deficit, hasPartialIntakeOnly,
+      fullIntakeDaysCount: fullIntakeDays.length, remaining, days, spanDays, dailyRate,
+      healthyMinDays, healthyMaxDays, isGain, progress
+    };
   }
   function drawWeightChart(records){
     const svg=document.getElementById('weightChart'),points=records.slice(-30);
@@ -1591,284 +1357,15 @@ window.__SMART_PAGE__ = {
     const labelEvery=Math.max(1,Math.ceil(points.length/5)),labels=points.map((r,i)=>(i%labelEvery===0||i===points.length-1)?`<text x="${x(i)}" y="${h-12}" text-anchor="middle" fill="#81776d" font-size="10" font-weight="500" font-family="Inter, PingFang SC, sans-serif">${r.date.slice(5).replace('-','/')}</text>`:'').join('');
     svg.innerHTML=`${grid}<path d="${path(values)}" fill="none" stroke="var(--plum)" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="${path(averages)}" fill="none" stroke="#b65f42" stroke-width="2.5" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/>${values.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="var(--plum)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}${labels}`;
   }
-  function scheduleWorkoutToDay(workoutKeyOrId, targetDate, customTime) {
-    const preset = WORKOUT_PRESETS.find(p => p.id === workoutKeyOrId || p.key === workoutKeyOrId) || WORKOUT_PRESETS[0];
-    const date = targetDate || isoDate();
-    const startTime = customTime || '19:00';
-    const [h, m] = startTime.split(':').map(Number);
-    const endTotalMin = (isNaN(h) ? 19 : h) * 60 + (isNaN(m) ? 0 : m) + 90;
-    const endH = String(Math.floor(endTotalMin / 60) % 24).padStart(2, '0');
-    const endM = String(endTotalMin % 60).padStart(2, '0');
-    const endTime = `${endH}:${endM}`;
-
-    const newTaskId = uid();
-    const taskRecord = {
-      id: newTaskId,
-      type: 'planner',
-      date: date,
-      createdAt: Date.now(),
-      sample: false,
-      data: {
-        title: `${preset.icon} ${preset.name} (90分钟)`,
-        duration: 90,
-        time: startTime,
-        startTime: startTime,
-        endTime: endTime,
-        list: '生活',
-        category: 'workout',
-        workoutKey: preset.key,
-        calories: preset.calories,
-        priority: 'high',
-        status: 'pending',
-        done: false,
-        remind: true,
-        note: `专项运动 90 分钟 · 预估消耗 ${preset.calories} kcal`
-      }
-    };
-
-    state.records.push(taskRecord);
-
-    dbAdd(DB_PLAN, {
-      id: newTaskId,
-      title: taskRecord.data.title,
-      date: date,
-      time: startTime,
-      start_time: startTime,
-      end_time: endTime,
-      duration: 90,
-      list: '生活',
-      category: 'workout',
-      priority: 'high',
-      status: 'pending',
-      done: 0,
-      remind: 1,
-      note: taskRecord.data.note
-    }, function(remoteId) {
-      if (remoteId) {
-        taskRecord.remoteId = remoteId;
-        saveState();
-      }
-    });
-
-    saveState();
-    renderAll();
-    celebrate();
-    toast(`已将「${preset.icon} ${preset.name} (90分钟)」排入 ${date} 日程！`);
-    return taskRecord;
-  }
-
-  function renderWorkoutSliderDock() {
-    const dockEl = document.getElementById('workoutSliderDock');
-    if (dockEl) {
-      dockEl.innerHTML = WORKOUT_PRESETS.map(p => `
-        <div class="workout-slider-card" data-workout-id="${p.id}" draggable="true" title="按住可拖入日历，或向右滑入今日">
-          <div class="workout-card-top">
-            <div class="workout-card-icon">${p.icon}</div>
-            <div class="workout-card-meta">
-              <strong>${p.name}</strong>
-              <small>${p.desc}</small>
-            </div>
-            <span class="workout-duration-tag">⏱ 90m</span>
-          </div>
-          <div class="workout-slide-track" data-action="slide-workout-track" data-id="${p.id}" title="向右轻滑立即排入今日日程">
-            <div class="workout-slide-thumb">
-              <span class="slide-arrow">➔</span>
-            </div>
-            <span class="workout-slide-hint">向右滑入今日日程 ➔</span>
-          </div>
-        </div>
-      `).join('');
-      bindWorkoutSlideEvents(dockEl);
-    }
-
-    const plannerDockEl = document.getElementById('plannerWorkoutSliderRow');
-    if (plannerDockEl) {
-      plannerDockEl.innerHTML = WORKOUT_PRESETS.map(p => `
-        <div class="planner-workout-chip" data-workout-id="${p.id}" draggable="true" title="拖拽到下方日历格子排期，或点击直接排入当前日期">
-          <span style="font-size:16px;">${p.icon}</span>
-          <span>${p.name}</span>
-          <span class="planner-chip-action">+ 90m</span>
-        </div>
-      `).join('');
-      bindPlannerWorkoutChipEvents(plannerDockEl);
-    }
-  }
-
-  function renderWorkoutWeekBoard() {
-    const boardEl = document.getElementById('workoutWeekBoard');
-    if (!boardEl) return;
-
-    const now = new Date();
-    const curDay = (now.getDay() + 6) % 7;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() - curDay);
-
-    const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    const todayStr = isoDate();
-    const weekDays = [];
-
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + i);
-      const dateStr = isoDate(d);
-
-      const dayWorkouts = state.records.filter(r =>
-        r.type === 'planner' &&
-        r.date === dateStr &&
-        (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name)))
-      );
-
-      weekDays.push({
-        name: dayNames[i],
-        date: dateStr,
-        isToday: dateStr === todayStr,
-        dayNum: `${d.getMonth() + 1}/${d.getDate()}`,
-        workouts: dayWorkouts
-      });
-    }
-
-    boardEl.innerHTML = weekDays.map(day => `
-      <div class="workout-week-day-col ${day.isToday ? 'is-today' : ''}" data-date="${day.date}">
-        <div class="workout-day-title">${day.name} <small style="font-size:10px;color:var(--muted);">${day.dayNum}</small></div>
-        <div class="workout-day-items">
-          ${day.workouts.length ? day.workouts.map(w => `
-            <div class="workout-day-item-tag ${w.data.done ? 'done' : ''}" title="${escapeHtml(w.data.title)} · 点击切换完成状态" data-action="toggle-planner-task" data-id="${w.id}" style="cursor:pointer;">
-              <span>${escapeHtml(w.data.title.replace(' (90分钟)', ''))}</span>
-              <span>${w.data.done ? '✅' : '⏳'}</span>
-            </div>
-          `).join('') : '<small style="font-size:10.5px;color:var(--muted);text-align:center;margin:auto;">休息日</small>'}
-        </div>
-      </div>
-    `).join('');
-  }
-
-  function bindWorkoutSlideEvents(container) {
-    if (!container) return;
-    container.querySelectorAll('.workout-slide-track').forEach(track => {
-      const thumb = track.querySelector('.workout-slide-thumb');
-      const workoutId = track.dataset.id;
-      if (!thumb || !workoutId) return;
-
-      let isDragging = false;
-      let startX = 0;
-      let maxDist = 0;
-
-      const startSlide = (clientX) => {
-        isDragging = true;
-        startX = clientX;
-        maxDist = track.clientWidth - thumb.clientWidth - 6;
-        thumb.style.transition = 'none';
-      };
-
-      const moveSlide = (clientX) => {
-        if (!isDragging || maxDist <= 0) return;
-        const delta = Math.max(0, Math.min(maxDist, clientX - startX));
-        thumb.style.transform = `translateX(${delta}px)`;
-      };
-
-      const endSlide = (clientX) => {
-        if (!isDragging) return;
-        isDragging = false;
-        const delta = Math.max(0, Math.min(maxDist, clientX - startX));
-        thumb.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)';
-        if (delta >= maxDist * 0.45) {
-          thumb.style.transform = `translateX(${maxDist}px)`;
-          scheduleWorkoutToDay(workoutId, isoDate());
-          setTimeout(() => {
-            thumb.style.transform = 'translateX(0px)';
-          }, 380);
-        } else {
-          thumb.style.transform = 'translateX(0px)';
-        }
-      };
-
-      thumb.addEventListener('mousedown', e => {
-        e.stopPropagation();
-        startSlide(e.clientX);
-        const onMouseMove = (ev) => moveSlide(ev.clientX);
-        const onMouseUp = (ev) => {
-          endSlide(ev.clientX);
-          document.removeEventListener('mousemove', onMouseMove);
-          document.removeEventListener('mouseup', onMouseUp);
-        };
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
-      });
-
-      thumb.addEventListener('touchstart', e => {
-        if (e.touches.length > 0) startSlide(e.touches[0].clientX);
-      }, { passive: true });
-
-      thumb.addEventListener('touchmove', e => {
-        if (isDragging && e.touches.length > 0) moveSlide(e.touches[0].clientX);
-      }, { passive: true });
-
-      thumb.addEventListener('touchend', e => {
-        if (e.changedTouches.length > 0) endSlide(e.changedTouches[0].clientX);
-      });
-    });
-
-    container.querySelectorAll('.workout-slider-card').forEach(card => {
-      card.addEventListener('dragstart', e => {
-        const id = card.dataset.workoutId;
-        e.dataTransfer.setData('text/plain', id);
-        card.style.opacity = '0.5';
-      });
-      card.addEventListener('dragend', () => {
-        card.style.opacity = '1';
-      });
-    });
-  }
-
-  function bindPlannerWorkoutChipEvents(container) {
-    if (!container) return;
-    container.querySelectorAll('.planner-workout-chip').forEach(chip => {
-      chip.addEventListener('click', () => {
-        const id = chip.dataset.workoutId;
-        const targetDate = calState.selectedDate || isoDate();
-        scheduleWorkoutToDay(id, targetDate);
-      });
-
-      chip.addEventListener('dragstart', e => {
-        const id = chip.dataset.workoutId;
-        e.dataTransfer.setData('text/plain', id);
-        chip.style.opacity = '0.5';
-      });
-      chip.addEventListener('dragend', () => {
-        chip.style.opacity = '1';
-      });
-    });
-  }
-
-  function bindCalendarCellDropEvents() {
-    const grid = document.getElementById('plannerGridBody');
-    if (!grid) return;
-    grid.querySelectorAll('.cal-cell').forEach(cell => {
-      cell.addEventListener('dragover', e => {
-        e.preventDefault();
-        cell.classList.add('cal-drop-hover');
-      });
-      cell.addEventListener('dragleave', () => {
-        cell.classList.remove('cal-drop-hover');
-      });
-      cell.addEventListener('drop', e => {
-        e.preventDefault();
-        cell.classList.remove('cal-drop-hover');
-        const workoutId = e.dataTransfer.getData('text/plain');
-        if (workoutId && cell.dataset.date) {
-          scheduleWorkoutToDay(workoutId, cell.dataset.date);
-        }
-      });
-    });
-  }
-
-  function cleanWorkoutTitle(rawNote) {
-    const firstLine = String(rawNote || '')
-      .split('\n')
-      .map(s => s.trim())
-      .find(s => s && !s.includes('Apple Health') && !s.startsWith('[饮食]'));
-    return firstLine || '日常运动消耗';
-  }
+  // Modular workout slider dock & tri-linkage loaded from /js/workout-dock.js
+  const workoutDock = window.AtomWorkoutDock.create({
+    WORKOUT_PRESETS, DB_PLAN, getState: () => state, getCalState: () => calState,
+    dbAdd, saveState, renderAll, celebrate, toast, isoDate, uid, escapeHtml
+  });
+  const {
+    scheduleWorkoutToDay, renderWorkoutSliderDock, renderWorkoutWeekBoard,
+    bindWorkoutSlideEvents, bindPlannerWorkoutChipEvents, bindCalendarCellDropEvents, cleanWorkoutTitle
+  } = workoutDock;
 
   function getDayFitnessSummary(dateStr = isoDate()) {
     const dayRecords = (state.records || []).filter(r => r.type === 'fitness' && r.date === dateStr);
@@ -1971,9 +1468,14 @@ window.__SMART_PAGE__ = {
     const s=fitnessStats();
     const allFitness = sortedRecords('fitness', false);
     const todayStr = isoDate();
-    const daySummary = getDayFitnessSummary(todayStr);
-    const todayRec = daySummary.primaryRec;
-    const today = daySummary.todayHasWeight;
+    if (!selectedEnergyDate) selectedEnergyDate = todayStr;
+    const todaySummary = getDayFitnessSummary(todayStr);
+    const todayRec = todaySummary.primaryRec;
+    const today = todaySummary.todayHasWeight;
+    const isViewingToday = selectedEnergyDate === todayStr;
+    const viewDateLabel = isViewingToday ? '今日' : `${selectedEnergyDate.slice(5).replace('-', '月')}日`;
+    const eb = computeDayEnergyBalance(selectedEnergyDate, s.bmr, s.activity);
+    const daySummary = eb.daySummary;
     document.getElementById('latestWeight').textContent=`${Number(s.current).toFixed(1)} kg`;
     
     // Remaining weight description
@@ -2001,35 +1503,71 @@ window.__SMART_PAGE__ = {
     if (s.remaining <= 0.05) {
       document.getElementById('fitnessEstimate').textContent = '目标已达成，进入稳定期';
     } else if (s.days) {
-      document.getElementById('fitnessEstimate').textContent = `按当前趋势，约还需 ${s.days} 天`;
+      const fastNote = !s.isGain && s.dailyRate > 0.15 && s.healthyMinDays
+        ? `（近 ${s.spanDays || 1} 天波动较快；按健康缺口 500–750 kcal 约需 ${s.healthyMinDays}–${s.healthyMaxDays} 天）`
+        : '';
+      document.getElementById('fitnessEstimate').textContent = `按当前趋势，约还需 ${s.days} 天${fastNote}`;
     } else {
       const goalType = s.isGain ? '增肌' : '减脂';
       document.getElementById('fitnessEstimate').textContent = `稳稳向 ${s.target} kg ${goalType}前进`;
     }
     
     const advice=document.getElementById('calorieAdvice');
-    if(!s.avgIntake){advice.className='health-note';advice.textContent=`按 Mifflin–St Jeor 公式估算，当前每日消耗约 ${Math.round(s.tdee)} kcal。记录饮食后可判断热量缺口。`;}
-    else if(!s.isGain && (s.deficit<500||s.deficit>750)){advice.className='health-note warning';advice.textContent=`当前估算每日热量缺口 ${Math.round(s.deficit)} kcal，不在减脂推荐的 500–750 kcal 范围内，请调整饮食或运动。`;}
-    else if(s.isGain && s.deficit > 0){advice.className='health-note warning';advice.textContent=`当前处于热量缺口 ${Math.round(s.deficit)} kcal，增肌目标建议维持适度热量盈余（200-400 kcal）。`;}
-    else{advice.className='health-note';advice.textContent=s.isGain?`当前热量处于盈余状态，配合训练有助增肌。`:`当前估算每日热量缺口 ${Math.round(s.deficit)} kcal，在建议的 500–750 kcal 范围内。`;}
+    if (s.hasPartialIntakeOnly) {
+      advice.className = 'health-note';
+      advice.textContent = `按 Mifflin–St Jeor 公式，静息 BMR ${s.bmr} kcal · 日常维持 TDEE ${s.tdee} kcal。检测到历史仅有单餐零星饮食（<600 kcal），暂不估算全天平均缺口，记全三餐后自动核算。`;
+    } else if (!s.avgIntake) {
+      advice.className = 'health-note';
+      advice.textContent = `按 Mifflin–St Jeor 公式，静息 BMR ${s.bmr} kcal · 日常维持 TDEE ${s.tdee} kcal。记录完整饮食（或同步 Apple Health）后可核算热量缺口。`;
+    } else if (!s.isGain && (s.deficit < 500 || s.deficit > 750)) {
+      advice.className = 'health-note warning';
+      advice.textContent = `近 ${s.fullIntakeDaysCount} 个完整记录日平均总消耗 ${s.avgExpenditure} kcal − 平均摄入 ${s.avgIntake} kcal = 日均缺口 ${Math.round(s.deficit)} kcal，不在减脂推荐的 500–750 kcal 范围内。`;
+    } else if (s.isGain && s.deficit > 0) {
+      advice.className = 'health-note warning';
+      advice.textContent = `近 ${s.fullIntakeDaysCount} 个完整记录日平均处于热量缺口 ${Math.round(s.deficit)} kcal（总消耗 ${s.avgExpenditure} − 摄入 ${s.avgIntake}），增肌建议维持 200–400 kcal 盈余。`;
+    } else {
+      advice.className = 'health-note';
+      advice.textContent = s.isGain
+        ? `近 ${s.fullIntakeDaysCount} 个完整记录日平均处于热量盈余（摄入 ${s.avgIntake} vs 总消耗 ${s.avgExpenditure} kcal），配合训练有助增肌。`
+        : `近 ${s.fullIntakeDaysCount} 个完整记录日日均热量缺口 ${Math.round(s.deficit)} kcal（总消耗 ${s.avgExpenditure} − 摄入 ${s.avgIntake}），在建议的 500–750 kcal 范围内。`;
+    }
     
     const alert=document.getElementById('fitnessAlert'),planLeft=state.settings.weeklyPlan.filter(x=>!x.done).length;
     alert.className=`module-alert ${today&&planLeft===0?'good':''}`;
     alert.innerHTML=!today?'<div><strong>今天还没称重</strong><span>尽量在相似时间、相似状态下记录，关注 7 天平均线。</span></div>':planLeft?`<div><strong>本周计划还有 ${planLeft} 项</strong><span>不用追赶，选一项适合今天状态的完成。</span></div>`:'<div><strong>今天已记录，本周计划也完成了</strong><span>做得很好，记得给身体留恢复时间。</span></div>';
     
     drawWeightChart(s.records);
-    renderWorkoutSliderDock(); renderWorkoutWeekBoard(); const thisWeekWorkouts = state.records.filter(r => r.type === 'planner' && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name)))); const doneWorkouts = thisWeekWorkouts.filter(x => x.data.done).length; const progressEl = document.getElementById('planProgress'); if (progressEl) progressEl.textContent = '专项运动 · 已达成 ' + doneWorkouts + ' 次 (各90m)'; const donePlan = doneWorkouts;
-    document.getElementById('planProgress').textContent=LANG==='en'?`${donePlan} / ${state.settings.weeklyPlan.length} completed`:`${donePlan} / ${state.settings.weeklyPlan.length} 已完成`;
+    renderWorkoutSliderDock(); renderWorkoutWeekBoard();
+    const thisWeekWorkouts = state.records.filter(r => r.type === 'planner' && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
+    const doneWorkouts = thisWeekWorkouts.filter(x => x.data.done).length;
+    const progressEl = document.getElementById('planProgress');
+    if (progressEl) {
+      progressEl.textContent = thisWeekWorkouts.length > 0
+        ? `专项运动 · 已完成 ${doneWorkouts} / ${thisWeekWorkouts.length} 次 (每次90m)`
+        : `专项运动 · 已达成 ${doneWorkouts} 次 (各90m)`;
+    }
     if (document.getElementById('weeklyPlan')) document.getElementById('weeklyPlan').style.display = 'none';
     
-    // 渲染【🔥 今日能量与热量缺口天平】看板
-    const todayIntake = daySummary.intakeCalories;
+    // 渲染【🔥 今日/指定日能量与热量缺口天平】看板（全页面统一公式口径）
+    const todayIntake = eb.dayIntake;
     const todayPlanWorkouts = daySummary.planWorkouts;
-    const todayDoneWorkouts = daySummary.donePlanWorkouts;
-    const todayBurn = daySummary.totalBurn;
-    const bmrVal = Math.round(s.bmr || 1825);
-    const totalExp = bmrVal + todayBurn;
-    const netDeficit = totalExp - todayIntake;
+    const todayBurn = eb.dayBurn;
+    const bmrVal = eb.bmrVal;
+    const totalExp = eb.totalExp;
+    const netDeficit = eb.netDeficit;
+
+    const ebDatePickerEl = document.getElementById('ebDatePicker');
+    if (ebDatePickerEl && ebDatePickerEl.value !== selectedEnergyDate) ebDatePickerEl.value = selectedEnergyDate;
+    const ebTodayBtnEl = document.getElementById('ebTodayBtn');
+    if (ebTodayBtnEl) ebTodayBtnEl.style.display = isViewingToday ? 'none' : 'inline-flex';
+    const ebPanelTitleEl = document.getElementById('ebPanelTitle');
+    if (ebPanelTitleEl) ebPanelTitleEl.textContent = `🔥 ${viewDateLabel}能量与热量缺口`;
+    const ebIntakeLabelEl = document.getElementById('ebIntakeLabel');
+    if (ebIntakeLabelEl) ebIntakeLabelEl.textContent = `🥗 ${viewDateLabel}饮食摄入`;
+    const mealPanelTitleEl = document.getElementById('mealPanelTitle');
+    if (mealPanelTitleEl) mealPanelTitleEl.textContent = `🥗 ${viewDateLabel}饮食摄入清单`;
+    const workoutPanelTitleEl = document.getElementById('workoutPanelTitle');
+    if (workoutPanelTitleEl) workoutPanelTitleEl.textContent = `🏃 ${viewDateLabel}运动消耗清单`;
 
     const ebIntakeEl = document.getElementById('ebTodayIntake');
     if (ebIntakeEl) ebIntakeEl.textContent = `${todayIntake} kcal`;
@@ -2037,9 +1575,23 @@ window.__SMART_PAGE__ = {
     if (ebBurnEl) ebBurnEl.textContent = `${todayBurn} kcal`;
     const ebBmrEl = document.getElementById('ebTodayBmr');
     if (ebBmrEl) ebBmrEl.textContent = `${bmrVal} kcal`;
+    const ebBmrMetaEl = document.getElementById('ebBmrMeta');
+    if (ebBmrMetaEl) ebBmrMetaEl.textContent = `日常维持 TDEE ${eb.tdeeVal} kcal (×${s.activity})`;
     const ebDeficitEl = document.getElementById('ebTodayDeficit');
     if (ebDeficitEl) {
       ebDeficitEl.textContent = (todayIntake > 0 || todayBurn > 0) ? `${netDeficit > 0 ? '-' : '+'}${Math.abs(netDeficit)} kcal` : '-- kcal';
+    }
+    const ebFormulaEl = document.getElementById('ebFormulaNote');
+    if (ebFormulaEl) {
+      const expBreakdown = eb.hasAppleHealth
+        ? `总消耗 ${totalExp} kcal（静息 BMR ${bmrVal} + 运动/Apple Health ${todayBurn}，已含日常步数活动）`
+        : `总消耗 ${totalExp} kcal（静息 BMR ${bmrVal} + 日常基础活动 ${eb.neatVal} + 运动 ${todayBurn}）`;
+      if (todayIntake === 0 && todayBurn === 0) {
+        ebFormulaEl.textContent = `公式自洽：${expBreakdown}；录入饮食或同步 Apple Health 后即自动核算实时净缺口。`;
+      } else {
+        const resLabel = netDeficit >= 0 ? `净缺口 -${netDeficit} kcal` : `热量盈余 +${Math.abs(netDeficit)} kcal`;
+        ebFormulaEl.textContent = `公式自洽：${expBreakdown} − 饮食摄入 ${todayIntake} kcal = ${resLabel}`;
+      }
     }
     const defBadgeEl = document.getElementById('deficitBadge');
     if (defBadgeEl) {
@@ -2047,7 +1599,7 @@ window.__SMART_PAGE__ = {
         defBadgeEl.style.background = 'rgba(115,79,104,0.08)';
         defBadgeEl.style.color = '#734f68';
         defBadgeEl.style.borderColor = 'rgba(115,79,104,0.2)';
-        defBadgeEl.innerHTML = '<span>⏳ 等待今日饮食与运动打卡</span>';
+        defBadgeEl.innerHTML = `<span>⏳ 等待${viewDateLabel}饮食与运动打卡</span>`;
       } else if (netDeficit >= 500 && netDeficit <= 750) {
         defBadgeEl.style.background = 'rgba(91,130,102,0.15)';
         defBadgeEl.style.color = '#1b4324';
@@ -2076,13 +1628,13 @@ window.__SMART_PAGE__ = {
     if (mealIntakeEl) {
       let meals = daySummary.meals.slice();
       if (!meals.length && todayIntake > 0) {
-        const manualNote = cleanWorkoutTitle(todayRec?.data?.note || '');
-        const mealName = (manualNote && !/习惯打卡|专项运动|每日运动/.test(manualNote)) ? manualNote : '今日手动录入饮食';
+        const manualNote = cleanWorkoutTitle(daySummary.primaryRec?.data?.note || '');
+        const mealName = (manualNote && !/习惯打卡|专项运动|每日运动/.test(manualNote)) ? manualNote : `${viewDateLabel}手动录入饮食`;
         meals = [{
-          id: 'manual-today',
+          id: 'manual-' + selectedEnergyDate,
           name: mealName,
           mealType: '手动摄入',
-          time: '今日',
+          time: viewDateLabel,
           calories: todayIntake,
           macros: { protein: 0, carbs: 0, fat: 0 },
           items: []
@@ -2092,7 +1644,7 @@ window.__SMART_PAGE__ = {
         mealIntakeEl.innerHTML = `
           <div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-soft,#faf7f2); border-radius:12px; border:1px dashed var(--border,#eee7df);">
             <span style="font-size:32px; display:block; margin-bottom:6px;">🍽️</span>
-            <strong style="color:var(--text); font-size:13.5px;">今天还没有记录饮食摄入</strong>
+            <strong style="color:var(--text); font-size:13.5px;">${isViewingToday ? '今天' : viewDateLabel}还没有记录饮食摄入</strong>
             <p style="margin:4px 0 10px; font-size:11.5px; opacity:0.85;">点击上方【📸 拍照记餐】一键拍照识别菜品与食物克重</p>
           </div>
         `;
@@ -2223,7 +1775,7 @@ window.__SMART_PAGE__ = {
         workoutBurnEl.innerHTML = `
           <div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-soft,#faf7f2); border-radius:12px; border:1px dashed var(--border,#eee7df);">
             <span style="font-size:32px; display:block; margin-bottom:6px;">🏀</span>
-            <strong style="color:var(--text); font-size:13.5px;">今天还没有运动打卡</strong>
+            <strong style="color:var(--text); font-size:13.5px;">${isViewingToday ? '今天' : viewDateLabel}还没有运动打卡</strong>
             <p style="margin:4px 0 10px; font-size:11.5px; opacity:0.85;">可从下方【专项运动计划】安排运动，或通过 iOS 快捷指令同步 Apple Health</p>
           </div>
         `;
@@ -2246,14 +1798,16 @@ window.__SMART_PAGE__ = {
       if (todayRec) {
         if (!fForm.elements.weight.value && todayRec.data.weight > 0) fForm.elements.weight.value = todayRec.data.weight;
         if (!fForm.elements.bodyFat.value && todayRec.data.bodyFat > 0) fForm.elements.bodyFat.value = todayRec.data.bodyFat;
-        if (!fForm.elements.calories.value && todayIntake > 0) fForm.elements.calories.value = todayIntake;
+        if (!fForm.elements.calories.value && todaySummary.intakeCalories > 0) fForm.elements.calories.value = todaySummary.intakeCalories;
         if (!fForm.elements.duration.value && todayRec.data.duration > 0) fForm.elements.duration.value = todayRec.data.duration;
         if (!fForm.elements.note.value && todayRec.data.note) fForm.elements.note.value = todayRec.data.note;
         if (fForm.elements.date) fForm.elements.date.value = todayRec.date;
         const submitSpan = document.querySelector('#fitnessSubmitBtn span');
         if (submitSpan) submitSpan.textContent = today ? '💾 更新今日数据' : '💾 保存今日数据';
       } else {
-        if (fForm.elements.date && !fForm.elements.date.value) fForm.elements.date.value = isoDate();
+        if (fForm.elements.date && (!fForm.elements.date.value || (!fForm.elements.weight.value && !fForm.elements.calories.value && !fForm.elements.duration.value && !fForm.elements.note.value))) {
+          fForm.elements.date.value = isoDate();
+        }
         const submitSpan = document.querySelector('#fitnessSubmitBtn span');
         if (submitSpan) submitSpan.textContent = '保存今日数据';
       }
@@ -2271,234 +1825,16 @@ window.__SMART_PAGE__ = {
 
   state.anniversaries ||= [];
 
-  async function syncAnniversaries() {
-    try {
-      const res = await fetch('/api/anniversaries');
-      if (res.ok) {
-        const rows = await res.json();
-        if (Array.isArray(rows)) {
-          const remoteMap = new Map(rows.map(r => [r.id || (r.title + '_' + r.date), r]));
-          // 保留本地尚未同步到远端的纪念日，防止意外被旧备份覆盖
-          const localOnly = (state.anniversaries || []).filter(a => !remoteMap.has(a.id) && !remoteMap.has(a.title + '_' + a.date));
-          state.anniversaries = rows.concat(localOnly);
-          // 如果有本地独有的，自动补推到服务器
-          if (localOnly.length > 0 && window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) {
-            for (const item of localOnly) {
-              fetch('/api/anniversaries', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(item)
-              }).catch(() => {});
-            }
-          }
-          saveState();
-          renderPlanner();
-        }
-      }
-    } catch(e) {}
-  }
-
-  async function addAnniversary(title, date, type, remind_days, blessing, is_lunar, lunar_month, lunar_day, is_leap) {
-    const id = uid();
-    const isLunar = Number(is_lunar) === 1 ? 1 : 0;
-    const item = {
-      id,
-      title: title.trim(),
-      name: title.trim(),
-      date: date || '',
-      type: type || 'birthday',
-      remind_days: parseInt(remind_days || 0),
-      blessing: (blessing || '').trim(),
-      is_lunar: isLunar,
-      lunar_month: isLunar ? parseInt(lunar_month || 1) : 0,
-      lunar_day: isLunar ? parseInt(lunar_day || 1) : 0,
-      is_leap: isLunar && Number(is_leap) === 1 ? 1 : 0
-    };
-    state.anniversaries.push(item);
-    saveState();
-    try {
-      await fetch('/api/anniversaries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item)
-      });
-    } catch(e) {}
-    renderPlanner();
-    toast('🎂 重要日子已加入日历');
-  }
-
-  async function deleteAnniversary(id) {
-    const item = (state.anniversaries || []).find(a => a.id === id);
-    if (item) {
-      state.trash = state.trash || [];
-      state.trash.unshift({
-        id: item.id,
-        name: item.title || item.name,
-        title: `纪念日：${item.title || item.name}`,
-        type: 'anniv',
-        annivData: item,
-        _table: 'anniversaries',
-        deleted_at: new Date().toISOString()
-      });
-    }
-    state.anniversaries = (state.anniversaries || []).filter(a => a.id !== id);
-    saveState();
-    try {
-      await fetch('/api/anniversaries/' + id, { method: 'DELETE' });
-    } catch(e) {}
-    renderPlanner();
-    toast('已移入数据回收站');
-  }
-
-  async function updateAnniversary(id, title, date, type, remind_days, blessing, is_lunar, lunar_month, lunar_day, is_leap) {
-    const item = (state.anniversaries || []).find(a => a.id === id);
-    if (!item) return;
-    const isLunar = Number(is_lunar) === 1 ? 1 : 0;
-    item.title = title.trim();
-    item.name = title.trim();
-    item.date = date || '';
-    item.type = type || 'birthday';
-    item.remind_days = parseInt(remind_days || 0);
-    item.blessing = (blessing || '').trim();
-    item.is_lunar = isLunar;
-    item.lunar_month = isLunar ? parseInt(lunar_month || 1) : 0;
-    item.lunar_day = isLunar ? parseInt(lunar_day || 1) : 0;
-    item.is_leap = isLunar && Number(is_leap) === 1 ? 1 : 0;
-    saveState();
-    try {
-      await fetch('/api/anniversaries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item)
-      });
-    } catch(e) {}
-    renderPlanner();
-    toast('🎂 纪念日信息已更新');
-  }
-
-  function editAnniversary(id) {
-    const item = (state.anniversaries || []).find(a => a.id === id);
-    if (!item) return;
-    const btnTabAnniv = document.getElementById('btnPlannerTabAnniv');
-    if (btnTabAnniv) btnTabAnniv.click();
-    const aForm = document.getElementById('anniversaryForm');
-    if (!aForm) return;
-    const annivEditId = document.getElementById('annivEditId');
-    if (annivEditId) annivEditId.value = item.id;
-    if (aForm.elements.title) aForm.elements.title.value = item.title || item.name || '';
-    if (aForm.elements.remind_days) aForm.elements.remind_days.value = item.remind_days !== undefined ? item.remind_days : 0;
-    if (aForm.elements.blessing) aForm.elements.blessing.value = item.blessing || '';
-
-    const isLunar = Number(item.is_lunar) === 1;
-    setAnnivCalendarMode(isLunar ? 'lunar' : 'solar');
-
-    if (isLunar) {
-      if (item.date && item.date.length === 10) {
-        const yInput = document.getElementById('annivLunarYear');
-        if (yInput) yInput.value = item.date.slice(0, 4);
-      }
-      const lType = document.getElementById('annivLunarType');
-      if (lType) lType.value = item.type || 'birthday';
-      const lMonth = document.getElementById('annivLunarMonth');
-      if (lMonth) lMonth.value = item.lunar_month || 1;
-      const lDay = document.getElementById('annivLunarDay');
-      if (lDay) lDay.value = item.lunar_day || 1;
-      const isLeap = document.getElementById('annivIsLeap');
-      if (isLeap) isLeap.checked = Number(item.is_leap) === 1;
-      updateAnnivLunarPreview();
-    } else {
-      if (aForm.elements.date) aForm.elements.date.value = item.date || '';
-      const sType = document.getElementById('annivSolarType');
-      if (sType) sType.value = item.type || 'birthday';
-    }
-
-    const submitBtn = document.getElementById('annivSubmitBtn');
-    if (submitBtn) {
-      const span = submitBtn.querySelector('span');
-      if (span) span.textContent = typeof rec !== 'undefined' ? `💾 保存修改 (${rec.date === isoDate() ? '今日实时' : rec.date})` : '💾 保存修改';
-    }
-    const cancelBtn = document.getElementById('annivCancelEditBtn');
-    if (cancelBtn) cancelBtn.style.display = 'inline-block';
-    aForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  function renderAnniversariesList() {
-    const container = document.getElementById('annivListContainer');
-    const badge = document.getElementById('annivCountBadge');
-    if (!container) return;
-
-    const list = state.anniversaries || [];
-    if (badge) badge.textContent = `共 ${list.length} 个重要日子`;
-
-    if (list.length === 0) {
-      container.innerHTML = `
-        <div style="grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--muted); background: var(--bg-card, rgba(0,0,0,0.02)); border-radius: 12px; border: 1px dashed var(--line, rgba(0,0,0,0.1));">
-          <div style="font-size: 28px; margin-bottom: 6px;">🎂</div>
-          <div style="font-weight: 600; font-size: 13.5px; color: var(--ink);">暂无家人生日与纪念日</div>
-          <div style="font-size: 12px; opacity: 0.8; margin-top: 4px;">在左侧表单录入公历或农历生日，系统将在本地自动推算并于当天准时提醒～</div>
-        </div>
-      `;
-      return;
-    }
-
-    const todayStr = isoDate();
-    const processed = list.map(item => {
-      let occ = null;
-      if (window.LunarCalendar) {
-        occ = window.LunarCalendar.getNextOccurrence(item, todayStr);
-      }
-      return { item, occ, diffDays: occ ? occ.diffDays : 9999 };
-    }).sort((a, b) => a.diffDays - b.diffDays);
-
-    container.innerHTML = processed.map(({ item, occ, diffDays }) => {
-      const emoji = item.type === 'birthday' ? '🎂' : (item.type === 'anniversary' ? '💍' : '🎈');
-      const isToday = diffDays === 0;
-      let badgeHtml = '';
-      if (isToday) {
-        badgeHtml = `<span class="anniv-countdown-badge today">🎉 今天到期</span>`;
-      } else if (diffDays <= 7) {
-        badgeHtml = `<span class="anniv-countdown-badge urgent">还有 <strong>${diffDays}</strong> 天</span>`;
-      } else {
-        badgeHtml = `<span class="anniv-countdown-badge normal">还有 ${diffDays} 天</span>`;
-      }
-
-      const lunarTag = item.is_lunar
-        ? `<span style="font-size:10.5px;background:rgba(217,119,6,0.12);color:#b45309;padding:2px 6px;border-radius:4px;font-weight:600;">🌙 农历</span>`
-        : `<span style="font-size:10.5px;background:rgba(59,130,246,0.1);color:#2563eb;padding:2px 6px;border-radius:4px;font-weight:600;">🌞 公历</span>`;
-
-      const nextDateTip = occ ? `下一次：${occ.nextDate}` : '';
-      const countTip = (occ && occ.countLabel) ? `<span style="color:#d97706;font-weight:600;font-size:12px;"> · ${occ.countLabel}</span>` : '';
-      const dateDesc = occ ? occ.dateDescription : item.date;
-
-      return `
-        <div class="anniv-list-card ${isToday ? 'is-today' : ''}">
-          <div class="anniv-card-top">
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:18px;">${emoji}</span>
-              <div>
-                <strong style="font-size:14px;color:var(--ink);">${escapeHtml(item.title || item.name || '重要日子')}</strong>
-                ${countTip}
-              </div>
-            </div>
-            ${badgeHtml}
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:2px;">
-            ${lunarTag}
-            <span>${dateDesc}</span>
-          </div>
-          ${item.blessing ? `<div style="font-size:12px;background:rgba(0,0,0,0.03);padding:6px 8px;border-radius:6px;color:var(--ink);margin-top:2px;">💌 ${escapeHtml(item.blessing)}</div>` : ''}
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.05);font-size:11.5px;color:var(--muted);">
-            <span>${nextDateTip}</span>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="anniv-edit-btn" data-action="edit-anniv" data-id="${item.id}" style="border:none;background:rgba(0,0,0,0.05);cursor:pointer;padding:3px 8px;border-radius:6px;font-size:11.5px;">✏️ 编辑</button>
-              ${item.blessing ? `<button type="button" class="anniv-copy-btn" data-action="copy-blessing" data-text="${escapeHtml(item.blessing)}" style="padding:3px 8px;">📋 复制</button>` : ''}
-              <button type="button" class="anniv-del-btn" data-action="delete-anniv" data-id="${item.id}" style="min-width:28px;min-height:28px;padding:2px;" title="删除">🗑</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
+  // Modular birthdays & anniversaries engine loaded from /js/anniversaries.js
+  const annivModule = window.AtomAnniversaries.create({
+    getState: () => state, saveState, renderPlanner, toast, escapeHtml, isoDate, uid,
+    setAnnivCalendarMode: (m) => window.setAnnivCalendarMode?.(m),
+    updateAnnivLunarPreview: () => window.updateAnnivLunarPreview?.()
+  });
+  const {
+    syncAnniversaries, addAnniversary, deleteAnniversary,
+    updateAnniversary, editAnniversary, renderAnniversariesList
+  } = annivModule;
 
   function switchCalMode(mode) {
     calState.mode = mode;
@@ -3079,7 +2415,7 @@ window.__SMART_PAGE__ = {
 
   function setDateDefaults(){document.querySelectorAll('input[type="date"][name="date"]').forEach(input=>{if(!input.value)input.value=isoDate();});}
   function serializeForm(form){const values={};Array.from(form.elements).forEach(field=>{if(!field.name||field.type==='submit'||(field.type==='radio'&&!field.checked))return;values[field.name]=field.type==='checkbox'?field.checked:field.value;});return values;}
-  function restoreDrafts(){document.querySelectorAll('form[data-draft]').forEach(form=>{const draft=state.drafts[form.dataset.draft];if(!draft)return;Object.entries(draft).forEach(([name,value])=>form.querySelectorAll(`[name="${CSS.escape(name)}"]`).forEach(field=>{if(field.type==='radio')field.checked=field.value===value;else if(field.type==='checkbox')field.checked=Boolean(value);else field.value=value;}));});updateMoneyCategories();}
+  function restoreDrafts(){document.querySelectorAll('form[data-draft]').forEach(form=>{const draft=state.drafts[form.dataset.draft];if(!draft)return;const todayStr=isoDate();const isEmptyFitnessDraft=form.id==='fitnessForm'&&!draft.weight&&!draft.bodyFat&&!draft.calories&&!draft.duration&&!String(draft.note||'').trim();Object.entries(draft).forEach(([name,value])=>{if(isEmptyFitnessDraft&&name==='date'&&value!==todayStr){value=todayStr;draft.date=todayStr;}form.querySelectorAll(`[name="${CSS.escape(name)}"]`).forEach(field=>{if(field.type==='radio')field.checked=field.value===value;else if(field.type==='checkbox')field.checked=Boolean(value);else field.value=value;});});});updateMoneyCategories();}
   function clearDraft(form){delete state.drafts[form.dataset.draft];form.reset();setDateDefaults();updateMoneyCategories();saveState();}
   function updateMoneyCategories(){const form=document.getElementById('moneyForm'),flow=form?.querySelector('[name="flow"]:checked')?.value||'expense',select=document.getElementById('moneyCategory');if(!select)return;const current=select.value,categories=flow==='income'?INCOME_CATEGORIES:EXPENSE_CATEGORIES;select.innerHTML=categories.map(c=>`<option ${c===current?'selected':''}>${c}</option>`).join('');}
 
@@ -3373,10 +2709,10 @@ window.__SMART_PAGE__ = {
       if(saved){e.currentTarget.reset();document.getElementById('habitTypeSelect').dispatchEvent(new Event('change'));toast('新习惯已加入');}
     });
     document.getElementById('planSettingsForm').addEventListener('submit',e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));state.settings.weeklyPlan.push({id:uid(),group:data.group,title:data.title.trim(),note:data.note.trim()||'按自己的节奏完成',done:false});const saved=saveState();renderFitness();renderPlanManageList();if(saved){e.currentTarget.reset();toast('新计划已加入');}});
-    document.getElementById('fitnessProfileForm').addEventListener('submit',e=>{
+    document.getElementById('fitnessProfileForm').addEventListener('submit', async e=>{
       e.preventDefault();
       const data=Object.fromEntries(new FormData(e.currentTarget));
-      state.settings.fitnessProfile={
+      const nextProfile = {
         ...state.settings.fitnessProfile,
         height:Number(data.height),
         startWeight:Number(data.startWeight),
@@ -3385,6 +2721,16 @@ window.__SMART_PAGE__ = {
         sex:data.sex,
         activity:Number(data.activity)
       };
+      state.settings.fitnessProfile = nextProfile;
+      if (ONLINE && !LOCAL_ONLY) {
+        try {
+          await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fitness_profile: nextProfile })
+          });
+        } catch(err) { console.error('Save fitness profile to API error:', err); }
+      }
       const saved=saveState();
       renderFitness();
       closeFitnessProfile();
@@ -4011,6 +3357,7 @@ window.__SMART_PAGE__ = {
     document.getElementById('habitSettings').addEventListener('click',event=>{if(event.target.id==='habitSettings')closeHabitSettings();});
     document.getElementById('planSettings').addEventListener('click',event=>{if(event.target.id==='planSettings')closePlanSettings();});
     document.getElementById('fitnessProfileSettings').addEventListener('click',event=>{if(event.target.id==='fitnessProfileSettings')closeFitnessProfile();});
+    document.getElementById('ebDatePicker')?.addEventListener('change',event=>{const val=String(event.target.value||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(val)){selectedEnergyDate=val;renderFitness();}});
     document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeBrandSettings();closeHabitSettings();closePlanSettings();closeFitnessProfile();closeTaskEditModal();}});
     document.addEventListener('click',event=>{
       const nav=event.target.closest('[data-nav]');if(nav)switchView(nav.dataset.nav);
@@ -4024,6 +3371,9 @@ window.__SMART_PAGE__ = {
       if(type==='close-skip-popover'){event.stopPropagation();closeTaskSkipPopover();}
       if(type==='edit-task')openTaskEdit(id);
       if(type==='edit-fitness')editFitnessRecord(id);
+      if(type==='eb-prev-day'){const d=new Date(`${selectedEnergyDate||isoDate()}T00:00:00`);d.setDate(d.getDate()-1);selectedEnergyDate=isoDate(d);renderFitness();}
+      if(type==='eb-next-day'){const d=new Date(`${selectedEnergyDate||isoDate()}T00:00:00`);d.setDate(d.getDate()+1);const nextStr=isoDate(d);if(nextStr<=isoDate()){selectedEnergyDate=nextStr;renderFitness();}}
+      if(type==='eb-today'){selectedEnergyDate=isoDate();renderFitness();}
       if(type==='quick-realtime-weight'){const todayRec=pickCanonicalDayFitnessRecord(isoDate());if(todayRec){editFitnessRecord(todayRec.id);}else{cancelFitnessEdit();const fForm=document.getElementById('fitnessForm');if(fForm){if(fForm.elements.date)fForm.elements.date.value=isoDate();fForm.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{fForm.elements.weight?.focus();fForm.elements.weight?.select?.();},80);}}toast('✏️ 请直接输入最新实时体重并保存');}
       if(type==='clean-bogus-fitness'){const isEmptyOrSample=r=>{if(isSampleBogusFitness(r))return true;if(r.type!=='fitness')return false;const d=r.data||{};const hasAnyMetric=Number(d.weight)>0||Number(d.steps)>0||Number(d.burn_calories)>0||Number(d.intake_calories)>0||Number(d.calories)>0||Number(d.duration)>0||(Array.isArray(d.meals)&&d.meals.length>0)||Boolean(String(d.note||'').trim());return !hasAnyMetric;};const bogus=state.records.filter(isEmptyOrSample);if(!bogus.length){toast('当前没有异常或空白身体记录');return;}bogus.forEach(r=>{const rid=r.remoteId||r.id;if(rid)deleteRemoteFitness(rid);if(r.id&&r.id!==rid)deleteRemoteFitness(r.id);});state.records=state.records.filter(r=>!isEmptyOrSample(r));const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();saveState();renderAll();toast(`🧹 已清理 ${bogus.length} 条异常/示例体重记录`);}
       if(type==='close-task-edit')closeTaskEditModal();
@@ -4145,1541 +3495,28 @@ window.__SMART_PAGE__ = {
     window.addEventListener('storage',e=>{if(e.key!==STORAGE_KEY||!e.newValue)return;try{state=normalizeState(JSON.parse(e.newValue));renderAll();toast('另一个页面的数据已同步');}catch{}});
   }
 
-  // ---- AI 语音速记与明细确认修改交互模块 ---- //
+  // Modular AI voice assistant loaded from /js/voice-assistant.js
   function setupVoiceAssistant() {
-    const desktopBtn = document.getElementById('desktopVoiceBtn');
-    const mobileBtn = document.getElementById('mobileVoiceBtn');
-    const modal = document.getElementById('voiceModal');
-    const closeBtn = document.getElementById('voiceCloseBtn');
-    const cancelBtn = document.getElementById('voiceCancelBtn');
-    const stepRecord = document.getElementById('voiceStepRecord');
-    const stepConfirm = document.getElementById('voiceStepConfirm');
-    const liveTextarea = document.getElementById('voiceLiveTextarea');
-    const toggleMicBtn = document.getElementById('voiceToggleMicBtn');
-    const micStatusDot = document.getElementById('voiceMicStatusDot');
-    const micStatusText = document.getElementById('voiceMicStatusText');
-    const toParseBtn = document.getElementById('voiceToParseBtn');
-    const backToRecordBtn = document.getElementById('voiceBackToRecordBtn');
-    const commitBtn = document.getElementById('voiceCommitBtn');
-    const confirmContainer = document.getElementById('voiceConfirmContainer');
-    const modalTitle = document.getElementById('voiceModalTitle');
-    const statusEyebrow = document.getElementById('voiceStatusEyebrow');
-    const pulseRingWrap = document.getElementById('voicePulseRingWrap');
-
-    if (!modal) return;
-
-    let recognition = null;
-    let isRecording = false;
-    let recognizedText = '';
-    let currentParsedData = null;
-    let voiceCommitId = null;
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    function openVoiceModal() {
-      modal.hidden = false;
-      showStepRecord();
-      recognizedText = '';
-      liveTextarea.value = '';
-      toParseBtn.disabled = true;
-      startRecording();
-    }
-
-    function closeVoiceModal() {
-      stopRecording();
-      modal.hidden = true;
-    }
-
-    function showStepRecord() {
-      stepRecord.hidden = false;
-      stepConfirm.hidden = true;
-      if (pulseRingWrap) pulseRingWrap.style.display = 'flex';
-      modalTitle.textContent = isRecording ? '正在倾听...' : 'AI 语音速记';
-      statusEyebrow.textContent = '🎙️ 第一步：说话或修改文字';
-    }
-
-    function showStepConfirm(parsed) {
-      voiceCommitId = crypto.randomUUID();
-      stepRecord.hidden = true;
-      stepConfirm.hidden = false;
-      if (pulseRingWrap) pulseRingWrap.style.display = 'none';
-      modalTitle.textContent = '请确认并修改明细';
-      statusEyebrow.textContent = '✨ 第二步：AI提取要素 · 点击存盘';
-      renderConfirmCards(parsed);
-    }
-
-    window.removeVoiceItem = function(type, idx) {
-      if (!currentParsedData) return;
-      const edited = collectEditedData();
-      if (edited) currentParsedData = edited;
-
-      if (type === 'money' && currentParsedData.money_records) {
-        currentParsedData.money_records.splice(idx, 1);
-      } else if (type === 'planner' && currentParsedData.planner_tasks) {
-        currentParsedData.planner_tasks.splice(idx, 1);
-      } else if (type === 'fitness' && currentParsedData.fitness_logs) {
-        currentParsedData.fitness_logs.splice(idx, 1);
-      } else if (type === 'habit' && currentParsedData.habit_logs) {
-        currentParsedData.habit_logs.splice(idx, 1);
-      } else if (type === 'shopping' && currentParsedData.shopping_items) {
-        currentParsedData.shopping_items.splice(idx, 1);
-      } else if (type === 'media' && currentParsedData.media_records) {
-        currentParsedData.media_records.splice(idx, 1);
-      } else if (type === 'anniv' && currentParsedData.anniversaries) {
-        currentParsedData.anniversaries.splice(idx, 1);
-      }
-      renderConfirmCards(currentParsedData);
-      toast('已删除该事项');
-    };
-
-    function renderConfirmCards(parsed) {
-      confirmContainer.innerHTML = '';
-      let hasItem = false;
-
-      // 1. 记账卡片
-      if (Array.isArray(parsed.money_records) && parsed.money_records.length > 0) {
-        hasItem = true;
-        parsed.money_records.forEach((m, idx) => {
-          m.flow = ({收入:'income',支出:'expense',退款:'refund',转账:'transfer'})[m.flow] || m.flow || 'expense';
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div class="voice-confirm-badge" style="margin: 0;">💰 记账理财明细</div>
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('money', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item" style="max-width: 95px;">
-                <label>类型</label>
-                <select data-field="flow" data-type="money" data-idx="${idx}">
-                  <option value="expense" ${!['income','refund','transfer'].includes(m.flow) ? 'selected' : ''}>支出</option>
-                  <option value="income" ${m.flow === 'income' ? 'selected' : ''}>收入</option>
-                  <option value="refund" ${m.flow === 'refund' ? 'selected' : ''}>退款</option>
-                  <option value="transfer" ${m.flow === 'transfer' ? 'selected' : ''}>账户转账（到账户页补充双方）</option>
-                </select>
-              </div>
-              <div class="voice-field-item">
-                <label>金额（币种见下方）</label>
-                <input class="voice-amount-highlight" type="number" step="0.01" data-field="amount" data-type="money" data-idx="${idx}" value="${m.amount || 0}">
-                <select data-field="currency" data-type="money" data-idx="${idx}" aria-label="币种">${['SGD','MYR','CNY','USD','EUR','GBP','HKD','AUD','JPY'].map(c=>`<option value="${c}" ${c===(m.currency||document.querySelector('#financePreferences [name="default_currency"]')?.value||'SGD')?'selected':''}>${c}</option>`).join('')}</select>
-              </div>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>分类</label>
-                <input type="text" data-field="category" data-type="money" data-idx="${idx}" value="${m.category || '餐饮'}">
-              </div>
-              <div class="voice-field-item">
-                <label>日期</label>
-                <input type="date" data-field="date" data-type="money" data-idx="${idx}" value="${m.date || isoDate()}">
-              </div>
-            </div>
-            <div class="voice-field-item">
-              <label>备注说明</label>
-              <input type="text" data-field="note" data-type="money" data-idx="${idx}" value="${m.note || ''}" placeholder="例如：手冲咖啡与贝果">
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      // 2. 日程待办卡片 (存到日历)
-      if (Array.isArray(parsed.planner_tasks) && parsed.planner_tasks.length > 0) {
-        hasItem = true;
-        parsed.planner_tasks.forEach((t, idx) => {
-          // 前端容错规范化：确保 start_time、end_time、duration 无论 LLM 以何种形式返回，都完美解析为 HTML5 HH:mm
-          let startTime = (t.start_time || '').trim();
-          let endTime = (t.end_time || '').trim();
-          let duration = t.duration ? parseInt(t.duration, 10) : null;
-          const rawTime = String(t.time || '').trim();
-
-          function cleanTime(s) {
-            if (!s) return '';
-            s = String(s).trim();
-            const rm = s.match(/(\d{1,2})[:：.](\d{2})/);
-            if (rm) return `${rm[1].padStart(2, '0')}:${rm[2]}`;
-            const hm = s.match(/(\d{1,2})点半/);
-            if (hm) return `${hm[1].padStart(2, '0')}:30`;
-            const h = s.match(/(\d{1,2})\s*点/);
-            if (h) {
-              const val = parseInt(h[1], 10);
-              if (val >= 0 && val <= 24) return `${String(val).padStart(2, '0')}:00`;
-            }
-            return '';
-          }
-
-          startTime = cleanTime(startTime);
-          endTime = cleanTime(endTime);
-
-          if (!startTime && rawTime) {
-            const rangeMatch = rawTime.match(/(\d{1,2})[:：.](\d{2})\s*[-~至到]\s*(\d{1,2})[:：.](\d{2})/);
-            if (rangeMatch) {
-              startTime = `${rangeMatch[1].padStart(2, '0')}:${rangeMatch[2]}`;
-              endTime = `${rangeMatch[3].padStart(2, '0')}:${rangeMatch[4]}`;
-            } else {
-              startTime = cleanTime(rawTime);
-            }
-          }
-
-          if (!duration) {
-            const combinedText = `${t.title || ''} ${t.detail || ''} ${t.note || ''} ${rawTime}`;
-            if (/半小时/.test(combinedText)) duration = 30;
-            else if (/一个半小时|1\.5\s*小时/.test(combinedText)) duration = 90;
-            else if (/两小时|2\s*小时/.test(combinedText)) duration = 120;
-            else if (/1\s*小时|一小时/.test(combinedText)) duration = 60;
-            else {
-              const mMin = combinedText.match(/(\d+)\s*分钟/);
-              if (mMin) duration = parseInt(mMin[1], 10);
-            }
-          }
-
-          if (startTime && endTime) {
-            const [sh, sm] = startTime.split(':').map(Number);
-            const [eh, em] = endTime.split(':').map(Number);
-            const diff = ((eh * 60 + em) - (sh * 60 + sm) + 1440) % 1440;
-            if (diff > 0) duration = diff;
-          }
-
-          if (startTime && duration && !endTime) {
-            const [sh, sm] = startTime.split(':').map(Number);
-            const totalMins = sh * 60 + sm + duration;
-            const eh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
-            const em = String(totalMins % 60).padStart(2, '0');
-            endTime = `${eh}:${em}`;
-          }
-
-          if (startTime && !endTime && !duration) {
-            duration = 60;
-            const [sh, sm] = startTime.split(':').map(Number);
-            const totalMins = sh * 60 + sm + duration;
-            const eh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
-            const em = String(totalMins % 60).padStart(2, '0');
-            endTime = `${eh}:${em}`;
-          }
-
-          t.start_time = startTime;
-          t.end_time = endTime;
-          t.duration = duration;
-          t.time = (startTime && endTime) ? `${startTime}-${endTime}` : startTime;
-
-          const isRecurring = Boolean((t.repeat_type && t.repeat_type !== 'none') || t.end_date);
-          const repeatDesc = ({ workday:'工作日', weekend:'周末', weekly:'每周', none:'单次', daily:'每日' })[t.repeat_type] || '每日';
-          const badgeHtml = isRecurring
-            ? `<div class="voice-confirm-badge" style="background:rgba(59,130,246,0.12);color:#2563eb;margin:0;">🔁 周期日程 (${repeatDesc})</div>`
-            : `<div class="voice-confirm-badge" style="margin: 0;">📅 日程待办明细</div>`;
-
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              ${badgeHtml}
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('planner', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-item">
-              <label>待办事项</label>
-              <input type="text" data-field="title" data-type="planner" data-idx="${idx}" value="${escapeHtml(t.title || '')}" placeholder="要做的事情...">
-            </div>
-            <!-- 第1排：开始时间 + 结束时间 (双栏排布，移动端不挤出) -->
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>开始时间</label>
-                <input type="time" data-field="start_time" data-type="planner" data-idx="${idx}" value="${t.start_time || ''}">
-              </div>
-              <div class="voice-field-item">
-                <label>结束时间</label>
-                <input type="time" data-field="end_time" data-type="planner" data-idx="${idx}" value="${t.end_time || ''}">
-              </div>
-            </div>
-            <!-- 第2排：持续时长 + 优先级 (双栏排布) -->
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>持续 (分钟)</label>
-                <input type="number" min="0" step="5" data-field="duration" data-type="planner" data-idx="${idx}" value="${t.duration || ''}" placeholder="如 60">
-              </div>
-              <div class="voice-field-item">
-                <label>优先级</label>
-                <select data-field="priority" data-type="planner" data-idx="${idx}">
-                  <option value="normal" ${t.priority !== '高' && t.priority !== '低' && t.priority !== 'high' && t.priority !== 'low' ? 'selected' : ''}>常规</option>
-                  <option value="high" ${t.priority === '高' || t.priority === 'high' ? 'selected' : ''}>🔥 高优先级</option>
-                  <option value="low" ${t.priority === '低' || t.priority === 'low' ? 'selected' : ''}>🌱 暂缓/低</option>
-                </select>
-              </div>
-            </div>
-            <!-- 第3排：日期与周期排布 -->
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>开始日期</label>
-                <input type="date" data-field="start_date" data-type="planner" data-idx="${idx}" value="${t.start_date || t.date || isoDate()}">
-              </div>
-              <div class="voice-field-item">
-                <label>结束日期</label>
-                <input type="date" data-field="end_date" data-type="planner" data-idx="${idx}" value="${t.end_date || ''}" ${t.repeat_type === 'none' ? 'disabled' : ''}>
-              </div>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>周期模式</label>
-                <select data-field="repeat_type" data-type="planner" data-idx="${idx}">
-                  <option value="daily" ${t.repeat_type === 'daily' || !t.repeat_type ? 'selected' : ''}>🔁 每天重复</option>
-                  <option value="workday" ${t.repeat_type === 'workday' ? 'selected' : ''}>💼 工作日 (周一至五)</option>
-                  <option value="weekend" ${t.repeat_type === 'weekend' ? 'selected' : ''}>🏖️ 周末 (周六日)</option>
-                  <option value="weekly" ${t.repeat_type === 'weekly' ? 'selected' : ''}>每周（保留指定星期，未指定则按开始日期）</option>
-                  <option value="none" ${t.repeat_type === 'none' ? 'selected' : ''}>仅当天 (不重复)</option>
-                </select>
-              </div>
-              <div class="voice-field-item">
-                <label>分类清单</label>
-                <select data-field="category" data-type="planner" data-idx="${idx}">
-                  <option value="生活" ${(t.category || t.list) === '生活' ? 'selected' : ''}>🌿 生活</option>
-                  <option value="学习" ${(t.category || t.list) === '学习' ? 'selected' : ''}>📚 学习</option>
-                  <option value="工作" ${(t.category || t.list) === '工作' ? 'selected' : ''}>💼 工作</option>
-                  <option value="家庭" ${(t.category || t.list) === '家庭' ? 'selected' : ''}>🏠 家庭</option>
-                  <option value="个人" ${(t.category || t.list) === '个人' ? 'selected' : ''}>🎯 个人</option>
-                </select>
-              </div>
-            </div>
-            <div class="voice-weekdays" data-idx="${idx}" ${t.repeat_type !== 'weekly' ? 'hidden' : ''}><p class="mini-note">重复星期</p><div style="display:flex;gap:10px;flex-wrap:wrap;">${[1,2,3,4,5,6,0].map(d=>`<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" data-weekday="${d}" data-idx="${idx}" ${(t.weekdays || []).includes(d) ? 'checked' : ''}>周${'日一二三四五六'[d]}</label>`).join('')}</div></div>
-            <div class="voice-field-row"><button type="button" class="btn ghost compact" data-voice-range="month" data-idx="${idx}">接下来一个月</button><button type="button" class="btn ghost compact" data-voice-range="year" data-idx="${idx}">接下来一年</button></div>
-            <p class="mini-note voice-recurrence-preview" data-idx="${idx}" data-user-content="true">${escapeHtml((() => { try { return PlannerRecurrence.describe(PlannerRecurrence.expand(t)); } catch (error) { return error.message; } })())}</p>
-            ${t.source_text ? `<p class="mini-note" data-user-content="true">对应原话：${escapeHtml(t.source_text)}</p>` : ''}
-            <!-- 第4排：补充说明 (全宽) -->
-            <div class="voice-field-item">
-              <label>补充备注</label>
-              <input type="text" data-field="detail" data-type="planner" data-idx="${idx}" value="${escapeHtml(t.detail || t.note || '')}" placeholder="地点、准备事项或备忘说明">
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      // 3. 健身/体重卡片
-      if (Array.isArray(parsed.fitness_logs) && parsed.fitness_logs.length > 0) {
-        hasItem = true;
-        parsed.fitness_logs.forEach((f, idx) => {
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div class="voice-confirm-badge" style="margin: 0;">🏃 健身减脂日志</div>
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('fitness', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>体重 (kg)</label>
-                <input type="number" step="0.1" data-field="weight" data-type="fitness" data-idx="${idx}" value="${f.weight || ''}" placeholder="未记录">
-              </div>
-              <div class="voice-field-item">
-                <label>体脂率 (%)</label>
-                <input type="number" step="0.1" data-field="body_fat" data-type="fitness" data-idx="${idx}" value="${f.body_fat || ''}" placeholder="未记录">
-              </div>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>运动分钟</label>
-                <input type="number" data-field="duration" data-type="fitness" data-idx="${idx}" value="${f.duration || ''}" placeholder="如 30">
-              </div>
-              <div class="voice-field-item">
-                <label>日期</label>
-                <input type="date" data-field="date" data-type="fitness" data-idx="${idx}" value="${f.date || isoDate()}">
-              </div>
-            </div>
-            <div class="voice-field-item">
-              <label>训练备注</label>
-              <input type="text" data-field="note" data-type="fitness" data-idx="${idx}" value="${f.note || ''}">
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      // 4. 习惯打卡卡片
-      if (Array.isArray(parsed.habit_logs) && parsed.habit_logs.length > 0) {
-        hasItem = true;
-        parsed.habit_logs.forEach((h, idx) => {
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div class="voice-confirm-badge" style="margin: 0;">✨ 习惯健康打卡</div>
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('habit', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>习惯项目</label>
-                <input type="text" data-field="habit_name" data-type="habit" data-idx="${idx}" value="${h.habit_name || ''}">
-              </div>
-              <div class="voice-field-item">
-                <label>打卡数值</label>
-                <input type="number" step="0.1" data-field="value" data-type="habit" data-idx="${idx}" value="${h.value || 1}">
-              </div>
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      // 5. 待买清单卡片
-      if (Array.isArray(parsed.shopping_items) && parsed.shopping_items.length > 0) {
-        hasItem = true;
-        parsed.shopping_items.forEach((s, idx) => {
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div class="voice-confirm-badge" style="margin: 0;">🛒 待买物品清单</div>
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('shopping', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>物品名称</label>
-                <input type="text" data-field="name" data-type="shopping" data-idx="${idx}" value="${s.name || ''}">
-              </div>
-              <div class="voice-field-item">
-                <label>数量/规格</label>
-                <input type="text" data-field="quantity" data-type="shopping" data-idx="${idx}" value="${s.quantity || '1'}">
-              </div>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>预估价格 (¥)</label>
-                <input type="number" step="0.1" data-field="price" data-type="shopping" data-idx="${idx}" value="${s.price || ''}">
-              </div>
-              <div class="voice-field-item">
-                <label>紧急程度</label>
-                <select data-field="priority" data-type="shopping" data-idx="${idx}">
-                  <option value="normal" ${s.priority !== 'high' && s.priority !== 'low' ? 'selected' : ''}>普通</option>
-                  <option value="high" ${s.priority === 'high' ? 'selected' : ''}>急需</option>
-                  <option value="low" ${s.priority === 'low' ? 'selected' : ''}>有空再买</option>
-                </select>
-              </div>
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      // 6. 书影音卡片
-      if (Array.isArray(parsed.media_records) && parsed.media_records.length > 0) {
-        hasItem = true;
-        parsed.media_records.forEach((m, idx) => {
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div class="voice-confirm-badge" style="margin: 0;">🎬 书影音作品</div>
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('media', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>作品名称</label>
-                <input type="text" data-field="title" data-type="media" data-idx="${idx}" value="${m.title || ''}">
-              </div>
-              <div class="voice-field-item" style="max-width: 95px;">
-                <label>类型</label>
-                <select data-field="type" data-type="media" data-idx="${idx}">
-                  <option value="电影" ${m.type === '电影' ? 'selected' : ''}>电影</option>
-                  <option value="剧" ${m.type === '剧' ? 'selected' : ''}>剧</option>
-                  <option value="书" ${m.type === '书' ? 'selected' : ''}>书</option>
-                  <option value="番" ${m.type === '番' ? 'selected' : ''}>番</option>
-                  <option value="游戏" ${m.type === '游戏' ? 'selected' : ''}>游戏</option>
-                  <option value="音乐" ${m.type === '音乐' ? 'selected' : ''}>音乐</option>
-                </select>
-              </div>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>状态</label>
-                <select data-field="status" data-type="media" data-idx="${idx}">
-                  <option value="想看" ${m.status === '想看' ? 'selected' : ''}>想看</option>
-                  <option value="在看" ${m.status === '在看' ? 'selected' : ''}>在看</option>
-                  <option value="看完" ${m.status === '看完' ? 'selected' : ''}>看完</option>
-                  <option value="弃了" ${m.status === '弃了' ? 'selected' : ''}>弃了</option>
-                </select>
-              </div>
-              <div class="voice-field-item">
-                <label>评分 (1-5)</label>
-                <input type="number" min="0" max="5" data-field="rating" data-type="media" data-idx="${idx}" value="${m.rating || 0}">
-              </div>
-            </div>
-            <div class="voice-field-item">
-              <label>短评</label>
-              <input type="text" data-field="review" data-type="media" data-idx="${idx}" value="${m.review || ''}">
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      // 7. 生日与纪念日卡片
-      if (Array.isArray(parsed.anniversaries) && parsed.anniversaries.length > 0) {
-        hasItem = true;
-        parsed.anniversaries.forEach((a, idx) => {
-          const card = document.createElement('div');
-          card.className = 'voice-confirm-card';
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <div class="voice-confirm-badge" style="background:rgba(244,63,94,0.12);color:#be123c;margin: 0;">🎂 家人生日与重要纪念日</div>
-              <button type="button" class="voice-del-item-btn" onclick="window.removeVoiceItem('anniv', ${idx})">🗑 删除此项</button>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>事件名称</label>
-                <input type="text" data-field="title" data-type="anniv" data-idx="${idx}" value="${a.title || ''}" placeholder="如：妈妈生日">
-              </div>
-              <div class="voice-field-item">
-                <label>日期 (MM-DD 或 YYYY-MM-DD)</label>
-                <input type="text" data-field="date" data-type="anniv" data-idx="${idx}" value="${a.date || ''}" placeholder="如：10-15">
-              </div>
-            </div>
-            <div class="voice-field-row">
-              <div class="voice-field-item">
-                <label>类型</label>
-                <select data-field="type" data-type="anniv" data-idx="${idx}">
-                  <option value="birthday" ${a.type === 'birthday' ? 'selected' : ''}>🎂 生日</option>
-                  <option value="anniversary" ${a.type === 'anniversary' ? 'selected' : ''}>💍 纪念日</option>
-                  <option value="holiday" ${a.type === 'holiday' ? 'selected' : ''}>🎈 特殊节日</option>
-                </select>
-              </div>
-              <div class="voice-field-item">
-                <label>提前几天提醒</label>
-                <input type="number" min="0" max="365" data-field="remind_days" data-type="anniv" data-idx="${idx}" value="${a.remind_days || 0}">
-              </div>
-            </div>
-            <div class="voice-field-item">
-              <label>祝福备忘 / 礼物清单</label>
-              <input type="text" data-field="blessing" data-type="anniv" data-idx="${idx}" value="${a.blessing || ''}" placeholder="发红包、买花、订蛋糕等">
-            </div>
-          `;
-          confirmContainer.appendChild(card);
-        });
-      }
-
-      if (!hasItem) {
-        confirmContainer.innerHTML = `<div class="voice-confirm-card"><p style="margin:0;color:var(--muted);font-size:13.5px;">未能解析出具体的记录，您可以点击下方“重新说话”重新录入。</p></div>`;
-      }
-    }
-
-    function collectEditedData() {
-      if (!currentParsedData) return null;
-      const data = JSON.parse(JSON.stringify(currentParsedData));
-
-      confirmContainer.querySelectorAll('input, select').forEach(el => {
-        const type = el.dataset.type;
-        const idx = parseInt(el.dataset.idx, 10);
-        const field = el.dataset.field;
-        let val = el.value;
-
-        if (type === 'money' && data.money_records && data.money_records[idx]) {
-          if (field === 'amount') val = parseFloat(val) || 0;
-          data.money_records[idx][field] = val;
-        } else if (type === 'planner' && data.planner_tasks && data.planner_tasks[idx]) {
-          if (field === 'duration') val = val ? parseInt(val, 10) : null;
-          data.planner_tasks[idx][field] = val;
-          if (field === 'start_time') data.planner_tasks[idx].time = val;
-          if (field === 'start_date') data.planner_tasks[idx].date = val;
-          if (field === 'date') data.planner_tasks[idx].start_date = val;
-          if (field === 'repeat_type' && val !== 'weekly') data.planner_tasks[idx].weekdays = [];
-        } else if (type === 'fitness' && data.fitness_logs && data.fitness_logs[idx]) {
-          if (field === 'weight' || field === 'body_fat') val = val ? parseFloat(val) : null;
-          if (field === 'duration') val = val ? parseInt(val, 10) : null;
-          data.fitness_logs[idx][field] = val;
-        } else if (type === 'habit' && data.habit_logs && data.habit_logs[idx]) {
-          if (field === 'value') val = parseFloat(val) || 1;
-          data.habit_logs[idx][field] = val;
-        } else if (type === 'shopping' && data.shopping_items && data.shopping_items[idx]) {
-          if (field === 'price') val = val ? parseFloat(val) : 0;
-          data.shopping_items[idx][field] = val;
-        } else if (type === 'media' && data.media_records && data.media_records[idx]) {
-          if (field === 'rating') val = parseInt(val, 10) || 0;
-          data.media_records[idx][field] = val;
-        } else if (type === 'anniv' && data.anniversaries && data.anniversaries[idx]) {
-          if (field === 'remind_days') val = parseInt(val, 10) || 0;
-          data.anniversaries[idx][field] = val;
-        }
-      });
-
-      if (Array.isArray(data.planner_tasks)) {
-        data.planner_tasks.forEach(t => {
-          if (t.start_time && t.end_time) {
-            const [sh, sm] = t.start_time.split(':').map(Number);
-            const [eh, em] = t.end_time.split(':').map(Number);
-            const diff = ((eh * 60 + em) - (sh * 60 + sm) + 1440) % 1440;
-            if (diff > 0) t.duration = diff;
-          }
-          if (t.start_time && t.duration && !t.end_time) {
-            const [sh, sm] = t.start_time.split(':').map(Number);
-            const totalMins = sh * 60 + sm + t.duration;
-            const eh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
-            const em = String(totalMins % 60).padStart(2, '0');
-            t.end_time = `${eh}:${em}`;
-          }
-          if (t.start_time && t.end_time) {
-            t.time = `${t.start_time}-${t.end_time}`;
-          } else if (t.start_time) {
-            t.time = t.start_time;
-          }
-        });
-      }
-
-      (data.planner_tasks || []).forEach((task,index) => {
-        if (task.repeat_type === 'weekly') task.weekdays = Array.from(confirmContainer.querySelectorAll(`[data-weekday][data-idx="${index}"]:checked`)).map(el=>Number(el.dataset.weekday));
-      });
-      return data;
-    }
-
-    function updateVoicePlannerPreviews() {
-      const edited = collectEditedData();
-      (edited?.planner_tasks || []).forEach((task, index) => {
-        const output = confirmContainer.querySelector(`.voice-recurrence-preview[data-idx="${index}"]`);
-        if (!output) return;
-        try { output.textContent = PlannerRecurrence.describe(PlannerRecurrence.expand(task)); output.style.color = ''; }
-        catch (error) { output.textContent = error.message; output.style.color = '#a94c35'; }
-      });
-    }
-    function onVoicePlannerInput(event) {
-      const input = event.target;
-      if (input.dataset.type !== 'planner' && input.dataset.weekday === undefined) return;
-      voiceCommitId = null;
-      const card = input.closest('.voice-confirm-card');
-      const start = card.querySelector('[data-field="start_time"]'), end = card.querySelector('[data-field="end_time"]'), duration = card.querySelector('[data-field="duration"]');
-      const toMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-      if (input.dataset.field === 'duration' && start.value && Number(input.value) > 0 && Number(input.value) < 1440) {
-        const minutes = (toMinutes(start.value) + Number(input.value)) % 1440;
-        end.value = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-      } else if (['start_time','end_time'].includes(input.dataset.field) && start.value && end.value) duration.value = (toMinutes(end.value) - toMinutes(start.value) + 1440) % 1440;
-      if (input.dataset.field === 'repeat_type') {
-        const endDate = card.querySelector('[data-field="end_date"]'); endDate.disabled = input.value === 'none';
-        if (!endDate.disabled && !endDate.value) endDate.value = PlannerRecurrence.futureRange(card.querySelector('[data-field="start_date"]').value || isoDate(), 'days', 30).end;
-        const weekdayBox = card.querySelector('.voice-weekdays'); weekdayBox.hidden = input.value !== 'weekly';
-        if (input.value === 'weekly' && !weekdayBox.querySelector(':checked')) {
-          const day = new Date(`${card.querySelector('[data-field="start_date"]').value || isoDate()}T00:00:00Z`).getUTCDay();
-          weekdayBox.querySelector(`[data-weekday="${day}"]`).checked = true;
-        }
-      }
-      updateVoicePlannerPreviews();
-    }
-    confirmContainer.addEventListener('input', onVoicePlannerInput);
-    confirmContainer.addEventListener('change', onVoicePlannerInput);
-    confirmContainer.addEventListener('click', event => {
-      const button = event.target.closest('[data-voice-range]'); if (!button) return;
-      const card = button.closest('.voice-confirm-card'), start = card.querySelector('[data-field="start_date"]'), end = card.querySelector('[data-field="end_date"]'), repeat = card.querySelector('[data-field="repeat_type"]');
-      const range = PlannerRecurrence.presetRange(button.dataset.voiceRange, start.value || isoDate());
-      start.value = range.start; end.value = range.end; end.disabled = false; if (repeat.value === 'none') repeat.value = 'daily';
-      voiceCommitId = null; updateVoicePlannerPreviews();
-    });
-
-    function startRecording() {
-      if (isRecording) return;
-      if (!SpeechRecognition) {
-        setMicUI(false);
-        if (toggleMicBtn) toggleMicBtn.style.display = 'none';
-        return;
-      }
-
-      try {
-        recognition = new SpeechRecognition();
-        recognition.lang = 'zh-CN';
-        recognition.continuous = true;
-        recognition.interimResults = true;
-
-        recognition.onstart = function() {
-          isRecording = true;
-          setMicUI(true);
-        };
-
-        recognition.onresult = function(event) {
-          let interim = '';
-          for (let i = event.resultIndex; i < event.results.length; ++i) {
-            if (event.results[i].isFinal) {
-              recognizedText += event.results[i][0].transcript;
-            } else {
-              interim += event.results[i][0].transcript;
-            }
-          }
-          const full = (recognizedText + interim).trim();
-          if (full) {
-            liveTextarea.value = full;
-            toParseBtn.disabled = false;
-          }
-        };
-
-        recognition.onerror = function(event) {
-          console.warn('SpeechRecognition error:', event.error);
-          setMicUI(false);
-          if (event.error === 'not-allowed') {
-            toast('请允许浏览器麦克风权限');
-          }
-        };
-
-        recognition.onend = function() {
-          isRecording = false;
-          setMicUI(false);
-        };
-
-        recognition.start();
-      } catch (err) {
-        console.error('Failed to init SpeechRecognition:', err);
-        setMicUI(false);
-      }
-    }
-
-    function stopRecording() {
-      if (recognition && isRecording) {
-        try { recognition.stop(); } catch(e){}
-      }
-      isRecording = false;
-      setMicUI(false);
-    }
-
-    function setMicUI(active) {
-      if (active) {
-        pulseRingWrap && pulseRingWrap.classList.add('recording');
-        mobileBtn && mobileBtn.classList.add('recording');
-        toggleMicBtn && toggleMicBtn.classList.add('recording');
-        if (micStatusText) micStatusText.textContent = '正在录音...';
-        modalTitle.textContent = '正在倾听...';
-      } else {
-        pulseRingWrap && pulseRingWrap.classList.remove('recording');
-        mobileBtn && mobileBtn.classList.remove('recording');
-        toggleMicBtn && toggleMicBtn.classList.remove('recording');
-        if (micStatusText) micStatusText.textContent = '点击继续录音';
-        modalTitle.textContent = liveTextarea.value ? '已暂停，可核对修改文字' : '准备就绪';
-      }
-    }
-
-    liveTextarea.addEventListener('input', () => {
-      recognizedText = liveTextarea.value;
-      toParseBtn.disabled = !liveTextarea.value.trim();
-    });
-
-    if (toggleMicBtn) {
-      toggleMicBtn.addEventListener('click', () => {
-        if (isRecording) {
-          stopRecording();
-        } else {
-          startRecording();
-        }
-      });
-    }
-
-    toParseBtn.addEventListener('click', async () => {
-      const text = liveTextarea.value.trim();
-      if (!text) {
-        toast('请先说话或输入内容');
-        return;
-      }
-
-      stopRecording();
-      toParseBtn.disabled = true;
-      const originSpan = toParseBtn.querySelector('span');
-      if (originSpan) originSpan.textContent = 'AI 正在分析...';
-      modalTitle.textContent = 'DeepSeek 正在拆解...';
-
-      try {
-        const resp = await fetch('/api/voice_parse', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text })
-        });
-        const res = await resp.json();
-
-        if (res.success && res.data) {
-          currentParsedData = res.data;
-          showStepConfirm(res.data);
-        } else {
-          toast(res.error || 'AI 解析失败，请重试');
-        }
-      } catch (e) {
-        toast('网络错误: ' + e.message);
-      } finally {
-        toParseBtn.disabled = false;
-        if (originSpan) originSpan.textContent = 'AI 智能解析 ➔';
-      }
-    });
-
-    if (backToRecordBtn) {
-      backToRecordBtn.addEventListener('click', () => {
-        showStepRecord();
-      });
-    }
-
-    if (commitBtn) {
-      commitBtn.addEventListener('click', async () => {
-        let editedData;
-        try {
-          editedData = collectEditedData();
-          if (Array.isArray(editedData?.planner_tasks)) editedData.planner_tasks = editedData.planner_tasks.map(t => PlannerRecurrence.expand(t).task);
-        } catch (error) { toast(error.message); return; }
-        if (!editedData) {
-          toast('无可保存的数据');
-          return;
-        }
-
-        commitBtn.disabled = true;
-        const originSpan = commitBtn.querySelector('span');
-        if (originSpan) originSpan.textContent = '正在存盘...';
-
-        try {
-          const resp = await fetch('/api/voice_commit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ data: editedData, request_id: voiceCommitId ||= crypto.randomUUID() })
-          });
-          const res = await resp.json();
-
-          if (res.success) {
-            // Use server IDs and actual saved occurrences; never create a second local copy.
-            if (Array.isArray(editedData.planner_tasks) && editedData.planner_tasks.length > 0) {
-              applyPlannerRows(res.planner_records || []);
-            }
-
-            if (Array.isArray(editedData.money_records) && editedData.money_records.length > 0) {
-              await window.FinanceWorkbench?.refresh();
-            }
-
-            const synced = await new Promise(resolve => pullAllRemote(resolve));
-            saveState();
-            renderAll();
-            const names = {planner_tasks:'日程',money_records:'账目',fitness_logs:'健身',habit_logs:'习惯',shopping_items:'待买',media_records:'书影音',anniversaries:'纪念日'};
-            const countText = Object.entries(res.stats || {}).filter(([,n]) => n > 0).map(([key,n]) => `${names[key] || key} ${n} 条`).join('，') || '已有记录已同步';
-            const feedback = res.errors?.length ? `部分记录未保存：${res.errors.join('；')}` : `已保存：${countText}${synced ? '' : '；部分页面同步失败，请刷新重试'}`;
-            document.getElementById('plannerSaveStatus').textContent = feedback;
-            toast(feedback);
-            closeVoiceModal();
-          } else {
-            toast(res.error || '存盘失败，请重试');
-          }
-        } catch (e) {
-          toast('网络错误: ' + e.message);
-        } finally {
-          commitBtn.disabled = false;
-          if (originSpan) originSpan.textContent = '✓ 确认存盘';
-        }
-      });
-    }
-
-    desktopBtn && desktopBtn.addEventListener('click', openVoiceModal);
-    mobileBtn && mobileBtn.addEventListener('click', openVoiceModal);
-    closeBtn && closeBtn.addEventListener('click', closeVoiceModal);
-    cancelBtn && cancelBtn.addEventListener('click', closeVoiceModal);
-
-    // 跨设备即时自动同步：窗口聚焦、离开后台切回时自动从服务器拉取最新数据
-    window.addEventListener('focus', function() {
-      pullAllRemote(function(ok) {
-        if (ok) {
-          saveState();
-          renderAll();
-        }
-      });
-    });
-    document.addEventListener('visibilitychange', function() {
-      if (!document.hidden) {
-        pullAllRemote(function(ok) {
-          if (ok) {
-            saveState();
-            renderAll();
-          }
-        });
-      }
-    });
-    // 每 20 秒轻量静默轮询，手机语音存盘后电脑端无需刷新也能自动同步展示
-    setInterval(function() {
-      if (!document.hidden && ONLINE && !LOCAL_ONLY) {
-        pullAllRemote(function(ok) {
-          if (ok) {
-            saveState();
-            renderAll();
-          }
-        });
-      }
-    }, 20000);
-  }
-
-  // ---- Web Audio Chime & Windows Notifications ---- //
-  function playNotificationChime() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12); // A5
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.65);
-    } catch(e) {}
-  }
-
-  function dispatchWindowsNotification(title, options) {
-    try {
-      playNotificationChime();
-    } catch(e) {}
-    try {
-      const notif = new Notification(title, {
-        body: options.body || '',
-        icon: options.icon || '/favicon.svg'
-      });
-      notif.onclick = () => {
-        window.focus();
-        switchView('planner');
-      };
-      return notif;
-    } catch (e) {
-      console.warn('new Notification failed, fallback to SW:', e);
-      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready.then(reg => {
-          reg.showNotification(title, options);
-        });
-      }
-    }
-  }
-
-  window.testWindowsNotificationDirect = function() {
-    if (!('Notification' in window)) {
-      alert('当前浏览器不支持桌面通知');
-      return;
-    }
-    if (Notification.permission === 'granted') {
-      toast('✅ 系统提醒已激活，到期前将自动发出通知');
-    } else if (Notification.permission === 'denied') {
-      alert('❌ 通知已被浏览器拦截，请点击浏览器地址栏左侧锁形图标允许通知');
-    } else {
-      Notification.requestPermission().then(p => {
-        updateWindowsNotificationUI();
-        if (p === 'granted') {
-          toast('✅ 系统通知权限已开启！');
-        } else {
-          alert('未授予通知权限');
-        }
-      });
-    }
-  };
-
-  function requestWindowsNotificationPermission() {
-    window.testWindowsNotificationDirect();
-  }
-
-  function fireWindowsTestNotification() {
-    window.testWindowsNotificationDirect();
-  }
-
-  function updateWindowsNotificationUI() {
-    const btn = document.getElementById('btnReqWinNotify');
-    const txt = document.getElementById('winNotifyStatusText');
-    const plannerBtn = document.getElementById('btnPlannerWinNotify');
-    if (!('Notification' in window)) {
-      if (btn) { btn.textContent = '不支持'; btn.disabled = true; }
-      if (txt) txt.textContent = '当前环境不支持桌面通知';
-      if (plannerBtn) plannerBtn.style.display = 'none';
-      return;
-    }
-    if (Notification.permission === 'granted') {
-      if (btn) { btn.textContent = '✅ 已开启'; btn.className = 'btn ghost compact'; }
-      if (txt) txt.textContent = '✅ Windows 桌面原生提醒已激活，到期前 15 分钟自动弹窗';
-      if (plannerBtn) {
-        plannerBtn.innerHTML = '🔔 桌面提醒已就绪';
-        plannerBtn.className = 'btn ghost compact';
-      }
-    } else if (Notification.permission === 'denied') {
-      if (btn) { btn.textContent = '❌ 已禁止'; btn.className = 'btn ghost compact'; }
-      if (txt) txt.textContent = '❌ 通知已被浏览器拦截，请点击地址栏锁标开启';
-      if (plannerBtn) {
-        plannerBtn.innerHTML = '🔕 桌面提醒被拦截';
-        plannerBtn.className = 'btn ghost compact';
-      }
-    } else {
-      if (btn) { btn.textContent = '🔔 立即开启'; btn.className = 'btn primary compact'; }
-      if (txt) txt.textContent = '提前 15 分钟在电脑右下角横幅弹窗并响铃';
-      if (plannerBtn) {
-        plannerBtn.innerHTML = '🔔 开启桌面提醒';
-        plannerBtn.className = 'btn primary compact';
-      }
-    }
-  }
-
-  const notifiedTaskKeys = new Set();
-
-  function checkUpcomingTaskAlerts() {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const todayStr = `${year}-${month}-${day}`;
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-    const tasks = state.records.filter(r => r.type === 'planner' && !r.data.done && r.data.remind !== false);
-
-    tasks.forEach(r => {
-      if (r.date !== todayStr) return;
-      const rawTime = String(r.data.start_time || r.data.time || '').trim();
-      if (!rawTime) return;
-      const match = rawTime.match(/(\d{1,2})[:：.](\d{2})/);
-      if (!match) return;
-
-      const taskMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
-      const displayTime = `${match[1].padStart(2, '0')}:${match[2]}`;
-      const diff = taskMinutes - currentMinutes;
-
-      // 提前 15 分钟极简提醒 (直接以事件名称为标题，重点一目了然)
-      if (diff > 0 && diff <= 15) {
-        const key15 = `${r.id}_${todayStr}_15m`;
-        if (!notifiedTaskKeys.has(key15)) {
-          notifiedTaskKeys.add(key15);
-          const noteText = r.data.note ? ` · ${r.data.note}` : '';
-          dispatchWindowsNotification(r.data.title, {
-            body: `${displayTime} (15分钟后)${noteText}`,
-            icon: '/favicon.svg',
-            tag: `task-${r.id}-15m`
-          });
-          playNotificationChime();
-        }
-      }
-
-      // 到期极简即时提醒 (直接以事件名称为标题)
-      if (diff <= 0 && diff >= -15) {
-        const keyDue = `${r.id}_${todayStr}_due`;
-        if (!notifiedTaskKeys.has(keyDue)) {
-          notifiedTaskKeys.add(keyDue);
-          const noteText = r.data.note ? ` · ${r.data.note}` : '';
-          dispatchWindowsNotification(r.data.title, {
-            body: `${displayTime} (时间到了)${noteText}`,
-            icon: '/favicon.svg',
-            tag: `task-${r.id}-due`
-          });
-          playNotificationChime();
-        }
-      }
+    window.AtomVoice?.setup({
+      isOnline: () => ONLINE && !LOCAL_ONLY,
+      saveState, renderAll, pullAllRemote, applyPlannerRows, toast, escapeHtml, isoDate, PlannerRecurrence
     });
   }
 
-  function getWebcalUrl(category) {
-    const origin = window.location.origin;
-    let url = origin.replace(/^https?:\/\//, 'webcal://') + '/api/calendar.ics';
-    const params = [];
-    if (category) {
-      params.push('category=' + encodeURIComponent(category));
-    }
-    const calToken = window.ATOM_AUTH?.user?.calendarToken;
-    if (calToken) {
-      params.push('token=' + encodeURIComponent(calToken));
-    }
-    if (params.length > 0) {
-      url += '?' + params.join('&');
-    }
-    return url;
-  }
+  // Modular notifications & calendar sync modal loaded from /js/notifications.js
+  const notifyModule = window.AtomNotifications.create({
+    getState: () => state, switchView, toast
+  });
+  const {
+    updateWindowsNotificationUI, openCalendarModal, closeCalendarModal, setupNotificationSystem
+  } = notifyModule;
 
-  window.subscribeCalCategory = function(cat) {
-    window.location.href = getWebcalUrl(cat);
-  };
-
-  function openCalendarModal() {
-    const modal = document.getElementById('calendarModal');
-    if (!modal) return;
-    const input = document.getElementById('calSubscribeUrlInput');
-    const webcal = getWebcalUrl();
-    if (input) input.value = webcal;
-    const dlLink = document.getElementById('calStaticDownloadLink');
-    if (dlLink) {
-      const calToken = window.ATOM_AUTH?.user?.calendarToken;
-      dlLink.href = '/api/calendar.ics?download=1' + (calToken ? '&token=' + encodeURIComponent(calToken) : '');
-    }
-    modal.hidden = false;
-    modal.style.display = 'flex';
-  }
-
-  function closeCalendarModal() {
-    const modal = document.getElementById('calendarModal');
-    if (modal) {
-      modal.hidden = true;
-      modal.style.display = 'none';
-    }
-  }
-
-  window.openCalendarModal = openCalendarModal;
-  window.closeCalendarModal = closeCalendarModal;
-
-  function setupNotificationSystem() {
-    updateWindowsNotificationUI();
-    
-    const btnReq = document.getElementById('btnReqWinNotify');
-    if (btnReq) btnReq.addEventListener('click', requestWindowsNotificationPermission);
-
-    const btnPlanner = document.getElementById('btnPlannerWinNotify');
-    if (btnPlanner) btnPlanner.addEventListener('click', requestWindowsNotificationPermission);
-
-    // Windows 桌面提醒测试按钮绑定
-    const btnTestWin = document.getElementById('btnTestWinNotify');
-    if (btnTestWin) btnTestWin.addEventListener('click', fireWindowsTestNotification);
-
-    const btnModalTestWin = document.getElementById('btnModalTestWinNotify');
-    if (btnModalTestWin) btnModalTestWin.addEventListener('click', fireWindowsTestNotification);
-
-    const btnModalCal = document.getElementById('btnModalCalSync');
-    if (btnModalCal) {
-      btnModalCal.addEventListener('click', () => {
-        openCalendarModal();
-      });
-    }
-
-    // 绑定日历同步弹窗与一键 Webcal 唤起
-    const btnExportCal = document.getElementById('btnExportCalendar');
-    if (btnExportCal) {
-      btnExportCal.addEventListener('click', (e) => {
-        e.preventDefault();
-        openCalendarModal();
-      });
-    }
-
-    const btnLaunchWebcal = document.getElementById('btnLaunchWebcal');
-    if (btnLaunchWebcal) {
-      btnLaunchWebcal.addEventListener('click', () => {
-        window.location.href = getWebcalUrl();
-      });
-    }
-
-    const btnCopyCal = document.getElementById('btnCopyCalUrl');
-    if (btnCopyCal) {
-      btnCopyCal.addEventListener('click', () => {
-        const input = document.getElementById('calSubscribeUrlInput');
-        if (input) {
-          input.select();
-          navigator.clipboard.writeText(input.value).then(() => {
-            toast('✅ 已复制日历订阅链接！');
-          }).catch(() => {
-            toast('请手动全选复制链接');
-          });
-        }
-      });
-    }
-
-    const calClose = document.getElementById('calCloseBtn');
-    if (calClose) calClose.addEventListener('click', closeCalendarModal);
-    const calModal = document.getElementById('calendarModal');
-    if (calModal) {
-      calModal.addEventListener('click', (e) => {
-        if (e.target === calModal) closeCalendarModal();
-      });
-    }
-
-    const btnTestBark = document.getElementById('btnTestBarkPush');
-    if (btnTestBark) {
-      btnTestBark.addEventListener('click', async () => {
-        const input = document.getElementById('settingBarkWebhook');
-        const webhook = (input?.value || '').trim();
-        if (!webhook) {
-          toast('请先在输入框中填入你的 Bark 推送链接或 Key');
-          return;
-        }
-        toast('正在向你的 iPhone 发送测试通知...');
-        try {
-          const res = await fetch('/api/test_push', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ webhook })
-          }).then(r => r.json());
-
-          if (res.success) {
-            toast('🎉 测试推送已发出！请点亮 iPhone 检查锁屏通知');
-          } else {
-            toast('发送失败: ' + (res.error || '请检查 Bark Key'));
-          }
-        } catch(e) {
-          toast('请求失败，请检查网络');
-        }
-      });
-    }
-
-    setInterval(checkUpcomingTaskAlerts, 15000);
-    setTimeout(checkUpcomingTaskAlerts, 3000);
-  }
-
-  // ---- 🗑️ 数据回收站（误删一键找回） ---- //
-  let currentTrashTab = 'all';
-  let cachedTrashItems = [];
-
-  window.openTrashModal = async function() {
-    const modal = document.getElementById('trashModal');
-    if (!modal) return;
-    modal.hidden = false;
-    modal.style.display = 'flex';
-    currentTrashTab = 'all';
-    updateTrashTabsUI();
-    await loadTrashData();
-  };
-
-  window.closeTrashModal = function() {
-    const modal = document.getElementById('trashModal');
-    if (modal) {
-      modal.hidden = true;
-      modal.style.display = 'none';
-    }
-  };
-
-  window.switchTrashTab = function(tab) {
-    currentTrashTab = tab;
-    updateTrashTabsUI();
-    renderTrashItems();
-  };
-
-  function updateTrashTabsUI() {
-    document.querySelectorAll('.trash-tab-btn').forEach(btn => {
-      if (btn.getAttribute('data-tab') === currentTrashTab) {
-        btn.classList.add('active');
-        btn.style.background = 'var(--primary, #2563eb)';
-        btn.style.color = '#fff';
-      } else {
-        btn.classList.remove('active');
-        btn.style.background = 'transparent';
-        btn.style.color = 'inherit';
-      }
-    });
-  }
-
-  async function loadTrashData() {
-    const container = document.getElementById('trashListContainer');
-    if (container) {
-      container.innerHTML = '<div style="text-align: center; color: var(--muted, #64748b); padding: 30px 0; font-size: 0.85rem;">⏳ 正在读取回收站记录...</div>';
-    }
-    try {
-      const endpoints = [
-        { table: 'planner_tasks', type: 'planner', name: '日程待办', icon: '📅' },
-        { table: 'money_records', type: 'money', name: '记账记录', icon: '💰' },
-        { table: 'fitness_logs', type: 'fitness', name: '饮食身体', icon: '🥗' },
-        { table: 'habits', type: 'habits', name: '习惯打卡', icon: '🌱' },
-        { table: 'shopping_items', type: 'shopping', name: '购物清单', icon: '🛒' },
-        { table: 'anniversaries', type: 'anniv', name: '生日纪念', icon: '🎂' },
-        { table: 'media_records', type: 'media', name: '书影音', icon: '🎬' }
-      ];
-
-      const results = await Promise.all(endpoints.map(async ep => {
-        try {
-          const res = await fetch(`/api/${ep.table}?include_deleted=1`);
-          if (res.ok) {
-            const rows = await res.json();
-            return (rows || [])
-              .filter(r => r && (r.deleted_at || r._deleted))
-              .map(r => {
-                let title = r.title || r.name || r.note || '未命名事项';
-                if (ep.type === 'fitness') {
-                  const infoParts = [];
-                  if (Number(r.weight) > 0) infoParts.push(`体重 ${r.weight}kg`);
-                  if (Number(r.intake_calories) > 0) infoParts.push(`摄入 ${r.intake_calories}kcal`);
-                  if (Number(r.burn_calories) > 0) infoParts.push(`活动消耗 ${r.burn_calories}kcal`);
-                  if (Number(r.steps) > 0) infoParts.push(`${r.steps}步`);
-                  if (!infoParts.length && Number(r.calories) > 0) infoParts.push(`热量 ${r.calories}kcal`);
-                  title = `身体记录：${r.date || ''} (${infoParts.join(' · ') || '无数值'})`;
-                }
-                return {
-                  ...r,
-                  title,
-                  _table: ep.table,
-                  _typeName: ep.name,
-                  _typeKey: ep.type,
-                  _icon: ep.icon
-                };
-              });
-          }
-        } catch(e) {}
-        return [];
-      }));
-
-      // 结合本地缓存的 state.trash（确保无论是否联网或示例数据，删完都能立刻在回收站看到）
-      const localTrash = (state.trash || []).map(it => {
-        const typeKey = it._typeKey || (it.type === 'planner' ? 'planner' : (it.type === 'money' ? 'money' : ((it.type === 'fitness' || it.type === 'meal') ? 'fitness' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping' : (it.type === 'anniv' ? 'anniv' : (it.type === 'media' ? 'media' : 'planner')))))));
-        const typeName = it._typeName || (it.type === 'planner' ? '日程待办' : (it.type === 'money' ? '记账记录' : (it.type === 'fitness' ? '身体记录' : (it.type === 'meal' ? '餐食记录' : (it.type === 'habits' ? '习惯打卡' : (it.type === 'home' ? '购物清单' : (it.type === 'anniv' ? '生日纪念' : '生活记录')))))));
-        const icon = it._icon || (it.type === 'planner' ? '📅' : (it.type === 'money' ? '💰' : ((it.type === 'fitness' || it.type === 'meal') ? '🥗' : (it.type === 'habits' ? '🌱' : (it.type === 'home' ? '🛒' : (it.type === 'anniv' ? '🎂' : '📝'))))));
-        const tbl = it._table || (it.type === 'planner' ? 'planner_tasks' : (it.type === 'money' ? 'money_records' : ((it.type === 'fitness' || it.type === 'meal') ? 'fitness_logs' : (it.type === 'habits' ? 'habits' : (it.type === 'home' ? 'shopping_items' : (it.type === 'anniv' ? 'anniversaries' : 'planner_tasks'))))));
-        return {
-          ...it,
-          _table: tbl,
-          _typeName: typeName,
-          _typeKey: typeKey,
-          _icon: icon
-        };
-      });
-
-      const allItems = [...results.flat(), ...localTrash];
-      const seen = new Set();
-      cachedTrashItems = allItems.filter(item => {
-        const key = `${item._table || ''}_${item.id}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      }).sort((a, b) => {
-        const da = a.deleted_at || '';
-        const db = b.deleted_at || '';
-        return db.localeCompare(da);
-      });
-
-      renderTrashItems();
-    } catch(err) {
-      if (container) {
-        container.innerHTML = `<div style="text-align: center; color: #ef4444; padding: 20px; font-size: 0.85rem;">加载回收站失败: ${err.message || '网络异常'}</div>`;
-      }
-    }
-  }
-
-  function renderTrashItems() {
-    const container = document.getElementById('trashListContainer');
-    if (!container) return;
-    
-    let items = cachedTrashItems;
-    if (currentTrashTab !== 'all') {
-      items = items.filter(it => it._typeKey === currentTrashTab);
-    }
-
-    const countLabel = document.getElementById('trashCountLabel');
-    if (countLabel) {
-      countLabel.textContent = `共 ${items.length} 条已删除记录`;
-    }
-
-    if (!items.length) {
-      container.innerHTML = `
-        <div style="text-align: center; color: var(--muted, #64748b); padding: 48px 10px; font-size: 0.85rem;">
-          <div style="font-size: 2.2rem; margin-bottom: 10px;">✨</div>
-          <strong style="font-size: 0.95rem; display: block; margin-bottom: 4px;">当前回收站为空</strong>
-          <div style="font-size: 0.76rem; opacity: 0.75;">没有标记删除的记录，放心地继续生活吧</div>
-        </div>
-      `;
-      return;
-    }
-
-    container.innerHTML = items.map(item => {
-      let title = item.title || item.name || item.remark || item.note || '未命名事项';
-      let subInfo = '';
-      if (item._typeKey === 'money') {
-        const amt = item.amount != null ? (item.type === 'income' ? `+¥${item.amount}` : `-¥${item.amount}`) : '';
-        title = `${amt} ${item.category || ''} ${title}`.trim();
-      } else if (item._typeKey === 'anniv') {
-        title = `${item.target || item.title || item.name || ''} 的${item.type === 'birthday' ? '生日' : '纪念日'}: ${item.date || ''}`;
-      } else if (item._typeKey === 'habits') {
-        title = `习惯：${item.name || item.title || '习惯'}`;
-        if (item.target) title += ` (目标 ${item.target} ${item.unit || '次'})`;
-      } else if (item._typeKey === 'fitness') {
-        if (item.mealData) {
-          title = `餐食：${item.mealData.name || item.name} · ${item.mealData.calories || 0} kcal`;
-          if (Array.isArray(item.mealData.items) && item.mealData.items.length) {
-            subInfo = item.mealData.items.map(it => `${it.name} ${it.grams || it.portion || ''}`).join('、');
-          }
-        } else {
-          title = `身体记录：${item.date || ''} (体重 ${item.weight || (item.data && item.data.weight) || '-'}kg, 热量 ${item.calories || (item.data && item.data.calories) || '-'}kcal)`;
-        }
-      }
-
-      const delTime = item.deleted_at ? String(item.deleted_at).replace('T', ' ').slice(0, 19) : '近期删除';
-
-      return `
-        <div class="trash-item-card">
-          <div style="flex: 1; min-width: 0;">
-            <div style="font-size: 0.88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #1e293b); display: flex; align-items: center; gap: 6px;">
-              <span style="font-size: 1.05rem; line-height: 1;">${item._icon}</span>
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(title)}</span>
-            </div>
-            ${subInfo ? `<div style="font-size: 0.74rem; color: var(--muted, #64748b); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">包含: ${escapeHtml(subInfo)}</div>` : ''}
-            <div style="font-size: 0.72rem; color: var(--muted, #64748b); margin-top: 3px; display: flex; align-items: center; gap: 6px;">
-              <span class="trash-item-badge">${item._typeName}</span>
-              <span>·</span>
-              <span>删除于 ${delTime}</span>
-            </div>
-          </div>
-          <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
-            <button type="button" class="btn ghost compact" onclick="window.restoreDeletedItem('${item._table}', '${item.id}')" style="font-size: 0.76rem; padding: 5px 9px; border-color: #10b981; color: #059669; font-weight: 600; white-space: nowrap; border-radius: 6px; cursor: pointer;" title="恢复并放回原清单">
-              ↩️ 恢复
-            </button>
-            <button type="button" class="btn ghost compact" onclick="window.permanentDeleteItem('${item._table}', '${item.id}')" style="font-size: 0.76rem; padding: 5px 9px; border-color: #f43f5e; color: #e11d48; font-weight: 600; white-space: nowrap; border-radius: 6px; cursor: pointer;" title="彻底从数据库抹除">
-              🗑️ 彻底删除
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  window.restoreDeletedItem = async function(table, id) {
-    try {
-      toast('正在找回数据...');
-      // 1. 本地 state.trash 恢复
-      const localIdx = (state.trash || []).findIndex(it => String(it.id) === String(id));
-      if (localIdx >= 0) {
-        const localItem = state.trash[localIdx];
-        state.trash.splice(localIdx, 1);
-        if (localItem.type === 'meal' || localItem.mealData) {
-          const mData = localItem.mealData;
-          const targetDate = localItem.recordDate || isoDate();
-          let fRec = pickCanonicalDayFitnessRecord(targetDate);
-          if (!fRec) {
-            fRec = {
-              id: 'fit_' + targetDate,
-              remoteId: 'fit_' + targetDate,
-              type: 'fitness',
-              date: targetDate,
-              createdAt: Date.now(),
-              sample: false,
-              data: { meals: [], calories: 0, intake_calories: 0, burn_calories: 0, steps: 0, duration: 0, weight: getLatestValidWeight(), bodyFat: null, note: '' }
-            };
-            state.records.unshift(fRec);
-          }
-          fRec.data = fRec.data || {};
-          fRec.data.meals = parseMealsArray(fRec.data.meals);
-          if (!fRec.data.meals.some(m => m.id === mData.id)) {
-            fRec.data.meals.push(mData);
-          }
-          fRec.data.intake_calories = sum(fRec.data.meals, m => m.calories);
-          if (!/\[习惯打卡\]/.test(String(fRec.data.note || ''))) {
-            fRec.data.calories = fRec.data.intake_calories;
-          }
-          updateRemoteFitness(fRec);
-          renderFitness();
-        } else if (localItem.type === 'fitness') {
-          if (!state.records.some(r => r.id === localItem.id)) {
-            state.records.unshift(localItem);
-          }
-          updateRemoteFitness(localItem);
-          renderFitness();
-        } else if (localItem.type === 'habits') {
-          const hData = localItem.habitData || { id: localItem.id, name: localItem.name, type: 'check', target: 1, unit: '次', tone: 'sage', entries: {} };
-          if (!state.habits.some(h => h.name === hData.name)) {
-            state.habits.push(hData);
-          }
-          if (Array.isArray(state.settings.hiddenHabitKeys)) {
-            state.settings.hiddenHabitKeys = state.settings.hiddenHabitKeys.filter(k => k !== hData.key);
-          }
-        } else if (localItem.type === 'anniv') {
-          if (!state.anniversaries.some(a => a.id === localItem.id)) {
-            state.anniversaries.push(localItem.annivData || localItem);
-          }
-        } else if (localItem.type === 'plan') {
-          if (!state.settings.weeklyPlan.some(p => p.id === localItem.id)) {
-            state.settings.weeklyPlan.push(localItem.planData || localItem);
-          }
-        } else {
-          if (!state.records.some(r => r.id === localItem.id)) {
-            state.records.unshift(localItem);
-          }
-        }
-        saveState();
-        renderAll();
-      }
-
-      // 2. 服务器恢复
-      if (table && table !== 'weekly_plan' && !String(id).startsWith('meal_') && !String(id).startsWith('food_')) {
-        try {
-          await fetch(`/api/${table}/${id}/restore`, { method: 'POST' });
-        } catch(e) {}
-      }
-
-      toast('🎉 找回成功！数据已恢复');
-      cachedTrashItems = cachedTrashItems.filter(it => !(it._table === table && String(it.id) === String(id)));
-      renderTrashItems();
-      pullAllRemote(function(ok) {
-        if (ok) {
-          saveState();
-          renderAll();
-        }
-      });
-      if (table === 'money_records' && window.FinanceWorkbench?.refresh) {
-        window.FinanceWorkbench.refresh();
-      }
-    } catch(err) {
-      toast('网络请求失败: ' + err.message, true);
-    }
-  };
-
-  window.permanentDeleteItem = async function(table, id) {
-    if (!confirm('确定要彻底永久删除此记录吗？删除后将无法恢复！')) return;
-    try {
-      toast('正在永久删除...');
-      // 1. 本地 state.trash 移除
-      const localIdx = (state.trash || []).findIndex(it => String(it.id) === String(id));
-      if (localIdx >= 0) {
-        state.trash.splice(localIdx, 1);
-        saveState();
-      }
-
-      // 2. 服务端硬删除 (?hard=1)
-      if (table && table !== 'weekly_plan' && !String(id).startsWith('meal_') && !String(id).startsWith('food_')) {
-        try {
-          await fetch(`/api/${table}/${id}?hard=1`, { method: 'DELETE' });
-        } catch(e) {}
-      }
-
-      toast('🗑️ 已彻底永久删除');
-      cachedTrashItems = cachedTrashItems.filter(it => !(it._table === table && String(it.id) === String(id)));
-      renderTrashItems();
-      if (table === 'money_records' && window.FinanceWorkbench?.refresh) {
-        window.FinanceWorkbench.refresh();
-      }
-    } catch(err) {
-      toast('永久删除失败: ' + err.message, true);
-    }
-  };
-
-  window.emptyTrash = async function() {
-    let items = cachedTrashItems;
-    if (currentTrashTab !== 'all') {
-      items = items.filter(it => it._typeKey === currentTrashTab);
-    }
-    if (!items.length) {
-      toast('当前分类回收站为空');
-      return;
-    }
-    const tabLabels = {
-      all: '全部',
-      planner: '📅 日程',
-      money: '💰 记账',
-      fitness: '🥗 饮食身体',
-      habits: '🌱 习惯',
-      shopping: '🛒 物品',
-      anniv: '🎂 纪念日',
-      media: '🎬 书影音'
-    };
-    const tabName = tabLabels[currentTrashTab] || '当前分类';
-    if (!confirm(`确定彻底清空【${tabName}】的 ${items.length} 条回收站记录吗？\n此操作将从数据库和本地永久彻底抹除，无法撤销！`)) return;
-
-    try {
-      toast('正在清空回收站...');
-      // 1. 本地 state.trash 移除对应分类项
-      state.trash = (state.trash || []).filter(it => {
-        if (currentTrashTab === 'all') return false;
-        const itType = it._typeKey || (it.type === 'fitness' || it.type === 'meal' ? 'fitness' : it.type);
-        return itType !== currentTrashTab;
-      });
-      saveState();
-
-      // 2. 服务端硬删除
-      if (currentTrashTab === 'all') {
-        await fetch('/api/trash/empty', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
-      } else {
-        const tableMap = {
-          planner: 'planner_tasks',
-          money: 'money_records',
-          fitness: 'fitness_logs',
-          habits: 'habits',
-          shopping: 'shopping_items',
-          anniv: 'anniversaries',
-          media: 'media_records'
-        };
-        const targetTable = tableMap[currentTrashTab];
-        if (targetTable) {
-          await fetch('/api/trash/empty', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ table: targetTable }) });
-        }
-      }
-
-      toast('🗑️ 回收站已彻底清空');
-      await loadTrashData();
-      if (window.FinanceWorkbench?.refresh) window.FinanceWorkbench.refresh();
-    } catch(err) {
-      toast('清空回收站失败: ' + err.message, true);
-    }
-  };
-
+  // Modular recycle bin modal loaded from /js/trash-modal.js
+  window.AtomTrash?.init({
+    getState: () => state, saveState, renderAll, renderFitness, pullAllRemote,
+    toast, escapeHtml, isoDate, sum, pickCanonicalDayFitnessRecord,
+    getLatestValidWeight, parseMealsArray, updateRemoteFitness
+  });
   // ---- 认证门禁与多账号/游客沙盒回调对接 ---- //
   window.onAtomAuthSuccess = function(user) {
     try {
@@ -5700,6 +3537,9 @@ window.__SMART_PAGE__ = {
       if (window.FinanceWorkbench) {
         if (typeof window.FinanceWorkbench.init === 'function') window.FinanceWorkbench.init();
         else if (typeof window.FinanceWorkbench.refresh === 'function') window.FinanceWorkbench.refresh();
+      }
+      if (typeof window.loadWeeklyReviewCard === 'function') {
+        window.loadWeeklyReviewCard(0, false);
       }
     } catch (e) {
       console.error('[auth] onAtomAuthSuccess error:', e);

@@ -126,10 +126,14 @@ function executePush(webhook, title, body, targetUrl) {
     });
 }
 
-function sendPushNotification(title, body, targetUrl) {
-    db.get('SELECT push_webhook FROM settings ORDER BY id DESC LIMIT 1', (err, row) => {
-        if (err || !row || !row.push_webhook || !row.push_webhook.trim()) return;
-        executePush(row.push_webhook.trim(), title, body, targetUrl);
+function sendPushNotification(title, body, targetUrl, targetDb = db) {
+    return new Promise((resolve) => {
+        targetDb.get('SELECT push_webhook FROM settings ORDER BY id DESC LIMIT 1', (err, row) => {
+            if (err || !row || !row.push_webhook || !row.push_webhook.trim()) {
+                return resolve({ success: false, skipped: true });
+            }
+            executePush(row.push_webhook.trim(), title, body, targetUrl).then(resolve);
+        });
     });
 }
 

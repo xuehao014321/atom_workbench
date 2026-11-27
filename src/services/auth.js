@@ -374,6 +374,30 @@ async function changePassword(user, oldPassword, newPassword, currentRawToken = 
     return { success: true };
 }
 
+async function getAllTenantContexts() {
+    await authReady;
+    const rows = await allSql(rawDb, `SELECT * FROM auth_users ORDER BY is_owner DESC, created_at ASC`);
+    if (!rows || rows.length === 0) {
+        await defaultFinance.ready;
+        return [{
+            user: { id: 'default-owner', username: 'owner', displayName: 'owner', isOwner: true, is_owner: 1 },
+            db: rawDb,
+            finance: defaultFinance,
+            planner: defaultPlanner
+        }];
+    }
+    const contexts = [];
+    for (const row of rows) {
+        try {
+            const ctx = await getUserContext(sanitizeUser(row));
+            contexts.push(ctx);
+        } catch (err) {
+            console.warn(`[auth] Failed to resolve context for user ${row.username}:`, err.message);
+        }
+    }
+    return contexts;
+}
+
 async function closeAllUserDbs() {
     const entries = Array.from(userContextCache.values());
     userContextCache.clear();
@@ -387,6 +411,7 @@ async function closeAllUserDbs() {
 module.exports = {
     authReady,
     getUserContext,
+    getAllTenantContexts,
     getSystemStatus,
     register,
     login,

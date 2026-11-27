@@ -1,0 +1,381 @@
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const sqlite3 = require('sqlite3').verbose();
+const express = require('express');
+
+process.env.ATOM_DB_PATH = ':memory:';
+process.env.ATOM_INVITE_CODE = 'P1P2-TEST-9999';
+
+const { db, rawDb, initDb } = require('../src/config/db');
+const authService = require('../src/services/auth');
+const finance = require('../src/services/finance-store');
+const { createFinanceService } = require('../src/services/finance');
+const { prepareNotification } = require('../src/services/finance-capture');
+const { router: authRouter, authMiddleware } = require('../src/routes/auth');
+const crudRouter = require('../src/routes/crud');
+const calorieRouter = require('../src/routes/calorie');
+const reviewRouter = require('../src/routes/review');
+const {
+    getZonedDateTime,
+    runMinuteTaskAlerts,
+    runEveningHabitReminder,
+    runSundayWeeklyReviewJob
+} = require('../src/services/scheduler');
+const { runColdBackup, listBackups } = require('../src/services/backup');
+const { generateWeeklyReview, formatWeeklyReviewPushText } = require('../src/services/weekly-review');
+
+let server;
+let origin;
+let ownerToken = '';
+let subToken = '';
+
+const runSql = (targetDb, sql, params = []) => new Promise((resolve, reject) => {
+    targetDb.run(sql, params, function (err) { err ? reject(err) : resolve(this); });
+});
+const allSql = (targetDb, sql, params = []) => new Promise((resolve, reject) => {
+    targetDb.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || [])));
+});
+
+before(async () => {
+    initDb(rawDb);
+    await authService.authReady;
+    await finance.ready;
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api/auth', authRouter);
+    app.use('/api', authMiddleware);
+    app.use('/api', calorieRouter);
+    app.use('/api', reviewRouter);
+    app.use('/api', crudRouter);
+
+    server = await new Promise((resolve) => {
+        const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    origin = `http://127.0.0.1:${server.address().port}`;
+
+    const ownerReg = await fetch(`${origin}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'p1owner', password: 'StrongPassword123!' })
+    }).then(r => r.json());
+    ownerToken = ownerReg.token;
+
+    const subReg = await fetch(`${origin}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'p1sub', password: 'StrongPassword123!', inviteCode: 'P1P2-TEST-9999' })
+    }).then(r => r.json());
+    subToken = subReg.token;
+});
+
+after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await authService.closeAllUserDbs();
+    await new Promise((resolve) => db.close(resolve));
+});
+
+test('P1-1: custom habits survive initDb() restart and app.js has no hardcoded 5-habit purge', async () => {
+    const customId = 'habit-custom-meditation';
+    const addRes = await fetch(`${origin}/api/habits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ownerToken}` },
+        body: JSON.stringify({ id: customId, name: '冥想15分钟', mode: 'boolean', target: 1, unit: '次', icon: 'sage', order_idx: 9 })
+    });
+    assert.equal(addRes.status, 200);
+
+    // Simulate service restart calling initDb()
+    initDb(rawDb);
+    await new Promise(r => setTimeout(r, 80));
+
+    const habits = await fetch(`${origin}/api/habits`, {
+        headers: { 'Authorization': `Bearer ${ownerToken}` }
+    }).then(r => r.json());
+    const found = habits.find(h => h.id === customId);
+    assert.ok(found, 'Custom habit must survive initDb() restart without being soft-deleted');
+    assert.equal(found.deleted_at, null);
+
+    const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf-8');
+    assert.doesNotMatch(appJs, /const allowedNames = new Set\(\['喝水'/);
+});
+
+test('P1-2: personal body profile is stored per-tenant in settings DB and real 60kg weights survive initDb()', async () => {
+    // Owner & sub-user store completely different body profiles
+    await fetch(`${origin}/api/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ownerToken}` },
+        body: JSON.stringify({ fitness_profile: { height: 180, startWeight: 80, target: 72, age: 21, sex: 'male', activity: 1.55 } })
+    });
+    await fetch(`${origin}/api/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${subToken}` },
+        body: JSON.stringify({ fitness_profile: { height: 162, startWeight: 54, target: 50, age: 24, sex: 'female', activity: 1.375 } })
+    });
+
+    const ownerSettings = await fetch(`${origin}/api/settings`, { headers: { 'Authorization': `Bearer ${ownerToken}` } }).then(r => r.json());
+    const subSettings = await fetch(`${origin}/api/settings`, { headers: { 'Authorization': `Bearer ${subToken}` } }).then(r => r.json());
+
+    assert.equal(ownerSettings.fitness_profile.height, 180);
+    assert.equal(ownerSettings.fitness_profile.target, 72);
+    assert.equal(subSettings.fitness_profile.height, 162);
+    assert.equal(subSettings.fitness_profile.target, 50);
+    assert.equal(subSettings.fitness_profile.sex, 'female');
+
+    // A real 60kg record must not be deleted by initDb()
+    await fetch(`${origin}/api/fitness_logs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ownerToken}` },
+        body: JSON.stringify({ id: 'fit-real-60', date: '2026-11-20', weight: 60, note: '晨起空腹' })
+    });
+    initDb(rawDb);
+    await new Promise(r => setTimeout(r, 80));
+    const logs = await fetch(`${origin}/api/fitness_logs`, { headers: { 'Authorization': `Bearer ${ownerToken}` } }).then(r => r.json());
+    assert.ok(logs.some(l => l.id === 'fit-real-60'), 'Real 60kg record must not be purged on restart');
+
+    // No personal birthday hardcoded in source/public
+    for (const rel of ['public/app.js', 'public/calorie-scanner.js', 'public/initial_state.json', 'src/routes/calorie.js', 'src/services/food-calorie.js']) {
+        const text = fs.readFileSync(path.join(__dirname, '..', rel), 'utf-8');
+        assert.doesNotMatch(text, /2005-03-08/, `${rel} must not hardcode personal birthday`);
+    }
+});
+
+test('P1-3: English WeChat Pay notifications parse via rules while personal chats remain excluded', async (t) => {
+    const memDb = new sqlite3.Database(':memory:');
+    t.after(() => new Promise(resolve => memDb.close(resolve)));
+    const f = createFinanceService(memDb);
+    await f.ready;
+
+    let aiCalls = 0;
+    const noAI = async () => { aiCalls++; return null; };
+    const collect = async (input) => {
+        const cap = await prepareNotification(f, input, { requestAI: noAI });
+        return cap.ignored ? cap : (await f.ingest([cap.row])).results[0];
+    };
+    const base = { app: 'WeChat', title: 'WeChat Pay', received_at: '2026-11-24T12:30:00+08:00' };
+
+    const enPaid = await collect({ ...base, idempotency_key: 'wx-en-1', body: 'You paid ¥18.50 to Starbucks' });
+    assert.equal(enPaid.ignored, undefined);
+    assert.equal(enPaid.record.flow, 'expense');
+    assert.equal(enPaid.record.amount_minor, 1850);
+    assert.equal(enPaid.record.currency, 'CNY');
+    assert.equal(enPaid.record.merchant, 'Starbucks');
+    assert.equal(enPaid.record.status, 'confirmed');
+
+    const mixedTitle = await collect({ ...base, idempotency_key: 'wx-en-2', body: '已支付¥32.00' });
+    assert.equal(mixedTitle.record.status, 'confirmed');
+    assert.equal(mixedTitle.record.amount_minor, 3200);
+
+    const enIncome = await collect({ ...base, idempotency_key: 'wx-en-3', body: 'You received a payment of ¥50.00' });
+    assert.equal(enIncome.record.flow, 'income');
+    assert.equal(enIncome.record.amount_minor, 5000);
+    assert.equal(enIncome.record.status, 'confirmed');
+
+    const enRefund = await collect({ ...base, idempotency_key: 'wx-en-4', body: 'Refund of ¥12.00' });
+    assert.equal(enRefund.record.flow, 'refund');
+    assert.equal(enRefund.record.amount_minor, 1200);
+    assert.equal(enRefund.record.status, 'needs_review');
+
+    const personalChat = await collect({ ...base, title: 'Alice', idempotency_key: 'wx-en-5', body: 'You paid ¥50.00' });
+    assert.equal(personalChat.ignored, true);
+    assert.equal(personalChat.reason, 'wechat_sender');
+
+    const grouped = await collect({ ...base, title: '[2 messages] WeChat Pay', idempotency_key: 'wx-en-6', body: 'You paid ¥18.50' });
+    assert.equal(grouped.record.status, 'needs_review');
+    assert.equal(aiCalls, 0);
+});
+
+test('P1-4: scheduler uses explicit UTC+8 timezone and traverses both owner and sub-user tenants', async () => {
+    // 2026-11-24 01:00:00Z MUST resolve to 09:00 in Asia/Shanghai regardless of host OS timezone
+    const zoned = getZonedDateTime(new Date('2026-11-24T01:00:00Z'), 'Asia/Shanghai');
+    assert.equal(zoned.dateStr, '2026-11-24');
+    assert.equal(zoned.timeStr, '09:00');
+
+    // Seed one due task for owner and one due task for sub-user at 09:15 UTC+8
+    await fetch(`${origin}/api/planner_tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ownerToken}` },
+        body: JSON.stringify({ id: 'sched-owner-task', title: '主人晨会', date: '2026-11-24', start_time: '09:15', time: '09:15', remind: 1, done: 0 })
+    });
+    await fetch(`${origin}/api/planner_tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${subToken}` },
+        body: JSON.stringify({ id: 'sched-sub-task', title: '子账号复盘', date: '2026-11-24', start_time: '09:15', time: '09:15', remind: 1, done: 0 })
+    });
+
+    const pushed = [];
+    const results = await runMinuteTaskAlerts(new Date('2026-11-24T01:00:00Z'), {
+        timeZone: 'Asia/Shanghai',
+        sendPushNotification: async (title, body, _url, targetDb) => {
+            pushed.push({ title, body, targetDb });
+            return { success: true };
+        }
+    });
+
+    assert.equal(results.length, 2, 'Scheduler must iterate both owner and sub-user');
+    assert.ok(pushed.some(p => p.title === '主人晨会' && p.body.includes('15分钟后')));
+    assert.ok(pushed.some(p => p.title === '子账号复盘' && p.body.includes('15分钟后')));
+    const ownerPush = pushed.find(p => p.title === '主人晨会');
+    const subPush = pushed.find(p => p.title === '子账号复盘');
+    assert.notEqual(ownerPush.targetDb, subPush.targetDb, 'Each tenant push must target its own tenant DB');
+
+    // Evening habit reminder also runs per tenant
+    const habitPushes = [];
+    await runEveningHabitReminder(new Date('2026-11-24T12:00:00Z'), {
+        timeZone: 'Asia/Shanghai',
+        sendPushNotification: async (title, body, _url, targetDb) => {
+            habitPushes.push({ title, body, targetDb });
+            return { success: true };
+        }
+    });
+    assert.equal(habitPushes.length, 2, 'Evening habit reminder must notify both tenants');
+});
+
+test('P2-1: daily cold backup creates valid SQLite snapshots for main + user DBs and prunes beyond 14 days', async (t) => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'atom-backup-test-'));
+    t.after(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+
+    const mainDbPath = path.join(tmpRoot, 'database.sqlite');
+    const userDir = path.join(tmpRoot, 'users');
+    const backupDir = path.join(tmpRoot, 'backups');
+    fs.mkdirSync(userDir, { recursive: true });
+    fs.mkdirSync(backupDir, { recursive: true });
+
+    const createSeededDb = (filePath, noteVal) => new Promise((resolve, reject) => {
+        const d = new sqlite3.Database(filePath);
+        d.serialize(() => {
+            d.run('CREATE TABLE items (id TEXT PRIMARY KEY, note TEXT)');
+            d.run('INSERT INTO items (id, note) VALUES (?, ?)', ['1', noteVal]);
+        });
+        d.close(err => (err ? reject(err) : resolve()));
+    });
+
+    await createSeededDb(mainDbPath, 'owner-secret-ledger');
+    await createSeededDb(path.join(userDir, 'user_sub1.sqlite'), 'sub1-ledger');
+
+    // Pre-create 16 older dated folders so retention=14 must prune 3 folders after adding today's snapshot
+    for (let i = 1; i <= 16; i++) {
+        const day = String(i).padStart(2, '0');
+        fs.mkdirSync(path.join(backupDir, `2026-10-${day}`), { recursive: true });
+    }
+
+    const res = await runColdBackup({
+        dbPath: mainDbPath,
+        userDbDir: userDir,
+        backupDir,
+        retentionDays: 14,
+        dateStamp: '2026-11-24'
+    });
+
+    assert.equal(res.success, true);
+    assert.equal(res.files.length, 2);
+    assert.equal(res.pruned.length, 3);
+
+    const remaining = listBackups({ backupDir });
+    assert.equal(remaining.length, 14);
+    assert.equal(remaining[0].date, '2026-11-24');
+
+    // Verify backed-up SQLite file is actually queryable and intact
+    const snapMain = new sqlite3.Database(path.join(backupDir, '2026-11-24', 'database.sqlite'), sqlite3.OPEN_READONLY);
+    const rows = await allSql(snapMain, 'SELECT * FROM items');
+    await new Promise(resolve => snapMain.close(resolve));
+    assert.equal(rows[0].note, 'owner-secret-ledger');
+});
+
+test('P2-2: weekly review aggregates spending, calorie goal days, habits, AI briefs, persists snapshot, and requires auth', async () => {
+    // Unauthenticated request blocked with 401
+    const unauth = await fetch(`${origin}/api/weekly-review`);
+    assert.equal(unauth.status, 401);
+
+    // Seed week 2026-11-16 (Mon) .. 2026-11-22 (Sun) data for owner
+    await runSql(rawDb, `INSERT INTO money_records (id, flow, amount, amount_minor, currency, category, date, status) VALUES (?, 'expense', 120, 12000, 'CNY', '吃饭', '2026-11-18', 'confirmed')`, ['wr-m1']);
+    await runSql(rawDb, `INSERT INTO money_records (id, flow, amount, amount_minor, currency, category, date, status) VALUES (?, 'expense', 80, 8000, 'CNY', '交通', '2026-11-19', 'confirmed')`, ['wr-m2']);
+    await runSql(rawDb, `INSERT INTO fitness_logs (id, date, weight, intake_calories, burn_calories, duration, steps) VALUES (?, '2026-11-18', 79.5, 1600, 400, 45, 8500)`, ['wr-f1']);
+    await runSql(rawDb, `INSERT INTO fitness_logs (id, date, weight, intake_calories, burn_calories, duration, steps) VALUES (?, '2026-11-19', 79.1, 1750, 350, 35, 9200)`, ['wr-f2']);
+    await runSql(rawDb, `INSERT INTO habit_logs (id, habit_id, date, value, done) VALUES ('wr-hl1', 'habit-water', '2026-11-18', 8, 1)`);
+    await runSql(rawDb, `INSERT INTO habit_logs (id, habit_id, date, value, done) VALUES ('wr-hl2', 'habit-exercise', '2026-11-18', 1, 1)`);
+    await runSql(rawDb, `INSERT INTO planner_tasks (id, title, date, category, list, done, status, note) VALUES ('wr-ai1', '完成安全加固', '2026-11-19', 'AI日报', 'AI日报', 1, 'done', '完成P0与P1全部修复')`);
+    await runSql(rawDb, `INSERT INTO planner_tasks (id, title, date, category, list, done, status) VALUES ('wr-t1', '整理周报', '2026-11-20', '工作', '工作', 1, 'done')`);
+
+    const genRes = await fetch(`${origin}/api/weekly-review/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ownerToken}` },
+        body: JSON.stringify({ week: '2026-11-18' })
+    });
+    assert.equal(genRes.status, 200);
+    const body = await genRes.json();
+    assert.equal(body.success, true);
+    assert.equal(body.review.weekStart, '2026-11-16');
+    assert.equal(body.review.weekEnd, '2026-11-22');
+    assert.equal(body.review.spending.total, 200);
+    assert.equal(body.review.fitness.goalMetDays, 2);
+    assert.equal(body.review.fitness.totalDuration, 80);
+    assert.ok(body.review.habits.completedCheckins >= 2);
+    assert.equal(body.review.aiAndTasks.aiCompletedCount, 1);
+    assert.equal(body.review.aiAndTasks.tasksDone, 1);
+    assert.ok(body.history.some(h => h.weekStart === '2026-11-16'), 'Snapshot must persist in weekly_reviews');
+
+    const pushText = formatWeeklyReviewPushText(body.review);
+    assert.match(pushText, /200\.00/);
+    assert.match(pushText, /完成安全加固/);
+
+    // Sunday cron generates & pushes for both tenants
+    const sundayPushes = [];
+    await runSundayWeeklyReviewJob(new Date('2026-11-22T13:00:00Z'), {
+        timeZone: 'Asia/Shanghai',
+        sendPushNotification: async (title, msg, _url, targetDb) => {
+            sundayPushes.push({ title, msg, targetDb });
+            return { success: true };
+        }
+    });
+    assert.equal(sundayPushes.length, 2, 'Sunday weekly review job must run for all tenants');
+
+    // Sub-user cannot trigger Owner-only /api/backups
+    const subBackupRes = await fetch(`${origin}/api/backups`, {
+        headers: { 'Authorization': `Bearer ${subToken}` }
+    });
+    assert.equal(subBackupRes.status, 403);
+});
+
+test('P2-3: modular CSS (public/styles) and modular JS (public/js) manifest, HTML tags, and SW cache are complete and balanced', () => {
+    const pubDir = path.join(__dirname, '..', 'public');
+    const styleCss = fs.readFileSync(path.join(pubDir, 'style.css'), 'utf-8');
+    const cssImports = [...styleCss.matchAll(/@import\s+url\(['"]\.\/(styles\/[^'"]+)['"]\);/g)].map(m => m[1]);
+    assert.equal(cssImports.length, 8, 'style.css must import all 8 CSS modules');
+    for (const rel of cssImports) {
+        const txt = fs.readFileSync(path.join(pubDir, rel), 'utf-8');
+        let depth = 0;
+        for (const ch of txt) {
+            if (ch === '{') depth++;
+            else if (ch === '}') depth--;
+            assert.ok(depth >= 0, `${rel} must not have unmatched closing brace`);
+        }
+        assert.equal(depth, 0, `${rel} must have balanced braces`);
+    }
+
+    const indexHtml = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf-8');
+    const swJs = fs.readFileSync(path.join(pubDir, 'sw.js'), 'utf-8');
+    const jsModules = [
+        'js/db-adapter.js',
+        'js/i18n.js',
+        'js/workout-dock.js',
+        'js/anniversaries.js',
+        'js/voice-assistant.js',
+        'js/notifications.js',
+        'js/trash-modal.js'
+    ];
+    const appIdx = indexHtml.indexOf('/app.js');
+    assert.ok(appIdx > 0, 'index.html must load /app.js');
+    for (const rel of jsModules) {
+        const full = path.join(pubDir, rel);
+        assert.ok(fs.existsSync(full), `${rel} must exist on disk`);
+        const modIdx = indexHtml.indexOf(`/${rel}`);
+        assert.ok(modIdx > 0 && modIdx < appIdx, `index.html must load /${rel} before /app.js`);
+        assert.ok(swJs.includes(`'/${rel}'`), `sw.js must cache /${rel}`);
+    }
+    for (const rel of cssImports) {
+        assert.ok(swJs.includes(`'/${rel}'`), `sw.js must cache /${rel}`);
+    }
+});

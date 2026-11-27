@@ -1,9 +1,13 @@
 const { createHash } = require('node:crypto');
 const https = require('https');
 
-const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || 'REDACTED_DEEPSEEK_API_KEY';
-const DEEPSEEK_BASE_URL = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
-const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+function getDeepSeekConfig() {
+    return {
+        apiKey: String(process.env.DEEPSEEK_API_KEY || '').trim(),
+        baseUrl: String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim(),
+        model: String(process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim()
+    };
+}
 
 const CURRENCIES = { SGD: 2, MYR: 2, CNY: 2, USD: 2, EUR: 2, GBP: 2, HKD: 2, AUD: 2, JPY: 0 };
 const hash = value => createHash('sha256').update(String(value)).digest('hex');
@@ -572,8 +576,13 @@ function callDeepSeekBill(text, options = {}) {
 }
 注意：只输出合法的 JSON 对象，不要输出任何额外的解释或 Markdown 标记。`;
 
+        const { apiKey, baseUrl, model } = getDeepSeekConfig();
+        if (!apiKey) {
+            return reject(new Error('DEEPSEEK_API_KEY is not configured'));
+        }
+
         const payload = JSON.stringify({
-            model: DEEPSEEK_MODEL,
+            model,
             messages: [
                 { role: 'system', content: prompt },
                 { role: 'user', content: text }
@@ -583,7 +592,7 @@ function callDeepSeekBill(text, options = {}) {
             ...(options.maxTokens ? { max_tokens: options.maxTokens } : {})
         });
 
-        const targetUrl = new URL(DEEPSEEK_BASE_URL.replace(/\/+$/, '') + '/chat/completions');
+        const targetUrl = new URL(baseUrl.replace(/\/+$/, '') + '/chat/completions');
         const req = https.request({
             hostname: targetUrl.hostname,
             port: targetUrl.port || 443,
@@ -591,7 +600,7 @@ function callDeepSeekBill(text, options = {}) {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${DEEPSEEK_API_KEY}`,
+                'Authorization': `Bearer ${apiKey}`,
                 'Content-Length': Buffer.byteLength(payload)
             },
             timeout: 10000

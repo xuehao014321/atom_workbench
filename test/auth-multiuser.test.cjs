@@ -389,5 +389,8 @@ test('Phase 2 Contract: frontend static assets and guest sandbox / multi-user st
     assert.match(appJs.data, /getActiveStorageKey/);
     assert.match(appJs.data, /window\.onAtomAuthSuccess/);
     assert.match(appJs.data, /window\.onAtomEnterGuest/);
-    assert.match(appJs.data, /calendarToken/);
+
+    const notifyJs = await apiRequest('GET', '/js/notifications.js', { rawText: true });
+    assert.equal(notifyJs.status, 200);
+    assert.match(notifyJs.data, /calendarToken/);
 });

@@ -351,7 +351,7 @@
       };
       const userProfile = (typeof window.getFitnessProfile === 'function')
         ? window.getFitnessProfile()
-        : { height: 180, weight: 80.0, age: 21, birthday: '2005-03-08', sex: 'male', target: 72.0, bmr: 1825 };
+        : null;
       const reqBody = JSON.stringify({
         imageBase64: selectedBase64 || '',
         hint: hint,

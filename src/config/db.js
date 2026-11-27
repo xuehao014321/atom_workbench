@@ -34,6 +34,25 @@ function initDb(targetDb = rawDb) {
             brand_tagline TEXT DEFAULT 'ATOMIC LIFE',
             push_webhook TEXT DEFAULT '',
             theme_mode TEXT DEFAULT 'light',
+            fitness_profile TEXT DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )`);
+
+        targetDb.all('PRAGMA table_info(settings)', [], (err, cols) => {
+            if (!err && cols) {
+                const names = new Set(cols.map(c => (c.name || '').toLowerCase()));
+                if (!names.has('fitness_profile')) {
+                    targetDb.run("ALTER TABLE settings ADD COLUMN fitness_profile TEXT DEFAULT ''", () => {});
+                }
+            }
+        });
+
+        // weekly_reviews (周度复盘卡片快照，每周日自动生成并支持按需重算)
+        targetDb.run(`CREATE TABLE IF NOT EXISTS weekly_reviews (
+            week_start TEXT PRIMARY KEY,
+            week_end TEXT NOT NULL,
+            summary_json TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )`);
 
@@ -111,6 +130,21 @@ function initDb(targetDb = rawDb) {
             skip_type TEXT DEFAULT '',
             deleted_at TEXT,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )`);
+
+        // ai_activity_logs (增量接收本机 Antigravity 对话摘要，供云端定时拆条汇总成每日简报)
+        targetDb.run(`CREATE TABLE IF NOT EXISTS ai_activity_logs (
+            date TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            source TEXT DEFAULT 'antigravity',
+            digest TEXT DEFAULT '',
+            content_hash TEXT DEFAULT '',
+            event_count INTEGER DEFAULT 0,
+            last_event_at TEXT DEFAULT '',
+            summarized_hash TEXT DEFAULT '',
+            summarized_at TEXT DEFAULT '',
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (date, session_id)
         )`);
 
         // Migrate existing tables to ensure all columns exist
@@ -237,8 +271,8 @@ function initDb(targetDb = rawDb) {
             });
         });
 
-        // 彻底清除历史示例/假体重数据（仅清理明确假体重，绝不误删 weight 为 0/NULL 的健康同步或饮食记录）
-        targetDb.run(`DELETE FROM fitness_logs WHERE weight > 0 AND weight < 70 AND (note LIKE '%状态平稳%' OR note LIKE '%示例%' OR note LIKE '%sample%' OR weight = 60 OR weight = 61.2)`);
+        // 仅清理明确带示例标记的假体重数据，绝不误删任何用户的真实体重记录
+        targetDb.run(`DELETE FROM fitness_logs WHERE weight > 0 AND (note LIKE '%示例%' OR LOWER(COALESCE(note, '')) LIKE '%sample%')`);
         
         // Initialize default settings if empty
         targetDb.get('SELECT COUNT(*) as count FROM settings', (err, row) => {
@@ -247,7 +281,7 @@ function initDb(targetDb = rawDb) {
             }
         });
 
-        // Initialize default habits ONLY if habits table is completely empty
+        // Initialize default habits ONLY if habits table is completely empty; never auto-delete user custom habits
         targetDb.get('SELECT COUNT(*) as count FROM habits', (err, row) => {
             if (row && row.count === 0) {
                 const defaultHabits = [
@@ -262,12 +296,6 @@ function initDb(targetDb = rawDb) {
                         [h.id, h.name, h.mode, h.target, h.unit, h.icon, h.order_idx]
                     );
                 });
-            } else {
-                // 自动清理多余的非目标习惯（标记为软删除移入回收站），严格保留用户指定的 5 个习惯
-                targetDb.run(
-                    `UPDATE habits SET deleted_at = CURRENT_TIMESTAMP WHERE (deleted_at IS NULL OR deleted_at = '') AND name NOT IN ('喝水', '运动', '英语', '金融小故事', '睡够8小时')`,
-                    () => {}
-                );
             }
         });
     });

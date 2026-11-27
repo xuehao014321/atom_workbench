@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 
+const TEST_INGEST_TOKEN = 'test-recycle-ingest-token';
+process.env.FINANCE_INGEST_TOKEN = TEST_INGEST_TOKEN;
+
 const { db } = require('../src/config/db');
 const crudRouter = require('../src/routes/crud');
 const shortcutRouter = require('../src/routes/shortcut');
@@ -111,13 +114,15 @@ test('Recycle Bin & Soft Delete: full lifecycle for fitness_logs, planner_tasks,
         assert.ok(html.includes('id="trashListContainer"'), 'index.html must have #trashListContainer');
     });
 
-    await t.test('4. Frontend JS contract: app.js contains trash restore, permanent delete, emptyTrash, and meal delete hooks', () => {
-        const js = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf-8');
-        assert.ok(js.includes('window.openTrashModal'), 'app.js must define window.openTrashModal');
-        assert.ok(js.includes('window.restoreDeletedItem'), 'app.js must define window.restoreDeletedItem');
-        assert.ok(js.includes('window.permanentDeleteItem'), 'app.js must define window.permanentDeleteItem');
-        assert.ok(js.includes('window.emptyTrash'), 'app.js must define window.emptyTrash');
-        assert.ok(js.includes('table: \'fitness_logs\''), 'app.js loadTrashData must query fitness_logs');
+    await t.test('4. Frontend JS contract: trash-modal.js and app.js wire trash restore, permanent delete, emptyTrash, and fitness_logs hooks', () => {
+        const trashJs = fs.readFileSync(path.join(__dirname, '../public/js/trash-modal.js'), 'utf-8');
+        const appJs = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf-8');
+        assert.ok(trashJs.includes('window.openTrashModal'), 'trash-modal.js must define window.openTrashModal');
+        assert.ok(trashJs.includes('window.restoreDeletedItem'), 'trash-modal.js must define window.restoreDeletedItem');
+        assert.ok(trashJs.includes('window.permanentDeleteItem'), 'trash-modal.js must define window.permanentDeleteItem');
+        assert.ok(trashJs.includes('window.emptyTrash'), 'trash-modal.js must define window.emptyTrash');
+        assert.ok(trashJs.includes('table: \'fitness_logs\''), 'trash-modal.js loadTrashData must query fitness_logs');
+        assert.ok(appJs.includes('window.AtomTrash?.init'), 'app.js must initialize modular AtomTrash');
     });
 
     await t.test('5. Apple Health shortcut sync: POST /api/shortcut/health updates calories, steps and notes', async () => {
@@ -126,7 +131,7 @@ test('Recycle Bin & Soft Delete: full lifecycle for fitness_logs, planner_tasks,
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': 'Bearer my_secret_token_888'
+                'Authorization': `Bearer ${TEST_INGEST_TOKEN}`
             },
             body: JSON.stringify({
                 date: testDate,

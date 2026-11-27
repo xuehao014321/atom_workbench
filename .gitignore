@@ -3,6 +3,9 @@ node_modules/
 
 # Local databases and backups (Contains private financial & calendar data)
 data/
+backups/
+archive/legacy-scripts/*.bak*
+archive/legacy-scripts/*.zip
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal

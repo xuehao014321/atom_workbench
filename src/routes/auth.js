@@ -202,7 +202,7 @@ router.post('/password', handle(async (req, res) => {
 
 async function authMiddleware(req, res, next) {
     try {
-        if (req.path.startsWith('/auth') || req.path.startsWith('/shortcut') || req.path.startsWith('/fitness')) {
+        if (req.path.startsWith('/auth') || req.path.startsWith('/shortcut')) {
             return next();
         }
 

@@ -6,10 +6,10 @@
 
 ## 1. 核心接口规范
 
-* **URL**: `https://your-atom-server.example.com/api/shortcut/health?token=my_secret_token_888`
+* **URL**: `https://your-atom-server.example.com/api/shortcut/health?token=<YOUR_FINANCE_INGEST_TOKEN>`
 * **Method**: `POST`
 * **Headers**:
-  * `Authorization`: `Bearer my_secret_token_888`
+  * `Authorization`: `Bearer <YOUR_FINANCE_INGEST_TOKEN>`
   * `Content-Type`: `application/json`
 * **Body 格式**:
   ```json
@@ -59,7 +59,7 @@
    * 点击右侧蓝色展开箭头 `>`：
    * **Method**: `POST`
    * **Headers**:
-     * `Authorization`: `Bearer my_secret_token_888`
+     * `Authorization`: `Bearer <YOUR_FINANCE_INGEST_TOKEN>`
      * `Content-Type`: `application/json`
    * **Request Body**: 选择 **`File`**
    * **File 变量**: 点击选中上方第 7 步创建的 **`Dictionary`**
@@ -100,8 +100,8 @@
 
 ### ❌ 错误 3：返回 `{"error":"设备凭证无效"}`
 * **根因**：
-  * 快捷指令中 Headers 漏填了 `Authorization: Bearer my_secret_token_888`，或者大小写/空格填错。
-  * **解法**：后端做了三重容错，允许从 Headers `Authorization`、URL 查询参数 `?token=...`、或 Body `token` 中任意一处获取并校验通过。最稳妥的方式是直接在 URL 加上 `?token=my_secret_token_888`。
+  * 快捷指令中 Headers 漏填了 `Authorization: Bearer <YOUR_FINANCE_INGEST_TOKEN>`，或者大小写/空格填错。
+  * **解法**：后端做了三重容错，允许从 Headers `Authorization`、URL 查询参数 `?token=...`、或 Body `token` 中任意一处获取并校验通过。最稳妥的方式是直接在 URL 加上 `?token=<YOUR_FINANCE_INGEST_TOKEN>`。
 
 ### ❌ 错误 4：后端收到数据但返回 `steps: null`、`active_calories: 0`
 * **根因**：

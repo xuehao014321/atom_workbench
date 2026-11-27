@@ -1,6 +1,51 @@
 const express = require('express');
 const router = express.Router();
+const { db } = require('../config/db');
 const foodService = require('../services/food-calorie');
+
+const NEUTRAL_FITNESS_PROFILE = {
+  height: 170,
+  weight: 65,
+  startWeight: 65,
+  target: 65,
+  age: 25,
+  sex: 'male',
+  activity: 1.55
+};
+
+function loadUserFitnessProfile(overrideProfile = null) {
+  return new Promise((resolve) => {
+    db.get('SELECT fitness_profile FROM settings ORDER BY id DESC LIMIT 1', [], (err, row) => {
+      let saved = {};
+      if (!err && row && row.fitness_profile) {
+        try {
+          const parsed = JSON.parse(row.fitness_profile);
+          if (parsed && typeof parsed === 'object') saved = parsed;
+        } catch {}
+      }
+      db.get(
+        'SELECT weight FROM fitness_logs WHERE weight > 0 AND (deleted_at IS NULL OR deleted_at = "") ORDER BY date DESC, created_at DESC LIMIT 1',
+        [],
+        (wErr, wRow) => {
+          const merged = {
+            ...NEUTRAL_FITNESS_PROFILE,
+            ...saved,
+            ...(overrideProfile && typeof overrideProfile === 'object' ? overrideProfile : {})
+          };
+          const latestWeight = (!wErr && wRow && Number(wRow.weight) > 0) ? Number(wRow.weight) : null;
+          merged.height = Number(merged.height) || NEUTRAL_FITNESS_PROFILE.height;
+          merged.age = Number(merged.age) || NEUTRAL_FITNESS_PROFILE.age;
+          merged.sex = merged.sex === 'female' ? 'female' : 'male';
+          merged.weight = Number(overrideProfile?.weight) || latestWeight || Number(merged.startWeight) || NEUTRAL_FITNESS_PROFILE.weight;
+          merged.target = Number(merged.target) || merged.weight;
+          merged.activity = Number(merged.activity) || NEUTRAL_FITNESS_PROFILE.activity;
+          merged.bmr = Math.round(10 * merged.weight + 6.25 * merged.height - 5 * merged.age + (merged.sex === 'female' ? -161 : 5));
+          resolve(merged);
+        }
+      );
+    });
+  });
+}
 
 /**
  * POST /api/fitness/ai-calorie-scan
@@ -10,11 +55,12 @@ router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) =
   try {
     const { imageBase64, mimeType, hint, textHint, dish, visualMetrics, userProfile } = req.body || {};
     const effectiveHint = (hint || textHint || dish || '').trim();
+    const resolvedProfile = await loadUserFitnessProfile(userProfile);
 
     console.log('\n================================================================================');
     console.log(`[AI-Calorie-Scan] 🔔 收到客户端识别请求 | 时间: ${new Date().toLocaleTimeString('zh-CN')}`);
     console.log(`[AI-Calorie-Scan] 📝 菜品描述 (hint): "${effectiveHint || '(未输入文字，走视觉/通用估算)'}"`);
-    console.log(`[AI-Calorie-Scan] 👤 用户画像: 身高 ${userProfile?.height || 180}cm | 体重 ${userProfile?.weight || 80}kg | 年龄 ${userProfile?.age || 21}岁 | 性别 ${userProfile?.sex || 'male'}`);
+    console.log(`[AI-Calorie-Scan] 👤 用户画像: 身高 ${resolvedProfile.height}cm | 体重 ${resolvedProfile.weight}kg | 年龄 ${resolvedProfile.age}岁 | 性别 ${resolvedProfile.sex}`);
     console.log(`[AI-Calorie-Scan] 📸 图片数据: ${imageBase64 ? `已上传 Base64 (${Math.round(imageBase64.length / 1024)} KB)` : '未提供图片'}`);
     console.log(`[AI-Calorie-Scan] 🔑 DEEPSEEK_KEY: ${process.env.DEEPSEEK_API_KEY ? '已配置 (正常)' : '❌ 未配置'}`);
 
@@ -23,7 +69,7 @@ router.post(['/ai-calorie-scan', '/fitness/ai-calorie-scan'], async (req, res) =
       mimeType: mimeType || 'image/jpeg',
       hint: effectiveHint,
       visualMetrics: visualMetrics || null,
-      userProfile: userProfile || null
+      userProfile: resolvedProfile
     });
 
     console.log(`[AI-Calorie-Scan] ✅ 最终返回引擎: [${result.engine || '默认营养库'}]`);

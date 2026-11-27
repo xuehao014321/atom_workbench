@@ -4,13 +4,13 @@ const { matchNotificationFormat } = require('./finance-notification-rules');
 
 const fail = message => Object.assign(new Error(message), { status: 400 });
 const securityNotice = /验证码|动态口令|登录验证|one[ -]?time[ -]?(?:password|code)|verification code|security code|\b(?:OTP|TAC)\b/i;
-const failedPayment = /declined|unsuccessful|(?:transaction|payment) failed|交易失败|支付失败|付款失败|已撤销|已取消|\bgagal\b|tidak berjaya/i;
-const completedPayment = /支付成功|付款成功|消费成功|扣款成功|交易成功|已支付|已付款|已扣款|已消费|你有一笔.{0,30}(?:支出|收入)|收款到账|退款(?:成功|到账)|已退款|已退回|(?:已收到|收入|支出)\s*[:：]?\s*(?:[¥￥]|人民币|\d)|\b(?:paid|spent|debited|credited|charged|received)\b|\bpayment\s+(?:successful|completed)|\btransaction\s+(?:successful|completed)|\b(?:trip fare|fare charged)\b/i;
-const transactionHint = /付款|支付|消费|扣款|交易|收款|退款|转账|充值|提现|到账|动账|借记|借記|贷记|出账|\b(?:payment|purchase|transaction|refund|transfer|debit|credit|deducted|settled|pembayaran|bayaran|transaksi|belian|top[ -]?up|reload|fare)\b/i;
-const promotion = /优惠券|满减|立减|抽奖|限时优惠|领取|折扣|返现活动|\b(?:offer|promotion|discount|coupon|win|reward points)\b/i;
-const completedDebit = /你有一笔.{0,30}支出|支付成功|付款成功|已支付|已付款|已扣款|\b(?:you(?:'ve| have)?\s+paid|you\s+spent|was\s+debited|has been charged|payment\s+(?:successful|completed))\b/i;
+const failedPayment = /declined|unsuccessful|(?:transaction|payment) failed|交易失败|支付失败|付款失败|交易关闭|订单已关闭|已关闭订单|已失效|已撤销|已取消|\bgagal\b|tidak berjaya/i;
+const completedPayment = /支付成功|付款成功|消费成功|扣款成功|交易成功|已支付|已付款|已扣款|已消费|免密扣款|已收钱|已存入零钱|你有一笔.{0,30}(?:支出|收入)|收款到账|退款(?:成功|到账)|已退款|已退回|已原路退回|(?:已收到|收入|支出)\s*[:：]?\s*(?:[¥￥]|人民币|\d)|\b(?:paid|spent|debited|credited|charged|received)\b|\bpayment\s+(?:successful|completed)|\btransaction\s+(?:successful|completed)|\b(?:trip fare|fare charged)\b/i;
+const transactionHint = /付款|支付|消费|扣款|交易|收款|退款|退回|转账|充值|提现|到账|动账|借记|借記|贷记|出账|\b(?:payment|purchase|transaction|refund|transfer|debit|credit|deducted|settled|pembayaran|bayaran|transaksi|belian|top[ -]?up|reload|fare)\b/i;
+const promotion = /优惠券|满减|立减|抽奖|限时优惠|领取|折扣|返现活动|蚂蚁森林|蚂蚁庄园|消费金|集福|领红包|天天签到|积分到期|能量保护罩|\b(?:offer|promotion|discount|coupon|win|reward points)\b/i;
+const completedDebit = /你有一笔.{0,30}支出|支付成功|付款成功|已支付|已付款|已扣款|免密扣款|\b(?:you(?:'ve| have)?\s+paid|you\s+spent|was\s+debited|has been charged|payment\s+(?:successful|completed))\b/i;
 const pendingPayment = /\bpending\b|\bprocessing\b|\bauthori[sz]ation\b|待入账|处理中|预授权|支付中|待付款/i;
-const paymentReminder = /\b(?:reminder|due|scheduled|upcoming|awaiting)\b|还款提醒|付款提醒|请(?:付款|支付)|尚未(?:支付|付款)/i;
+const paymentReminder = /\b(?:reminder|due|scheduled|upcoming|awaiting)\b|还款提醒|付款提醒|本期应还|账单已出|待还金额|自动还款通知|将于.{0,12}扣款|还款日将至|请(?:付款|支付)|尚未(?:支付|付款)/i;
 
 function notificationTime(value) {
     const raw = String(value || '').trim();
@@ -48,8 +48,9 @@ async function prepareNotification(finance, input, dependencies = {}) {
     const completedWithPromotion = format.channel ? format.completed || format.debitAmount : completedDebit.test(text);
     if ((promotion.test(text) && !completedWithPromotion) || (!completed && !transactionHint.test(text))) return ignored('unrelated', '非付款通知，已跳过');
     const time = notificationTime(input.received_at);
+    const previewText = (completed && format.cleanText) ? format.cleanText : text;
     const result = await finance.preview({
-        text, source: 'notification', source_app: app, no_ai: true, ...time,
+        text: previewText, source: 'notification', source_app: app, no_ai: true, ...time,
         account_id: input.account_id, currency: input.currency,
         idempotency_key: String(input.idempotency_key)
     });

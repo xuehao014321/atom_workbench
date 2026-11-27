@@ -1517,11 +1517,11 @@
       }
     ],
     "fitnessProfile": {
-      "height": 180,
-      "target": 72.0,
-      "startWeight": 80.0,
-      "age": 21,
-      "birthday": "2005-03-08",
+      "height": 170,
+      "target": 65.0,
+      "startWeight": 65.0,
+      "age": 25,
+      "birthday": "",
       "sex": "male",
       "activity": 1.55
     }

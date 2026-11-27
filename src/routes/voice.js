@@ -5,9 +5,13 @@ const { db } = require('../config/db');
 const finance = require('../services/finance-store');
 
 // ---- Voice Recognition & DeepSeek LLM Parser ---- //
-const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || 'REDACTED_DEEPSEEK_API_KEY';
-const DEEPSEEK_BASE_URL = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
-const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+function getDeepSeekConfig() {
+    return {
+        apiKey: String(process.env.DEEPSEEK_API_KEY || '').trim(),
+        baseUrl: String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim(),
+        model: String(process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim()
+    };
+}
 
 const VOICE_SYSTEM_PROMPT = `你是一个智能个人助理。你的任务是将用户的口语化输入（语音识别结果），精准提取并拆解为适合日常管理系统 (atom_workbench) 的结构化 JSON 数据。
 
@@ -145,8 +149,13 @@ const VOICE_SYSTEM_PROMPT = `你是一个智能个人助理。你的任务是将
 
 function callDeepSeek(prompt, userText) {
     return new Promise((resolve, reject) => {
+        const { apiKey, baseUrl, model } = getDeepSeekConfig();
+        if (!apiKey) {
+            return reject(new Error('服务未配置 DEEPSEEK_API_KEY，请在 .env 中配置后重启服务'));
+        }
+
         const payload = JSON.stringify({
-            model: DEEPSEEK_MODEL,
+            model,
             messages: [
                 { role: "system", content: prompt },
                 { role: "user", content: userText }
@@ -156,7 +165,7 @@ function callDeepSeek(prompt, userText) {
             max_tokens: 2048
         });
 
-        const targetUrl = new URL(DEEPSEEK_BASE_URL.replace(/\/+$/, '') + '/chat/completions');
+        const targetUrl = new URL(baseUrl.replace(/\/+$/, '') + '/chat/completions');
         const options = {
             hostname: targetUrl.hostname,
             port: targetUrl.port || 443,
@@ -164,7 +173,7 @@ function callDeepSeek(prompt, userText) {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${DEEPSEEK_API_KEY}`,
+                'Authorization': `Bearer ${apiKey}`,
                 'Content-Length': Buffer.byteLength(payload)
             },
             timeout: 60000

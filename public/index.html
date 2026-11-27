@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/finance.css?v=5">
   <link rel="stylesheet" href="/auth.css?v=3">
   <link rel="stylesheet" href="/calorie-scanner.css?v=62">
+  <link rel="stylesheet" href="/weekly-review.css?v=1">
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#EAEAEF">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
@@ -110,6 +111,22 @@
           <article class="panel stat-card"><div class="stat-icon terracotta"><svg><use href="#i-wallet"/></svg></div><div><div class="stat-head-flex"><span>本月支出</span><div class="currency-pills" id="dashboardCurrencyPills"><button type="button" class="pill-btn" data-currency="CNY">CNY</button><button type="button" class="pill-btn" data-currency="SGD">SGD</button><button type="button" class="pill-btn" data-currency="MYR">MYR</button></div></div><strong id="monthExpense">¥0</strong><small id="budgetHint">预算余量充足</small></div></article>
           <article class="panel stat-card"><div class="stat-icon sage"><svg><use href="#i-habit"/></svg></div><div><span>今日习惯</span><strong id="habitProgress">0 / 5</strong><small id="habitHint">从一件小事开始</small></div></article>
           <article class="panel stat-card"><div class="stat-icon plum"><svg><use href="#i-calendar"/></svg></div><div><span>今日待办</span><strong id="taskProgress">0 件</strong><small id="taskHint">节奏刚刚好</small></div></article>
+          <article class="panel span-3 ai-brief-card" id="dashboardAiBriefCard"><div class="panel-head"><div><p class="eyebrow">AI 每日简报</p><h2 class="ai-brief-heading">🤖 昨日 AI 简报 <span class="ai-brief-date-badge" id="aiBriefDateBadge">等待同步</span></h2></div><button class="text-btn" data-nav="planner">查看日程</button></div><div class="ai-brief-list" id="dashboardAiBriefList"></div></article>
+          <article class="panel span-3 weekly-review-card" id="dashboardWeeklyReviewCard">
+            <div class="weekly-review-head">
+              <div>
+                <p class="eyebrow">周度复盘联动 · 每周日 21:00 自动归档</p>
+                <h2 class="weekly-review-heading">📊 周度复盘卡片 <span class="weekly-review-badge" id="weeklyReviewDateBadge">加载中</span></h2>
+              </div>
+              <div class="weekly-review-controls">
+                <button type="button" class="weekly-review-pill active" data-weekly-offset="0">本周</button>
+                <button type="button" class="weekly-review-pill" data-weekly-offset="-1">上周</button>
+                <button type="button" class="weekly-review-pill" id="btnGenerateWeeklyReview">生成并存档</button>
+              </div>
+            </div>
+            <div id="dashboardWeeklyReviewBody"></div>
+            <div class="weekly-review-foot"><span id="weeklyReviewFootnote"></span><span>覆盖：支出 · 热量达标 · 习惯完成率 · AI 协作</span></div>
+          </article>
           <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">今日节奏</p><h2>待办清单</h2></div><button class="text-btn" data-nav="planner">查看全部</button></div><div class="clean-list" id="dashboardTasks"></div></article>
           <article class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">连续发生</p><h2>习惯打卡</h2></div><button class="text-btn" data-nav="habits">管理</button></div><div class="habit-stack" id="dashboardHabits"></div></article>
           <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">生活脉络</p><h2>最近记录</h2></div><button class="text-btn" data-nav="archive">进入档案</button></div><div class="timeline" id="recentRecords"></div></article>
@@ -180,31 +197,42 @@
               <div class="panel-head" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <div>
                   <p class="eyebrow" style="margin:0 0 2px;">能量收支天平 · 每日科学减脂</p>
-                  <h2 style="margin:0; font-size:18px;">🔥 今日能量与热量缺口</h2>
+                  <h2 id="ebPanelTitle" style="margin:0; font-size:18px;">🔥 今日能量与热量缺口</h2>
                 </div>
-                <div id="deficitBadge" style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700; background:rgba(91,130,102,0.12); color:#235432; border:1px solid rgba(91,130,102,0.3);">
-                  <span>🎯 计算中...</span>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <div style="display:inline-flex; align-items:center; gap:4px; background:var(--surface,#fff); border:1px solid var(--border,#eee7df); border-radius:999px; padding:3px 6px;">
+                    <button type="button" class="btn ghost compact" data-action="eb-prev-day" title="查看前一天" style="padding:2px 7px; min-height:24px; border:none;">◀</button>
+                    <input type="date" id="ebDatePicker" aria-label="选择能量看板日期" style="border:none; background:transparent; font-size:12px; color:var(--text); font-weight:600; padding:0 2px; cursor:pointer; outline:none;">
+                    <button type="button" class="btn ghost compact" data-action="eb-next-day" title="查看后一天" style="padding:2px 7px; min-height:24px; border:none;">▶</button>
+                    <button type="button" class="btn ghost compact" id="ebTodayBtn" data-action="eb-today" style="padding:2px 8px; min-height:24px; font-size:11px; border-radius:999px; display:none;">回今天</button>
+                  </div>
+                  <div id="deficitBadge" style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:20px; font-size:12px; font-weight:700; background:rgba(91,130,102,0.12); color:#235432; border:1px solid rgba(91,130,102,0.3);">
+                    <span>🎯 计算中...</span>
+                  </div>
                 </div>
               </div>
 
               <div class="energy-balance-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:12px; margin-bottom:14px;">
                 <div class="energy-stat-card" style="background:var(--surface,#fff); border:1px solid var(--border,#eee7df); border-radius:14px; padding:12px 14px;">
-                  <span style="font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px;">🥗 今日饮食摄入</span>
+                  <span id="ebIntakeLabel" style="font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px;">🥗 今日饮食摄入</span>
                   <strong id="ebTodayIntake" style="font-size:19px; color:#c46849; font-weight:700;">0 kcal</strong>
                 </div>
                 <div class="energy-stat-card" style="background:var(--surface,#fff); border:1px solid var(--border,#eee7df); border-radius:14px; padding:12px 14px;">
-                  <span style="font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px;">🏃 运动额外消耗</span>
+                  <span style="font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px;">🏃 运动/活动消耗</span>
                   <strong id="ebTodayBurn" style="font-size:19px; color:#5b8266; font-weight:700;">0 kcal</strong>
                 </div>
                 <div class="energy-stat-card" style="background:var(--surface,#fff); border:1px solid var(--border,#eee7df); border-radius:14px; padding:12px 14px;">
                   <span style="font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px;">⚡ 基础代谢 BMR</span>
-                  <strong id="ebTodayBmr" style="font-size:19px; color:#734f68; font-weight:700;">1825 kcal</strong>
+                  <strong id="ebTodayBmr" style="font-size:19px; color:#734f68; font-weight:700;">1805 kcal</strong>
+                  <small id="ebBmrMeta" style="display:block; font-size:10.5px; color:var(--muted); margin-top:2px;">日常维持 TDEE -- kcal</small>
                 </div>
                 <div class="energy-stat-card" style="background:var(--surface,#fff); border:1px solid var(--border,#eee7df); border-radius:14px; padding:12px 14px;">
                   <span style="font-size:11.5px; color:var(--muted); display:block; margin-bottom:4px;">🎯 实时净热量缺口</span>
                   <strong id="ebTodayDeficit" style="font-size:19px; color:#235432; font-weight:700;">-- kcal</strong>
                 </div>
               </div>
+
+              <div id="ebFormulaNote" style="font-size:11.5px; color:var(--muted); background:rgba(115,79,104,0.05); border-radius:10px; padding:7px 11px; margin-bottom:10px; line-height:1.5;"></div>
 
               <div id="ebMacroSummary" style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); border-top:1px dashed var(--border); padding-top:10px;">
                 <span>🥩 蛋白质摄入: <b id="ebProteinTotal" style="color:var(--text); font-weight:700;">0g</b></span>
@@ -220,7 +248,7 @@
                 <div class="panel-head" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
                   <div>
                     <p class="eyebrow" style="margin:0 0 2px;">摄入一类 · 每餐与克重细分</p>
-                    <h2 style="margin:0; font-size:16px;">🥗 今日饮食摄入清单</h2>
+                    <h2 id="mealPanelTitle" style="margin:0; font-size:16px;">🥗 今日饮食摄入清单</h2>
                   </div>
                   <button type="button" class="btn ghost compact" id="btnDualAddMeal" style="font-size:12px; gap:4px; padding:5px 12px; border-radius:10px; color:var(--plum); background:rgba(115,79,104,0.06); border:1px solid rgba(115,79,104,0.25); cursor:pointer;">
                     <span>📸 拍照记餐</span>
@@ -236,7 +264,7 @@
                 <div class="panel-head" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center;">
                   <div>
                     <p class="eyebrow" style="margin:0 0 2px;">消耗一类 · 运动消耗与时长</p>
-                    <h2 style="margin:0; font-size:16px;">🏃 今日运动消耗清单</h2>
+                    <h2 id="workoutPanelTitle" style="margin:0; font-size:16px;">🏃 今日运动消耗清单</h2>
                   </div>
                   <span class="mini-note" id="ebWorkoutSummary">0 分钟 · 0 kcal</span>
                 </div>
@@ -951,7 +979,15 @@
   <script src="/lunar.js?v=2"></script>
   <script src="/planner-recurrence.js?v=2"></script>
   <script src="/finance.js?v=11"></script>
-  <script src="/calorie-scanner.js?v=72"></script>
-  <script src="/app.js?v=72"></script>
+  <script src="/calorie-scanner.js?v=73"></script>
+  <script src="/weekly-review.js?v=1"></script>
+  <script src="/js/db-adapter.js?v=1"></script>
+  <script src="/js/i18n.js?v=1"></script>
+  <script src="/js/workout-dock.js?v=1"></script>
+  <script src="/js/anniversaries.js?v=1"></script>
+  <script src="/js/voice-assistant.js?v=1"></script>
+  <script src="/js/notifications.js?v=1"></script>
+  <script src="/js/trash-modal.js?v=1"></script>
+  <script src="/app.js?v=75"></script>
 </body>
 </html>

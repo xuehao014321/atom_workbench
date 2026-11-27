@@ -105,3 +105,82 @@ test('source-specific rules preserve explicit foreign currency and do not turn b
     const balance = await collect(f, notice({ body: '账户余额RM 900.00', idempotency_key: 'balance' }), async () => null);
     assert.equal(balance.record?.status === 'confirmed', false);
 });
+
+test('Alipay trailing promo amounts, dual-currency FX estimate, bill reminders, and WeChat refund/line-merchant notifications behave safely', async t => {
+    const f = await fixture(t);
+    let calls = 0;
+    const noAI = async () => { calls++; return null; };
+
+    const alipayPromoAmount = await collect(f, notice({
+        app: '支付宝',
+        title: '交易提醒',
+        body: '你有一笔18.00元的支出，点击领取5元红包。',
+        idempotency_key: 'alipay-promo-5'
+    }), noAI);
+    assert.equal(alipayPromoAmount.record.status, 'confirmed');
+    assert.equal(alipayPromoAmount.record.flow, 'expense');
+    assert.equal(alipayPromoAmount.record.amount_minor, 1800);
+    assert.equal(alipayPromoAmount.record.currency, 'CNY');
+
+    const alipayDualFx = await collect(f, notice({
+        app: '支付宝',
+        title: '付款成功',
+        body: '付款成功SGD 10.00（约人民币 54.20 元）',
+        idempotency_key: 'alipay-fx-approx'
+    }), noAI);
+    assert.equal(alipayDualFx.record.status, 'confirmed');
+    assert.equal(alipayDualFx.record.amount_minor, 1000);
+    assert.equal(alipayDualFx.record.currency, 'SGD');
+
+    const alipayPayTo = await collect(f, notice({
+        app: 'zfb',
+        title: '付款通知',
+        body: '向 瑞幸咖啡 付款 16.50 元',
+        idempotency_key: 'alipay-pay-to'
+    }), noAI);
+    assert.equal(alipayPayTo.record.status, 'confirmed');
+    assert.equal(alipayPayTo.record.merchant, '瑞幸咖啡');
+    assert.equal(alipayPayTo.record.amount_minor, 1650);
+
+    const alipayBillNotice = await collect(f, notice({
+        app: '支付宝',
+        title: '花呗',
+        body: '花呗账单已出，本期应还1,234.56元',
+        idempotency_key: 'huabei-bill-notice'
+    }), noAI);
+    assert.equal(alipayBillNotice.ignored, true);
+
+    const alipayReminder = await collect(f, notice({
+        app: '支付宝',
+        title: '花呗',
+        body: '花呗自动还款通知：将于20日扣款1,234.56元',
+        idempotency_key: 'huabei-reminder'
+    }), noAI);
+    assert.equal(alipayReminder.record.status, 'needs_review');
+
+    const alipayForest = await collect(f, notice({
+        app: '支付宝',
+        title: '蚂蚁森林',
+        body: '快来领取50g能量保护罩',
+        idempotency_key: 'ant-forest'
+    }), noAI);
+    assert.equal(alipayForest.ignored, true);
+
+    const wechatRefund = await collect(f, notice({
+        body: '已原路退回至零钱 ¥12.00',
+        idempotency_key: 'wechat-refund-1'
+    }), noAI);
+    assert.equal(wechatRefund.record.flow, 'refund');
+    assert.equal(wechatRefund.record.amount_minor, 1200);
+    assert.equal(wechatRefund.record.status, 'needs_review');
+
+    const wechatLineMerchant = await collect(f, notice({
+        title: '[微信支付]',
+        body: '已支付¥28.00\n收款方：麦当劳',
+        idempotency_key: 'wechat-line-merchant'
+    }), noAI);
+    assert.equal(wechatLineMerchant.record.status, 'confirmed');
+    assert.equal(wechatLineMerchant.record.merchant, '麦当劳');
+    assert.equal(wechatLineMerchant.record.amount_minor, 2800);
+    assert.equal(calls, 0);
+});

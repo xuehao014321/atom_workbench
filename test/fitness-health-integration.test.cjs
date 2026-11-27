@@ -6,6 +6,8 @@ const vm = require('node:vm');
 const express = require('express');
 
 process.env.ATOM_DB_PATH = ':memory:';
+const TEST_INGEST_TOKEN = 'test-fitness-ingest-token';
+process.env.FINANCE_INGEST_TOKEN = TEST_INGEST_TOKEN;
 const { db } = require('../src/config/db');
 const finance = require('../src/services/finance-store');
 const crud = require('../src/routes/crud');
@@ -14,7 +16,7 @@ const voiceRouter = require('../src/routes/voice');
 const foodService = require('../src/services/food-calorie');
 
 let server, origin;
-const AUTH_HEADER = { 'Content-Type': 'application/json', 'Authorization': 'Bearer my_secret_token_888' };
+const AUTH_HEADER = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${TEST_INGEST_TOKEN}` };
 
 before(async () => {
     await finance.ready;
@@ -381,7 +383,20 @@ test('app.js end-to-end sync renders Apple Health + workout burn in workoutBurnC
         })
     });
 
-    const appCode = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf-8');
+    const moduleFiles = [
+        '../public/js/db-adapter.js',
+        '../public/js/i18n.js',
+        '../public/js/workout-dock.js',
+        '../public/js/anniversaries.js',
+        '../public/js/voice-assistant.js',
+        '../public/js/notifications.js',
+        '../public/js/trash-modal.js',
+        '../public/app.js'
+    ];
+    const moduleCodes = moduleFiles.map(rel => ({
+        filename: path.basename(rel),
+        code: fs.readFileSync(path.join(__dirname, rel), 'utf-8')
+    }));
     const trackedEls = new Map();
     const docListeners = {};
     const store = new Map();
@@ -500,12 +515,24 @@ test('app.js end-to-end sync renders Apple Health + workout burn in workoutBurnC
     sandbox.self = sandbox;
     const windowObj = sandbox;
 
-    vm.runInNewContext(appCode, sandbox);
+    // Seed user-specific fitness profile in DB settings so BMR uses persisted user settings (180cm / 21y / male)
+    await fetch(origin + '/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            fitness_profile: { height: 180, startWeight: 80, target: 72, age: 21, sex: 'male', activity: 1.55 }
+        })
+    });
+
+    vm.createContext(sandbox);
+    for (const mod of moduleCodes) {
+        vm.runInContext(mod.code, sandbox, { filename: mod.filename });
+    }
     for (const fn of (docListeners.DOMContentLoaded || [])) fn();
     windowObj.onAtomAuthSuccess({ username: 'owner' });
 
-    // Wait for pullAllRemote promise chain to settle against local HTTP SQLite server
-    await new Promise(r => setTimeout(r, 150));
+    // Wait for pullAllRemote + syncRemoteSettings promise chain to settle against local HTTP SQLite server
+    await new Promise(r => setTimeout(r, 200));
 
     const workoutHtml = getEl('workoutBurnContainer').innerHTML;
     const mealHtml = getEl('mealIntakeContainer').innerHTML;
@@ -541,5 +568,49 @@ test('app.js end-to-end sync renders Apple Health + workout burn in workoutBurnC
     assert.equal(dbRows[0].burn_calories, 118);
     assert.equal(dbRows[0].steps, 3461);
     assert.equal(JSON.parse(dbRows[0].meals).length, 1);
+
+    // Verify self-consistent energy formula:
+    // Weight is 78.0 -> BMR = Math.round(10*78 + 6.25*180 - 5*21 + 5) = 1805
+    // With Apple Health synced (118) + workout (500) => totalBurn = 618, neat = 0, totalExp = 1805 + 618 = 2423
+    // Intake = 560 (< 600 partial threshold) => calorieAdvice must NOT emit bogus 2000+ kcal deficit warning,
+    // and ebTodayDeficit must equal -(2423 - 560) = -1863 kcal matching ebFormulaNote.
+    assert.equal(getEl('ebTodayBmr').textContent, '1805 kcal');
+    assert.equal(getEl('ebTodayDeficit').textContent, '-1863 kcal');
+    assert.ok(getEl('ebFormulaNote').textContent.includes('2423'), 'Formula note must show exact totalExp 2423');
+    assert.ok(!getEl('calorieAdvice').textContent.includes('2139'), 'Partial meal (<600 kcal) must not trigger bogus 2000+ deficit warning');
+    assert.ok(getEl('calorieAdvice').textContent.includes('1805 kcal'), 'Top advice BMR must match ebTodayBmr (1805 kcal)');
+
+    // Adding a second meal pushes today's intake >= 600 (560 + 440 = 1000 kcal), unifying top advice & energy panel
+    windowObj.handleMealScanResult({
+        summary: '晚餐三文鱼沙拉',
+        total_calories: 440,
+        macros: { protein: 32, carbs: 24, fat: 18 },
+        items: [{ name: '三文鱼', portion: '150g', grams: 150, calories: 300 }],
+        advice: 'ok'
+    });
+    await new Promise(r => setTimeout(r, 100));
+
+    assert.equal(getEl('ebTodayIntake').textContent, '1000 kcal');
+    assert.equal(getEl('ebTodayDeficit').textContent, '-1423 kcal');
+    assert.ok(getEl('calorieAdvice').textContent.includes('1423 kcal'), 'Full-day advice deficit (1423) must match energy balance (2423 - 1000)');
+});
+
+test('Apple Health shortcut tolerates text/plain body, camelCase/Chinese keys, and localized dates', async () => {
+    const res = await fetch(`${origin}/api/shortcut/health?token=${TEST_INGEST_TOKEN}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        body: JSON.stringify({
+            date: '2026年11月14日 22:15',
+            activeCalories: '412.6 kcal',
+            stepCount: '8,350',
+            exerciseMinutes: 35
+        })
+    }).then(r => r.json());
+
+    assert.equal(res.success, true);
+    assert.equal(res.date, '2026-11-14');
+    assert.equal(res.burn_calories, 413);
+    assert.equal(res.steps, 8350);
+    assert.equal(res.duration, 35);
 });
 
