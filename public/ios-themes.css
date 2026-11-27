@@ -1367,12 +1367,17 @@ html[data-atom-theme="kitty"] .large-progress.sage-bar span {
   background: linear-gradient(90deg, #4a7ec7 0%, #6ea2e5 76%, #e2646f 100%) !important;
 }
 .task-row.done .check-btn,
+.task-row.done .check-btn.checked,
 .check-btn.checked,
 .habit-check.checked,
 .daily-habit.done .habit-check {
   background: var(--atom-accent) !important;
   border-color: var(--atom-accent) !important;
   color: var(--atom-accent-ink) !important;
+}
+.task-row.done {
+  background: var(--atom-accent-soft) !important;
+  border-color: var(--atom-border) !important;
 }
 .task-status-chip.chip-done,
 .task-status-chip.chip-quick-skip,
@@ -1700,6 +1705,95 @@ html[data-atom-theme="kitty"] .annual-card .rating-bar:last-child span {
   background: var(--atom-glass-soft) !important;
   border-color: var(--atom-border) !important;
   color: var(--atom-ink) !important;
+}
+
+/* -------------------------------------------------------------------------
+   9.4 日程单日双栏视图（迷你日历 + 当日时间流面板）全主题精修
+   ------------------------------------------------------------------------- */
+.day-view-topbar {
+  border-bottom-color: var(--atom-border) !important;
+}
+.cal-back-btn {
+  background: var(--atom-glass) !important;
+  color: var(--atom-ink) !important;
+  border-color: var(--atom-border) !important;
+  border-radius: 12px !important;
+}
+.cal-back-btn:hover {
+  background: var(--atom-glass-strong) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+.cal-mode-btn {
+  color: var(--atom-ink-sub) !important;
+  border-radius: 8px !important;
+}
+.cal-mode-btn.active,
+.cal-mode-btn.active svg {
+  color: var(--atom-accent-ink) !important;
+  stroke: currentColor !important;
+}
+.day-stat-badge {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+}
+.mini-cal-box {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 18px !important;
+}
+.mini-cell {
+  color: var(--atom-ink) !important;
+  border-radius: 8px !important;
+  transition: transform 0.24s var(--spring-bounce), background 0.18s ease !important;
+}
+.mini-cell:hover {
+  background: var(--atom-accent-soft) !important;
+  transform: scale(1.06);
+}
+.mini-cell.other {
+  color: var(--atom-ink-mute) !important;
+  opacity: 0.45;
+}
+.mini-cell.selected {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+}
+.mini-cell.selected .mini-dot {
+  background: var(--atom-accent-ink) !important;
+}
+.mini-dot {
+  background: var(--atom-accent) !important;
+}
+.mini-cal-hint {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 12px !important;
+  color: var(--atom-ink-sub) !important;
+}
+.day-view-content {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 18px !important;
+  padding: 16px 18px !important;
+  color: var(--atom-ink) !important;
+}
+.day-agenda-header {
+  border-bottom-color: var(--atom-border) !important;
+}
+.agenda-subtitle {
+  color: var(--atom-ink-sub) !important;
+}
+.agenda-progress {
+  color: var(--atom-accent) !important;
+}
+.day-tasks-stream .task-row {
+  border: 1px solid transparent;
+}
+.day-tasks-stream .task-title {
+  color: var(--atom-ink) !important;
+}
+.day-tasks-stream .task-row.done .task-title {
+  color: var(--atom-ink-mute) !important;
 }
 
 /* -------------------------------------------------------------------------
