@@ -1528,6 +1528,181 @@ html[data-atom-theme="kitty"] #ebTodayIntake {
 }
 
 /* -------------------------------------------------------------------------
+   9.3 书影音、时光档案、待买清单、日程折叠组与语言切换全主题统一
+   ------------------------------------------------------------------------- */
+/* 书影音：年度评分分布卡（彻底修复浅色模式下白字白条隐身问题） */
+.annual-card {
+  background: var(--atom-glass) !important;
+  color: var(--atom-ink) !important;
+}
+.annual-card h2,
+.annual-card .rating-bar b {
+  color: var(--atom-ink) !important;
+  font-variant-numeric: tabular-nums;
+}
+.annual-card .mini-note,
+.annual-card .rating-bar small {
+  color: var(--atom-ink-sub) !important;
+}
+.annual-card .rating-bar span {
+  background: var(--atom-accent) !important;
+  border-radius: 10px 10px 4px 4px !important;
+  min-height: 6px;
+  transition: height 0.5s var(--spring-bounce), transform 0.3s var(--spring-bounce);
+}
+.annual-card .rating-bar:hover span {
+  transform: scaleY(1.06);
+  transform-origin: bottom;
+}
+html[data-atom-theme="kitty"] .annual-card .rating-bar:last-child span {
+  background: linear-gradient(180deg, #e2646f 0%, #4a7ec7 100%) !important;
+}
+
+/* 书影音：封面墙、星级、状态下拉与视图切换 */
+.view-toggle {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+}
+.view-toggle button:not(.active) {
+  color: var(--atom-ink-sub) !important;
+}
+.media-cover {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  color: var(--atom-accent) !important;
+  box-shadow: var(--atom-shadow) !important;
+  transition: transform 0.36s var(--spring-bounce), box-shadow 0.28s ease !important;
+}
+.media-card:hover .media-cover {
+  transform: translateY(-4px) scale(1.02);
+}
+.media-card h3 {
+  color: var(--atom-ink) !important;
+}
+.media-review,
+.media-meta,
+.media-type-tag {
+  color: var(--atom-ink-sub) !important;
+}
+.media-status-select {
+  background: var(--atom-glass-soft) !important;
+  color: var(--atom-ink) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+.media-status-select:hover,
+.media-status-select:focus {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+  border-color: var(--atom-accent) !important;
+}
+.star-btn {
+  color: var(--atom-border-strong) !important;
+}
+.star-btn.active,
+.stars {
+  color: var(--atom-accent) !important;
+}
+.media-delete {
+  background: var(--atom-glass-strong) !important;
+  color: var(--atom-ink-sub) !important;
+  border: 1px solid var(--atom-border) !important;
+}
+.media-list .media-card {
+  border-bottom-color: var(--atom-border) !important;
+}
+.cover-upload span {
+  background: var(--atom-glass-soft) !important;
+  border-color: var(--atom-border-strong) !important;
+  color: var(--atom-ink-sub) !important;
+}
+
+/* 时光档案 & 日程日期折叠组 & 待买清单：彻底消除暗黑模式刺眼米白条 */
+.date-group,
+.archive-day {
+  background: var(--atom-glass) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 18px !important;
+  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: var(--atom-specular), var(--atom-shadow) !important;
+}
+.date-group summary,
+.archive-day summary {
+  background: var(--atom-glass-soft) !important;
+  color: var(--atom-ink) !important;
+  border-bottom: 1px solid var(--atom-border);
+  transition: background 0.2s ease;
+}
+.date-group:not([open]) summary,
+.archive-day:not([open]) summary {
+  border-bottom-color: transparent;
+}
+.date-group summary strong,
+.archive-day summary strong {
+  color: var(--atom-ink) !important;
+}
+.date-group summary span,
+.archive-day summary span {
+  color: var(--atom-ink-sub) !important;
+}
+.archive-record,
+.shopping-row,
+.timeline-item,
+.record-row {
+  border-bottom-color: var(--atom-border) !important;
+}
+.archive-record strong,
+.shopping-main strong,
+.shopping-price strong {
+  color: var(--atom-ink) !important;
+}
+.archive-record small,
+.shopping-main small,
+.shopping-price small {
+  color: var(--atom-ink-sub) !important;
+}
+.type-tag,
+.list-tag {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+  border: 1px solid var(--atom-border);
+}
+.filter-chips button:not(.active) {
+  background: var(--atom-glass) !important;
+  color: var(--atom-ink-sub) !important;
+  border-color: var(--atom-border) !important;
+}
+.filter-chips button:not(.active):hover {
+  color: var(--atom-ink) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+
+/* 语言切换胶囊（修复暗黑模式白底白字） */
+.lang-switch button {
+  color: var(--atom-ink-sub) !important;
+  border-radius: 999px !important;
+  padding: 2px 8px !important;
+}
+.lang-switch button.active {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+}
+
+/* 通用记录图标与分段控件统一 */
+.record-icon {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+}
+.segmented {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+}
+.anniv-card {
+  background: var(--atom-glass-soft) !important;
+  border-color: var(--atom-border) !important;
+  color: var(--atom-ink) !important;
+}
+
+/* -------------------------------------------------------------------------
    9.5 「晴空 Kitty」专属克制樱桃红微点缀（约 5% 视觉权重，呼应红色蝴蝶结）
    ------------------------------------------------------------------------- */
 html[data-atom-theme="kitty"] .nav-item.active {
