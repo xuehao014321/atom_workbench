@@ -500,6 +500,188 @@ router.get('/widget', async (req, res) => {
     }
 });
 
+// iOS 桌面小组件一键交互写回接口（方案 A：Scriptable 分区点击 → 通用快捷指令「日常集打卡」→ 实时同步到 SQLite）
+router.post('/widget-action', async (req, res) => {
+    if (!requireIngestToken(req, res)) return;
+    try {
+        const targetDb = dependencies.widgetDb || require('../config/db').db;
+        const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
+            targetDb.get(sql, params, (err, row) => (err ? reject(err) : resolve(row || null)));
+        });
+        const dbRun = (sql, params = []) => new Promise((resolve, reject) => {
+            targetDb.run(sql, params, function (err) {
+                if (err) reject(err);
+                else resolve({ changes: this.changes, lastID: this.lastID });
+            });
+        });
+
+        const rawBody = req.body;
+        const body = (rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)) ? rawBody : {};
+        let action = String(body.action || req.query?.action || '').trim().toLowerCase();
+        let id = String(body.id ?? req.query?.id ?? '').trim();
+        const rawCommand = typeof rawBody === 'string'
+            ? rawBody.trim()
+            : String(body.command || body.text || req.query?.command || '').trim();
+
+        if (!action && rawCommand) {
+            const sepIdx = rawCommand.indexOf(':');
+            if (sepIdx > 0) {
+                action = rawCommand.slice(0, sepIdx).trim().toLowerCase();
+                id = rawCommand.slice(sepIdx + 1).trim();
+            } else {
+                action = rawCommand.toLowerCase();
+            }
+        }
+
+        const date = normalizeShortcutDate(body.date || req.query?.date);
+
+        if (action === 'toggle_task') {
+            if (!id) return res.status(400).json({ success: false, error: '缺少任务 ID' });
+            const task = await dbGet(
+                `SELECT id, title, date, done, status FROM planner_tasks WHERE id = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+                [id]
+            );
+            if (!task) return res.status(404).json({ success: false, error: '未找到对应日程' });
+            const currentDone = Number(task.done) === 1 || task.status === 'done';
+            const nextDone = !currentDone;
+            await dbRun(
+                `UPDATE planner_tasks SET done = ?, status = ? WHERE id = ?`,
+                [nextDone ? 1 : 0, nextDone ? 'done' : 'pending', task.id]
+            );
+            return res.json({
+                success: true,
+                action: 'toggle_task',
+                id: task.id,
+                title: task.title,
+                date: task.date || date,
+                done: nextDone,
+                status: nextDone ? 'done' : 'pending',
+                message: nextDone ? `✓ 已完成「${task.title}」` : `↺ 已恢复待办「${task.title}」`
+            });
+        }
+
+        if (action === 'add_water') {
+            let habit = null;
+            if (id && id !== 'water' && !/^\d+(\.\d+)?$/.test(id)) {
+                habit = await dbGet(
+                    `SELECT id, name, mode, target, unit FROM habits WHERE id = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+                    [id]
+                );
+            }
+            if (!habit) {
+                habit = await dbGet(
+                    `SELECT id, name, mode, target, unit FROM habits WHERE name LIKE '%水%' AND (deleted_at IS NULL OR deleted_at = '') ORDER BY COALESCE(order_idx, 999) ASC, id ASC LIMIT 1`
+                );
+            }
+            if (!habit) {
+                return res.status(404).json({ success: false, error: '未找到喝水习惯，请先在日常集添加名称含「水」的习惯' });
+            }
+            const target = Number(habit.target) || 2000;
+            let step = target >= 100 ? 250 : 1;
+            const explicitDelta = Number(body.delta ?? req.query?.delta);
+            if (Number.isFinite(explicitDelta) && explicitDelta > 0) {
+                step = explicitDelta;
+            } else if (/^\d+(\.\d+)?$/.test(id) && Number(id) > 0) {
+                step = Number(id);
+            }
+
+            const existing = await dbGet(
+                `SELECT id, value, done FROM habit_logs WHERE habit_id = ? AND date = ? AND (deleted_at IS NULL OR deleted_at = '') LIMIT 1`,
+                [habit.id, date]
+            );
+            const nextVal = (existing ? (Number(existing.value) || 0) : 0) + step;
+            const nextDone = nextVal >= target ? 1 : 0;
+            if (existing) {
+                await dbRun(
+                    `UPDATE habit_logs SET value = ?, done = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+                    [nextVal, nextDone, existing.id]
+                );
+            } else {
+                const logId = `hlog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                await dbRun(
+                    `INSERT INTO habit_logs (id, habit_id, date, value, done, deleted_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, CURRENT_TIMESTAMP)`,
+                    [logId, habit.id, date, nextVal, nextDone]
+                );
+            }
+            return res.json({
+                success: true,
+                action: 'add_water',
+                id: habit.id,
+                name: habit.name,
+                date,
+                delta: step,
+                value: nextVal,
+                target,
+                done: Boolean(nextDone),
+                message: `💧 ${habit.name} +${step}（${nextVal}/${target}${habit.unit ? ' ' + habit.unit : ''}）`
+            });
+        }
+
+        if (action === 'toggle_habit') {
+            if (!id) return res.status(400).json({ success: false, error: '缺少习惯 ID' });
+            const habit = await dbGet(
+                `SELECT id, name, mode, target, unit FROM habits WHERE id = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+                [id]
+            );
+            if (!habit) return res.status(404).json({ success: false, error: '未找到对应习惯' });
+            const target = Number(habit.target) || 1;
+            const isCounter = habit.mode === 'counter' || target > 1;
+            const existing = await dbGet(
+                `SELECT id, value, done FROM habit_logs WHERE habit_id = ? AND date = ? AND (deleted_at IS NULL OR deleted_at = '') LIMIT 1`,
+                [habit.id, date]
+            );
+            const curVal = existing ? (Number(existing.value) || 0) : 0;
+            const curDone = Boolean(existing && (Number(existing.done) === 1 || curVal >= target));
+
+            let nextVal;
+            let nextDone;
+            if (isCounter) {
+                if (curVal >= target) {
+                    nextVal = 0;
+                    nextDone = 0;
+                } else {
+                    nextVal = Math.min(target, curVal + 1);
+                    nextDone = nextVal >= target ? 1 : 0;
+                }
+            } else {
+                nextDone = curDone ? 0 : 1;
+                nextVal = nextDone ? target : 0;
+            }
+
+            if (existing) {
+                await dbRun(
+                    `UPDATE habit_logs SET value = ?, done = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+                    [nextVal, nextDone, existing.id]
+                );
+            } else {
+                const logId = `hlog_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                await dbRun(
+                    `INSERT INTO habit_logs (id, habit_id, date, value, done, deleted_at, updated_at) VALUES (?, ?, ?, ?, ?, NULL, CURRENT_TIMESTAMP)`,
+                    [logId, habit.id, date, nextVal, nextDone]
+                );
+            }
+            return res.json({
+                success: true,
+                action: 'toggle_habit',
+                id: habit.id,
+                name: habit.name,
+                date,
+                value: nextVal,
+                target,
+                done: Boolean(nextDone),
+                message: nextDone ? `✓ ${habit.name} 已打卡` : `${habit.name} 进度 ${nextVal}/${target}`
+            });
+        }
+
+        return res.status(400).json({
+            success: false,
+            error: '不支持的操作类型，仅支持 toggle_task / add_water / toggle_habit'
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 return router;
 }
 module.exports = createShortcutRouter();

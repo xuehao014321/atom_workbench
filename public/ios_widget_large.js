@@ -1,6 +1,6 @@
 /**
  * =========================================================================
- * 日常集 (ATOMIC LIFE) · iOS 桌面小组件 (Scriptable v2.0)
+ * 日常集 (ATOMIC LIFE) · iOS 桌面小组件 (Scriptable v2.1 交互版)
  * =========================================================================
  * 审美规范：高级极简 + 温润 Q 弹圆润字感 (SF Rounded + Ceramic / Obsidian Adaptive)
  *
@@ -8,12 +8,23 @@
  *   1. 【推荐】桌面长按 Scriptable 小组件 → 编辑小组件 → Parameter 粘贴你的 FINANCE_INGEST_TOKEN
  *   2. 或在下方 WIDGET_TOKEN 填入你的 FINANCE_INGEST_TOKEN 后保存脚本
  *
+ * 桌面分区交互（配合 1 个名为「日常集打卡」的 iOS 快捷指令）：
+ *   - 轻点任意日程卡片 → 直接勾选完成 / 取消完成并同步服务器
+ *   - 轻点「💧 喝水」胶囊 → 自动 +250ml（或 +1杯）并刷新进度条
+ *   - 轻点任意习惯胶囊 → 直接打卡 / +1 计数
+ *   - 轻点顶部「日常集 ↗」或底部状态条 → 直接打开日常集
+ *
  * 支持尺寸：大号 (4×4 Large，推荐) / 中号 (4×2 Medium) 自动适配
  * =========================================================================
  */
 
 const SERVER_URL = "https://your-atom-server.example.com";
 const WIDGET_TOKEN = "请填入你的FINANCE_INGEST_TOKEN";
+const SHORTCUT_NAME = "日常集打卡";
+
+function buildActionUrl(command) {
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT_NAME)}&input=text&text=${encodeURIComponent(command)}`;
+}
 
 // 自适应昼夜双色板：浅色温润陶瓷纸感，深色邃黑磨砂玻璃感
 const PALETTE = {
@@ -216,6 +227,7 @@ function renderHeader(widget, fitness, tasks) {
   const header = widget.addStack();
   header.layoutHorizontally();
   header.centerAlignContent();
+  header.url = SERVER_URL;
 
   // 圆润数字日期
   const dayNum = header.addText(String(now.getDate()).padStart(2, "0"));
@@ -241,7 +253,7 @@ function renderHeader(widget, fitness, tasks) {
   brandBadge.backgroundColor = PALETTE.coralTint;
   brandBadge.cornerRadius = 6;
   brandBadge.setPadding(1.5, 5, 1.5, 5);
-  const brandLabel = brandBadge.addText("日常集");
+  const brandLabel = brandBadge.addText("日常集 ↗");
   brandLabel.font = Font.boldRoundedSystemFont(8.5);
   brandLabel.textColor = PALETTE.coral;
 
@@ -285,6 +297,9 @@ function renderTimelineCard(container, task, isCurrentFocus) {
   card.borderColor = isCurrentFocus ? PALETTE.coral : PALETTE.border;
   card.setPadding(7, 9, 7, 9);
   card.spacing = 7;
+  if (task && task.id) {
+    card.url = buildActionUrl(`toggle_task:${task.id}`);
+  }
 
   // 状态圆点（Q 弹极简信号灯）
   const dot = card.addStack();
@@ -312,6 +327,12 @@ function renderTimelineCard(container, task, isCurrentFocus) {
   subText.lineLimit = 1;
 
   card.addSpacer();
+
+  const checkMark = card.addText(task.done ? "✓" : "○");
+  checkMark.font = Font.boldRoundedSystemFont(10.5);
+  checkMark.textColor = task.done
+    ? PALETTE.mint
+    : (isCurrentFocus ? PALETTE.coral : PALETTE.inkMute);
 }
 
 function renderWaterCapsule(container, waterHabit) {
@@ -327,6 +348,7 @@ function renderWaterCapsule(container, waterHabit) {
   card.borderColor = PALETTE.border;
   card.setPadding(8, 10, 8, 10);
   card.spacing = 6;
+  card.url = buildActionUrl(`add_water:${waterHabit && waterHabit.id ? waterHabit.id : "water"}`);
 
   const top = card.addStack();
   top.layoutHorizontally();
@@ -340,7 +362,7 @@ function renderWaterCapsule(container, waterHabit) {
   valBadge.backgroundColor = PALETTE.aquaTint;
   valBadge.cornerRadius = 7;
   valBadge.setPadding(1.5, 5.5, 1.5, 5.5);
-  const valTxt = valBadge.addText(`${cur}/${tgt}`);
+  const valTxt = valBadge.addText(`${cur}/${tgt} +`);
   valTxt.font = Font.boldRoundedSystemFont(8.5);
   valTxt.textColor = PALETTE.aqua;
 
@@ -383,6 +405,9 @@ function renderHabitPill(container, habit) {
   card.borderColor = PALETTE.border;
   card.setPadding(6, 9, 6, 9);
   card.spacing = 5;
+  if (habit && habit.id) {
+    card.url = buildActionUrl(`toggle_habit:${habit.id}`);
+  }
 
   const icon = card.addText(habit.icon || "✨");
   icon.font = Font.systemFont(11);
@@ -415,20 +440,27 @@ function renderFooterPulse(container, fitness) {
   card.borderColor = PALETTE.border;
   card.setPadding(6, 9, 6, 9);
   card.spacing = 6;
+  card.url = SERVER_URL;
 
   const isNight = hr >= 22 || hr < 5;
   const emoji = card.addText(isNight ? "🌙" : (fitness.synced ? "🍏" : "✨"));
   emoji.font = Font.systemFont(11);
 
-  let msg = "Apple Health 已同步";
+  let msg = "打开日常集";
   if (isNight) msg = "23:30 前入睡 · 好梦";
-  else if (!fitness.synced) msg = "打开微信/充电自动同步健康";
-  else if (fitness.duration > 0) msg = `今日运动 ${fitness.duration} 分钟`;
+  else if (fitness.duration > 0) msg = `运动 ${fitness.duration}m · 打开`;
+  else if (fitness.synced) msg = "健康已同步 · 打开";
 
   const txt = card.addText(msg);
   txt.font = Font.mediumRoundedSystemFont(9);
   txt.textColor = PALETTE.inkSub;
   txt.lineLimit = 1;
+
+  card.addSpacer();
+
+  const openArrow = card.addText("↗");
+  openArrow.font = Font.boldRoundedSystemFont(9.5);
+  openArrow.textColor = PALETTE.inkMute;
 }
 
 function renderMediumBody(widget, tasks, waterHabit, normalHabits) {

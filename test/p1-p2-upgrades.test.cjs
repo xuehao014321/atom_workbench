@@ -465,7 +465,103 @@ test('iOS Widget endpoint (/api/shortcut/widget) requires ingest token and retur
         const widgetSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'ios_widget_large.js'), 'utf-8');
         assert.match(widgetSrc, /https:\/\/xbg\.fitnoteai\.cn/);
         assert.match(widgetSrc, /\/api\/shortcut\/widget/);
+        assert.match(widgetSrc, /shortcuts:\/\/run-shortcut\?name=/);
+        assert.match(widgetSrc, /toggle_task:/);
+        assert.match(widgetSrc, /add_water:/);
+        assert.match(widgetSrc, /toggle_habit:/);
         assert.doesNotMatch(widgetSrc, /8\.133\.187\.181:3002/);
+    } finally {
+        if (prevToken === undefined) delete process.env.FINANCE_INGEST_TOKEN;
+        else process.env.FINANCE_INGEST_TOKEN = prevToken;
+    }
+});
+
+test('iOS Widget interactive action endpoint (/api/shortcut/widget-action) toggles tasks, adds water, and checks habits', async () => {
+    const prevToken = process.env.FINANCE_INGEST_TOKEN;
+    process.env.FINANCE_INGEST_TOKEN = 'widget-action-token-2026';
+    try {
+        const unauth = await fetch(`${origin}/api/shortcut/widget-action`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: 'toggle_task:w-task-1'
+        });
+        assert.equal(unauth.status, 401);
+
+        await runSql(
+            rawDb,
+            `INSERT OR REPLACE INTO habits (id, name, mode, target, unit, icon, order_idx, deleted_at)
+             VALUES ('w-habit-water', '每日喝水', 'counter', 2000, 'ml', '💧', 1, NULL)`
+        );
+        await runSql(
+            rawDb,
+            `INSERT OR REPLACE INTO habits (id, name, mode, target, unit, icon, order_idx, deleted_at)
+             VALUES ('w-habit-read', '晚间阅读', 'check', 1, '次', '📚', 2, NULL)`
+        );
+
+        // 1. Plain-text command toggle_task: 0 -> 1 -> 0
+        const t1 = await fetch(`${origin}/api/shortcut/widget-action`, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer widget-action-token-2026',
+                'Content-Type': 'text/plain'
+            },
+            body: 'toggle_task:w-task-1'
+        });
+        assert.equal(t1.status, 200);
+        const t1Body = await t1.json();
+        assert.equal(t1Body.success, true);
+        assert.equal(t1Body.done, true);
+
+        const t2 = await fetch(`${origin}/api/shortcut/widget-action`, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer widget-action-token-2026',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ command: 'toggle_task:w-task-1' })
+        });
+        const t2Body = await t2.json();
+        assert.equal(t2Body.done, false);
+
+        // 2. add_water increments ml habit by 250 and reflects in GET /api/shortcut/widget
+        const w1 = await fetch(`${origin}/api/shortcut/widget-action?date=2026-11-26`, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer widget-action-token-2026',
+                'Content-Type': 'text/plain'
+            },
+            body: 'add_water:w-habit-water'
+        });
+        assert.equal(w1.status, 200);
+        const w1Body = await w1.json();
+        assert.equal(w1Body.success, true);
+        assert.equal(w1Body.delta, 250);
+        assert.equal(w1Body.value, 250);
+
+        // 3. toggle_habit toggles check habit on and off
+        const h1 = await fetch(`${origin}/api/shortcut/widget-action?date=2026-11-26`, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer widget-action-token-2026',
+                'Content-Type': 'text/plain'
+            },
+            body: 'toggle_habit:w-habit-read'
+        });
+        assert.equal(h1.status, 200);
+        const h1Body = await h1.json();
+        assert.equal(h1Body.success, true);
+        assert.equal(h1Body.done, true);
+        assert.equal(h1Body.value, 1);
+
+        // Verify GET /api/shortcut/widget reflects updated water & habit state
+        const snap = await fetch(`${origin}/api/shortcut/widget?date=2026-11-26`, {
+            headers: { 'Authorization': 'Bearer widget-action-token-2026' }
+        });
+        const snapBody = await snap.json();
+        const waterRow = snapBody.habits.find(h => h.id === 'w-habit-water');
+        const readRow = snapBody.habits.find(h => h.id === 'w-habit-read');
+        assert.equal(waterRow.value, 250);
+        assert.equal(readRow.done, true);
     } finally {
         if (prevToken === undefined) delete process.env.FINANCE_INGEST_TOKEN;
         else process.env.FINANCE_INGEST_TOKEN = prevToken;
