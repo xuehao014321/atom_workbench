@@ -28,6 +28,23 @@
     let recognizedText = '';
     let currentParsedData = null;
     let voiceCommitId = null;
+    let silentWatchdog = null;
+    let gotAnyResult = false;
+    const voiceHintEl = document.querySelector('#voiceStepRecord .voice-hints span');
+    const DEFAULT_HINT_TEXT = '💡 说话内容可直接用键盘修改，桌面端也可按 Win + H 系统听写，按 Ctrl + Enter 快速解析';
+
+    function setVoiceHint(text, isWarn = false) {
+      if (!voiceHintEl) return;
+      voiceHintEl.textContent = text;
+      voiceHintEl.style.color = isWarn ? 'var(--atom-alert, #e57373)' : '';
+    }
+
+    function clearSilentWatchdog() {
+      if (silentWatchdog) {
+        clearTimeout(silentWatchdog);
+        silentWatchdog = null;
+      }
+    }
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -37,10 +54,13 @@
       recognizedText = '';
       liveTextarea.value = '';
       toParseBtn.disabled = true;
+      setVoiceHint(DEFAULT_HINT_TEXT, false);
       startRecording();
+      setTimeout(() => { try { liveTextarea.focus({ preventScroll: true }); } catch {} }, 120);
     }
 
     function closeVoiceModal() {
+      clearSilentWatchdog();
       stopRecording();
       modal.hidden = true;
     }
@@ -625,13 +645,24 @@
 
     function startRecording() {
       if (isRecording) return;
+      clearSilentWatchdog();
       if (!SpeechRecognition) {
         setMicUI(false);
         if (toggleMicBtn) toggleMicBtn.style.display = 'none';
+        setVoiceHint('当前浏览器不支持网页语音识别，可直接打字或按 Win + H 使用系统听写', true);
         return;
       }
 
+      if (recognition) {
+        try { recognition.abort(); } catch (_) {}
+        recognition = null;
+      }
+
       try {
+        gotAnyResult = false;
+        const baseText = liveTextarea.value.trim();
+        recognizedText = baseText ? `${baseText} ` : '';
+
         recognition = new SpeechRecognition();
         recognition.lang = 'zh-CN';
         recognition.continuous = true;
@@ -640,9 +671,23 @@
         recognition.onstart = function() {
           isRecording = true;
           setMicUI(true);
+          setVoiceHint(DEFAULT_HINT_TEXT, false);
+          clearSilentWatchdog();
+          silentWatchdog = setTimeout(() => {
+            if (isRecording && !gotAnyResult) {
+              setVoiceHint('⚠️ 说话未出字？Chrome / 内置浏览器语音依赖 Google 接口（未开代理会静默无字）。现在光标已在框内，直接按 Win + H 系统听写，或换 Edge / iPhone Safari 即可秒出字！', true);
+              try { liveTextarea.focus({ preventScroll: true }); } catch {}
+            }
+          }, 6000);
+        };
+
+        recognition.onspeechstart = function() {
+          if (modalTitle) modalTitle.textContent = '已听到人声，正在转文字...';
         };
 
         recognition.onresult = function(event) {
+          gotAnyResult = true;
+          clearSilentWatchdog();
           let interim = '';
           for (let i = event.resultIndex; i < event.results.length; ++i) {
             if (event.results[i].isFinal) {
@@ -655,18 +700,31 @@
           if (full) {
             liveTextarea.value = full;
             toParseBtn.disabled = false;
+            setVoiceHint(DEFAULT_HINT_TEXT, false);
           }
         };
 
         recognition.onerror = function(event) {
           console.warn('SpeechRecognition error:', event.error);
+          clearSilentWatchdog();
+          isRecording = false;
           setMicUI(false);
-          if (event.error === 'not-allowed') {
+          const err = event.error;
+          if (err === 'not-allowed' || err === 'service-not-allowed') {
+            setVoiceHint('⚠️ 浏览器未授予麦克风或语音服务权限；请允许麦克风，或直接按 Win + H 系统听写 / 打字输入', true);
             toast('请允许浏览器麦克风权限');
+          } else if (err === 'network') {
+            setVoiceHint('⚠️ 浏览器语音接口无法连网（Chrome 依赖 Google 语音服务）。请按 Win + H 使用 Windows 听写，或改用 Edge / iPhone Safari！', true);
+            try { liveTextarea.focus({ preventScroll: true }); } catch {}
+          } else if (err === 'audio-capture') {
+            setVoiceHint('⚠️ 未检测到可用麦克风设备，请检查系统录音输入或直接打字输入', true);
+          } else if (err === 'no-speech') {
+            setVoiceHint('未检测到说话声音，可点击右下角「继续录音」重试，或按 Win + H 听写', false);
           }
         };
 
         recognition.onend = function() {
+          clearSilentWatchdog();
           isRecording = false;
           setMicUI(false);
         };
@@ -674,12 +732,16 @@
         recognition.start();
       } catch (err) {
         console.error('Failed to init SpeechRecognition:', err);
+        clearSilentWatchdog();
+        isRecording = false;
         setMicUI(false);
+        setVoiceHint('⚠️ 麦克风启动失败，请直接打字或按 Win + H 系统听写', true);
       }
     }
 
     function stopRecording() {
-      if (recognition && isRecording) {
+      clearSilentWatchdog();
+      if (recognition) {
         try { recognition.stop(); } catch(e){}
       }
       isRecording = false;
@@ -705,6 +767,15 @@
     liveTextarea.addEventListener('input', () => {
       recognizedText = liveTextarea.value;
       toParseBtn.disabled = !liveTextarea.value.trim();
+    });
+    liveTextarea.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !toParseBtn.disabled) {
+        e.preventDefault();
+        toParseBtn.click();
+      }
+    });
+    modal.addEventListener('click', e => {
+      if (e.target === modal) closeVoiceModal();
     });
 
     if (toggleMicBtn) {

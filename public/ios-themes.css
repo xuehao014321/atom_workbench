@@ -1797,6 +1797,171 @@ html[data-atom-theme="kitty"] .annual-card .rating-bar:last-child span {
 }
 
 /* -------------------------------------------------------------------------
+   9.6 AI 语音速记弹窗：桌面宽敞苹果液态玻璃 + 手机原生底部弹层
+   ------------------------------------------------------------------------- */
+#voiceModal .voice-modal-sheet {
+  max-width: 640px !important;
+  width: 100% !important;
+  padding: 26px 28px 24px !important;
+  border-radius: 28px !important;
+  background: var(--atom-glass-strong) !important;
+  backdrop-filter: blur(32px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(180%) !important;
+  border: 1px solid var(--atom-border-strong) !important;
+  box-shadow: var(--atom-specular), 0 32px 72px rgba(0, 0, 0, 0.32) !important;
+  gap: 16px;
+}
+#voiceModal .voice-sheet-head {
+  gap: 14px;
+}
+#voiceModal .voice-title-box h2 {
+  font-size: 20px !important;
+  color: var(--atom-ink) !important;
+}
+#voiceModal .voice-title-box .eyebrow {
+  display: block !important;
+  color: var(--atom-ink-sub) !important;
+  font-size: 12px !important;
+  text-transform: none !important;
+  letter-spacing: 0.02em !important;
+}
+#voiceModal .voice-pulse-ring-wrap {
+  width: 48px !important;
+  height: 48px !important;
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+}
+#voiceModal .voice-pulse-ring {
+  border-color: var(--atom-accent) !important;
+}
+#voiceModal .voice-pulse-ring-wrap.recording {
+  background: rgba(222, 85, 96, 0.16) !important;
+  color: #e55b67 !important;
+}
+#voiceModal .voice-pulse-ring-wrap.recording .voice-pulse-ring {
+  border-color: #e55b67 !important;
+}
+
+/* 彻底干掉外框白底套黑输入框的割裂感 */
+#voiceModal .voice-input-wrapper {
+  background: var(--atom-glass-soft) !important;
+  border: 1.5px solid var(--atom-border-strong) !important;
+  border-radius: 20px !important;
+  padding: 16px 18px 54px !important;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease !important;
+}
+#voiceModal .voice-input-wrapper:focus-within {
+  background: var(--atom-glass-soft) !important;
+  border-color: var(--atom-accent) !important;
+  box-shadow: 0 0 0 3px var(--atom-accent-soft) !important;
+}
+#voiceModal .voice-live-textarea {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  min-height: 158px !important;
+  max-height: 280px !important;
+  font-size: 15.5px !important;
+  line-height: 1.72 !important;
+  color: var(--atom-ink) !important;
+}
+#voiceModal .voice-live-textarea::placeholder {
+  color: var(--atom-ink-mute) !important;
+  font-size: 14px !important;
+  line-height: 1.72 !important;
+}
+#voiceModal .voice-re-mic-btn {
+  right: 14px !important;
+  bottom: 12px !important;
+  background: var(--atom-glass-strong) !important;
+  border: 1px solid var(--atom-border-strong) !important;
+  color: var(--atom-ink) !important;
+  padding: 6px 14px !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  box-shadow: var(--atom-specular);
+  transition: transform 0.3s var(--spring-bounce), border-color 0.2s ease !important;
+}
+#voiceModal .voice-re-mic-btn:hover {
+  border-color: var(--atom-accent) !important;
+  transform: scale(1.03);
+}
+#voiceModal .voice-re-mic-btn:active {
+  transform: scale(0.95);
+}
+#voiceModal #voiceMicStatusDot {
+  background: var(--atom-accent) !important;
+}
+#voiceModal .voice-re-mic-btn.recording #voiceMicStatusDot {
+  background: #e55b67 !important;
+}
+#voiceModal .voice-hints {
+  margin-top: 10px !important;
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+  color: var(--atom-ink-sub) !important;
+}
+#voiceModal .voice-sheet-actions {
+  background: transparent !important;
+  border-top: 1px solid var(--atom-border) !important;
+  padding-top: 14px !important;
+  margin-top: 12px !important;
+}
+#voiceModal #voiceCommitBtn {
+  background: var(--atom-accent) !important;
+  border-color: transparent !important;
+  color: var(--atom-accent-ink) !important;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.30) !important;
+}
+#voiceModal .voice-confirm-card {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 18px !important;
+  padding: 16px 18px !important;
+}
+#voiceModal .voice-confirm-badge {
+  color: var(--atom-accent) !important;
+}
+#voiceModal .voice-field-item input,
+#voiceModal .voice-field-item select {
+  background: var(--atom-glass) !important;
+  border-color: var(--atom-border-strong) !important;
+  color: var(--atom-ink) !important;
+  border-radius: 10px !important;
+  padding: 8px 11px !important;
+}
+#voiceModal .voice-del-item-btn {
+  background: var(--atom-glass) !important;
+  border: 1px solid var(--atom-border) !important;
+  color: var(--atom-ink-sub) !important;
+  border-radius: 8px !important;
+  padding: 3px 9px !important;
+  font-size: 11.5px !important;
+}
+
+/* 手机端自动变为贴底原生 iOS 语音面板 */
+@media (max-width: 768px) {
+  #voiceModal.voice-modal-backdrop {
+    align-items: flex-end !important;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom)) !important;
+  }
+  #voiceModal .voice-modal-sheet {
+    max-width: 100% !important;
+    max-height: 86vh !important;
+    border-radius: 26px !important;
+    padding: 20px 18px 18px !important;
+  }
+  #voiceModal .voice-live-textarea {
+    min-height: 120px !important;
+    font-size: 16px !important;
+  }
+  #voiceModal .voice-sheet-actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+/* -------------------------------------------------------------------------
    9.5 「晴空 Kitty」专属克制樱桃红微点缀（约 5% 视觉权重，呼应红色蝴蝶结）
    ------------------------------------------------------------------------- */
 html[data-atom-theme="kitty"] .nav-item.active {
