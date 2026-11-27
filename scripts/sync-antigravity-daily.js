@@ -164,6 +164,7 @@ function parseCliArgs(argv) {
     const opts = {
         url: process.env.ATOM_AI_SYNC_URL || DEFAULT_ENDPOINT,
         token: loadEnvToken(),
+        explicitToken: false,
         brainDir: process.env.ANTIGRAVITY_BRAIN_DIR || DEFAULT_BRAIN_DIR,
         stateFile: path.join(DEFAULT_STATE_DIR, 'state.json'),
         summarizeToday: false,
@@ -175,7 +176,7 @@ function parseCliArgs(argv) {
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === '--url' && argv[i + 1]) opts.url = argv[++i];
-        else if (a === '--token' && argv[i + 1]) opts.token = argv[++i];
+        else if (a === '--token' && argv[i + 1]) { opts.token = argv[++i]; opts.explicitToken = true; }
         else if (a === '--brain-dir' && argv[i + 1]) opts.brainDir = argv[++i];
         else if (a === '--summarize-today') opts.summarizeToday = true;
         else if (a === '--force') opts.forceSummarize = true;
@@ -219,7 +220,8 @@ async function runSync(opts) {
         return { success: true, skipped: true, reason: 'no_changes', totalFound: sessions.length };
     }
 
-    if (!opts.token) {
+    const activeToken = opts.explicitToken ? opts.token : (loadEnvToken() || opts.token);
+    if (!activeToken) {
         throw new Error('未配置 FINANCE_INGEST_TOKEN：请在 .env 中设置或通过 --token 传入');
     }
 
@@ -228,7 +230,7 @@ async function runSync(opts) {
         summarize_today: opts.summarizeToday,
         force_summarize: opts.forceSummarize
     };
-    const res = await postJson(opts.url, opts.token, payload);
+    const res = await postJson(opts.url, activeToken, payload);
 
     fs.mkdirSync(path.dirname(opts.stateFile), { recursive: true });
     const nextHashes = { ...prevHashes };

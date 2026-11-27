@@ -50,8 +50,9 @@ async function forEachTenant(work, deps = {}) {
             const res = await dbContext.run(ctx, () => work(ctx));
             results.push({ user: ctx.user?.username || 'owner', ok: true, result: res });
         } catch (err) {
-            console.warn(`[Scheduler] Tenant job failed (${ctx.user?.username || 'unknown'}):`, err.message);
-            results.push({ user: ctx.user?.username || 'unknown', ok: false, error: err.message });
+            const errMsg = err?.message || err?.responseText || err?.code || String(err);
+            console.warn(`[Scheduler] Tenant job failed (${ctx.user?.username || 'unknown'}):`, errMsg);
+            results.push({ user: ctx.user?.username || 'unknown', ok: false, error: errMsg });
         }
     }
     return results;
@@ -211,6 +212,39 @@ async function runSundayWeeklyReviewJob(now = new Date(), deps = {}) {
     }, deps);
 }
 
+async function runHealthSyncWatchdog(now = new Date(), deps = {}) {
+    const tz = deps.timeZone || ATOM_TIMEZONE;
+    const notify = deps.sendPushNotification || sendPushNotification;
+    const { dateStr: todayStr } = getZonedDateTime(now, tz);
+
+    return forEachTenant(async (ctx) => {
+        // Apple Health 快捷指令目前默认写入工作台主账号，仅对主账号触发防断联提醒
+        if (ctx.user && !ctx.user.isOwner && !ctx.user.is_owner) {
+            return { skipped: true, reason: 'sub_user' };
+        }
+        const rows = await allSql(
+            ctx.db,
+            `SELECT steps, burn_calories, note FROM fitness_logs WHERE date = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+            [todayStr]
+        );
+        const hasSynced = rows.some(r =>
+            Number(r.steps) > 0 ||
+            Number(r.burn_calories) > 0 ||
+            String(r.note || '').includes('Apple Health')
+        );
+        if (hasSynced) {
+            return { synced: true, reminded: false };
+        }
+        await notify(
+            '🍎 今日 Apple Health 尚未同步',
+            `截至今晚 (${todayStr}) 尚未收到 iPhone 健康数据。请解锁手机后运行一次「Apple Health 健康同步」快捷指令，避免今天步数与消耗漏记。`,
+            APP_URL,
+            ctx.db
+        );
+        return { synced: false, reminded: true };
+    }, deps);
+}
+
 function initScheduler() {
     const cronOpts = { timezone: ATOM_TIMEZONE };
 
@@ -236,7 +270,10 @@ function initScheduler() {
     // 7. Every Sunday 21:00 UTC+8: Weekly Review Card generation & push (all tenants)
     cron.schedule('0 21 * * 0', () => { runSundayWeeklyReviewJob(); }, cronOpts);
 
-    console.log(`Task schedulers initialized [${ATOM_TIMEZONE}] (1-min alerts, 09:00 briefing, 20:00 habits, 2h email sync, AI daily brief, 03:30 14-day cold backup, Sun 21:00 weekly review).`);
+    // 8. Daily 21:30 UTC+8: Apple Health sync watchdog (owner account)
+    cron.schedule('30 21 * * *', () => { runHealthSyncWatchdog(); }, cronOpts);
+
+    console.log(`Task schedulers initialized [${ATOM_TIMEZONE}] (1-min alerts, 09:00 briefing, 20:00 habits, 21:30 health watchdog, 2h email sync, AI daily brief, 03:30 14-day cold backup, Sun 21:00 weekly review).`);
 }
 
 module.exports = {
@@ -249,5 +286,6 @@ module.exports = {
     runAiDailyBriefJob,
     runDailyBackupJob,
     runSundayWeeklyReviewJob,
+    runHealthSyncWatchdog,
     initScheduler
 };

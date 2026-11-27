@@ -1106,7 +1106,8 @@
     const isSubj=d.skip_type==='subjective';
     const overdue=!d.done&&!isSkipped&&record.date<isoDate();
     const title=record.sample?(LANG==='en'&&d.titleEn?d.titleEn:localizedHtml(d.title)):userHtml(d.title);
-    const note=record.sample?localizedHtml(d.note||''):userHtml(d.note||'');
+    const isAiBrief=d.list==='AI日报'||d.category==='AI日报';
+    const note=isAiBrief?'':(record.sample?localizedHtml(d.note||''):userHtml(d.note||''));
     const rowCls=`task-row ${d.done?'done':''} ${isSkipped?`skipped ${isSubj?'skipped-subjective':'skipped-objective'}`:''} ${overdue?'overdue':''}`;
     const checkCls=`check-btn ${d.done?'checked':(isSkipped?'skipped-box':'')}`;
     const checkInner=d.done?icon('i-check'):(isSkipped?(isSubj?'🥀':'🍃'):'');
@@ -1190,8 +1191,7 @@
     badgeEl.textContent = `${prefix} · ${targetDate.slice(5)}`;
     listEl.innerHTML = targetItems.map(r => {
       const title = escapeHtml(r.data?.title || 'AI日报');
-      const note = escapeHtml(r.data?.note || r.data?.detail || '暂无详细备注');
-      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="点击查看或编辑这条 AI 日报"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-item-tag">AI日报</span></div><p class="ai-brief-item-note">${note}</p></div>`;
+      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="点击查看详细备注或编辑"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-item-tag">AI日报</span></div></div>`;
     }).join('');
   }
   window.renderDashboard = renderDashboard;

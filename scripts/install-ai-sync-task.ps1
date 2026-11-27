@@ -16,7 +16,7 @@ $logPath = Join-Path $stateDir "sync.log"
 $vbsContent = @"
 Set shell = CreateObject("WScript.Shell")
 cmd = """$nodeExe"" ""$scriptPath"" --daemon --interval-min 30 --url ""$EndpointUrl"" >> ""$logPath"" 2>&1"
-shell.Run "cmd /c " & cmd, 0, False
+shell.Run "cmd /c """ & cmd & """", 0, False
 "@
 Set-Content -Path $vbsPath -Value $vbsContent -Encoding ASCII
 

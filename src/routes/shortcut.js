@@ -49,7 +49,7 @@ router.use((req, _res, next) => {
 function normalizeShortcutDate(rawDate) {
     const todayUtc8 = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     if (!rawDate) return todayUtc8();
-    const s = String(rawDate).trim();
+    const s = String(rawDate).trim().replace(/\s+at\s+/i, ' ');
     const ymd = s.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
     if (ymd) {
         return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
@@ -109,6 +109,62 @@ router.post('/bill', async (req, res) => {
 // Apple Health / Watch 快捷指令数据同步接口
 router.get('/health', (req, res) => {
     res.json({ success: true, message: 'Apple Health Shortcut Endpoint is online. Please send a POST request with JSON body.' });
+});
+
+// 最近 7 天 Apple Health 同步状态自检（需有效 FINANCE_INGEST_TOKEN）
+router.get('/health/status', (req, res) => {
+    if (!requireIngestToken(req, res)) return;
+    const { db } = require('../config/db');
+    const daysCount = Math.min(30, Math.max(1, Number(req.query?.days) || 7));
+    const todayMs = Date.now() + 8 * 3600 * 1000;
+    const dates = [];
+    for (let i = daysCount - 1; i >= 0; i--) {
+        dates.push(new Date(todayMs - i * 86400 * 1000).toISOString().slice(0, 10));
+    }
+    const startDate = dates[0];
+    const today = dates[dates.length - 1];
+
+    db.all(
+        'SELECT date, steps, burn_calories, duration, weight, note FROM fitness_logs WHERE date >= ? AND (deleted_at IS NULL OR deleted_at = "") ORDER BY date ASC',
+        [startDate],
+        (err, rows) => {
+            if (err) return res.status(500).json({ success: false, error: err.message });
+            const byDate = new Map();
+            (rows || []).forEach(r => {
+                const d = String(r.date || '').slice(0, 10);
+                const prev = byDate.get(d) || { steps: 0, burn_calories: 0, duration: 0, weight: null, hasHealthNote: false };
+                byDate.set(d, {
+                    steps: Math.max(prev.steps, Number(r.steps) || 0),
+                    burn_calories: Math.max(prev.burn_calories, Number(r.burn_calories) || 0),
+                    duration: Math.max(prev.duration, Number(r.duration) || 0),
+                    weight: Number(r.weight) > 0 ? Number(r.weight) : prev.weight,
+                    hasHealthNote: prev.hasHealthNote || String(r.note || '').includes('Apple Health')
+                });
+            });
+            const days = dates.map(d => {
+                const info = byDate.get(d);
+                const synced = Boolean(info && (info.steps > 0 || info.burn_calories > 0 || info.hasHealthNote));
+                return {
+                    date: d,
+                    synced,
+                    steps: info?.steps || 0,
+                    burn_calories: info?.burn_calories || 0,
+                    duration: info?.duration || 0,
+                    weight: info?.weight ?? null
+                };
+            });
+            const missingDays = days.filter(d => !d.synced).map(d => d.date);
+            res.json({
+                success: true,
+                today,
+                syncedToday: Boolean(days[days.length - 1]?.synced),
+                syncedDaysCount: days.length - missingDays.length,
+                totalDays: days.length,
+                missingDays,
+                days
+            });
+        }
+    );
 });
 
 router.post('/health', async (req, res) => {
@@ -195,10 +251,15 @@ router.post('/health', async (req, res) => {
                     const maxIntake = Math.max(0, ...rows.map(r => Number(r.intake_calories) || 0));
                     const newIntake = mealCaloriesSum > 0 ? mealCaloriesSum : maxIntake;
 
+                    const forceOverwrite = Boolean(body.force_overwrite);
                     const maxBurn = Math.max(0, ...rows.map(r => Number(r.burn_calories) || 0));
-                    const newBurn = activeCalories != null ? activeCalories : maxBurn;
+                    const newBurn = activeCalories != null
+                        ? (forceOverwrite ? activeCalories : Math.max(maxBurn, activeCalories))
+                        : maxBurn;
                     const maxSteps = Math.max(0, ...rows.map(r => Number(r.steps) || 0));
-                    const newSteps = steps != null ? steps : maxSteps;
+                    const newSteps = steps != null
+                        ? (forceOverwrite ? steps : Math.max(maxSteps, steps))
+                        : maxSteps;
                     const maxDuration = Math.max(0, ...rows.map(r => Number(r.duration) || 0));
                     const newDuration = (duration != null && duration > 0) ? Math.max(maxDuration, duration) : maxDuration;
 
@@ -206,6 +267,15 @@ router.post('/health', async (req, res) => {
                     const newWeight = (weight != null && weight > 0) ? weight : (bestWeightRow ? bestWeightRow.weight : existing.weight);
                     const bestFatRow = rows.find(r => Number(r.body_fat) > 0);
                     const newBodyFat = (bodyFat != null && bodyFat > 0) ? bodyFat : (bestFatRow ? bestFatRow.body_fat : existing.body_fat);
+
+                    const mergedParts = [];
+                    if (newSteps > 0) mergedParts.push(`步数 ${newSteps.toLocaleString()}步`);
+                    if (newBurn > 0) mergedParts.push(`活动消耗 ${newBurn}kcal`);
+                    if (newDuration > 0) mergedParts.push(`运动 ${newDuration}分钟`);
+                    if (restingHR) mergedParts.push(`静息心率 ${restingHR}bpm`);
+                    if (sleepHours) mergedParts.push(`睡眠 ${sleepHours}h`);
+                    if (body.custom_note) mergedParts.push(body.custom_note);
+                    const finalNoteText = mergedParts.length ? `🍎 Apple Health | ${mergedParts.join(' · ')}` : noteText;
 
                     const keptLines = [];
                     const seenLines = new Set();
@@ -218,7 +288,7 @@ router.post('/health', async (req, res) => {
                             }
                         });
                     });
-                    const newNote = [...keptLines, noteText].join('\n');
+                    const newNote = [...keptLines, finalNoteText].join('\n');
 
                     // 保留已有的非 Apple Health 运动/习惯或饮食热量，否则回写活动消耗以兼容旧字段
                     const hasWorkoutNote = keptLines.some(l => l.includes('[习惯打卡]') || l.includes('[完成]'));
@@ -317,6 +387,119 @@ router.post('/ai-sync', async (req, res) => {
         res.status(500).json({ success: false, error: err.message });
     }
 });
+// iOS Scriptable 桌面小组件只读聚合接口（使用 FINANCE_INGEST_TOKEN 鉴权，单次 HTTPS 请求拉取今日全量摘要）
+router.get('/widget', async (req, res) => {
+    if (!requireIngestToken(req, res)) return;
+    try {
+        const targetDb = dependencies.widgetDb || require('../config/db').db;
+        const dbAll = (sql, params = []) => new Promise((resolve, reject) => {
+            targetDb.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || [])));
+        });
+        const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
+            targetDb.get(sql, params, (err, row) => (err ? reject(err) : resolve(row || null)));
+        });
+
+        const date = normalizeShortcutDate(req.query?.date);
+
+        const [tasks, habits, habitLogs, fitnessRows, latestReview] = await Promise.all([
+            dbAll(
+                `SELECT id, title, date, start_time, end_time, time, duration, priority, category, done, status
+                 FROM planner_tasks
+                 WHERE date = ? AND (deleted_at IS NULL OR deleted_at = '')
+                 ORDER BY COALESCE(NULLIF(start_time, ''), NULLIF(time, ''), '99:99') ASC
+                 LIMIT 12`,
+                [date]
+            ),
+            dbAll(
+                `SELECT id, name, mode, target, unit, icon, order_idx
+                 FROM habits
+                 WHERE deleted_at IS NULL OR deleted_at = ''
+                 ORDER BY COALESCE(order_idx, 999) ASC, id ASC
+                 LIMIT 20`
+            ),
+            dbAll(
+                `SELECT habit_id, value, done
+                 FROM habit_logs
+                 WHERE date = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+                [date]
+            ),
+            dbAll(
+                `SELECT steps, burn_calories, intake_calories, calories, duration, weight, body_fat, note
+                 FROM fitness_logs
+                 WHERE date = ? AND (deleted_at IS NULL OR deleted_at = '')`,
+                [date]
+            ),
+            dbGet(
+                `SELECT week_start, week_end, summary_json
+                 FROM weekly_reviews
+                 ORDER BY week_start DESC
+                 LIMIT 1`
+            ).catch(() => null)
+        ]);
+
+        const logMap = new Map();
+        habitLogs.forEach(l => {
+            logMap.set(l.habit_id, l);
+        });
+        const habitsWithProgress = habits.map(h => {
+            const log = logMap.get(h.id);
+            const target = Number(h.target) || 1;
+            const value = log ? (Number(log.value) || 0) : 0;
+            const done = Boolean(log && (Number(log.done) === 1 || value >= target));
+            return {
+                id: h.id,
+                name: h.name,
+                mode: h.mode || 'check',
+                target,
+                unit: h.unit || '',
+                icon: h.icon || '✨',
+                value,
+                done
+            };
+        });
+
+        const fitness = fitnessRows.reduce((acc, r) => {
+            acc.steps = Math.max(acc.steps, Number(r.steps) || 0);
+            acc.burn_calories = Math.max(acc.burn_calories, Number(r.burn_calories) || 0);
+            acc.intake_calories = Math.max(acc.intake_calories, Number(r.intake_calories) || 0);
+            acc.duration = Math.max(acc.duration, Number(r.duration) || 0);
+            if (Number(r.weight) > 0) acc.weight = Number(r.weight);
+            if (Number(r.body_fat) > 0) acc.body_fat = Number(r.body_fat);
+            if (String(r.note || '').includes('Apple Health')) acc.synced = true;
+            return acc;
+        }, { steps: 0, burn_calories: 0, intake_calories: 0, duration: 0, weight: null, body_fat: null, synced: false });
+        if (fitness.steps > 0 || fitness.burn_calories > 0) fitness.synced = true;
+
+        let weeklyReview = null;
+        if (latestReview && latestReview.summary_json) {
+            try {
+                const parsed = JSON.parse(latestReview.summary_json);
+                weeklyReview = {
+                    week_start: latestReview.week_start,
+                    week_end: latestReview.week_end,
+                    headline: parsed.headline || parsed.summary || '',
+                    completion_rate: parsed.tasks?.completionRate ?? parsed.habits?.completionRate ?? null
+                };
+            } catch (_) {}
+        }
+
+        res.json({
+            success: true,
+            date,
+            generated_at: new Date().toISOString(),
+            tasks: tasks.map(t => ({
+                ...t,
+                done: Number(t.done) === 1 || t.status === 'done'
+            })),
+            habits: habitsWithProgress,
+            fitness,
+            weekly_review: weeklyReview
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 return router;
 }
 module.exports = createShortcutRouter();

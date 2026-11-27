@@ -15,6 +15,7 @@ const finance = require('../src/services/finance-store');
 const { createFinanceService } = require('../src/services/finance');
 const { prepareNotification } = require('../src/services/finance-capture');
 const { router: authRouter, authMiddleware } = require('../src/routes/auth');
+const shortcutRouter = require('../src/routes/shortcut');
 const crudRouter = require('../src/routes/crud');
 const calorieRouter = require('../src/routes/calorie');
 const reviewRouter = require('../src/routes/review');
@@ -22,7 +23,8 @@ const {
     getZonedDateTime,
     runMinuteTaskAlerts,
     runEveningHabitReminder,
-    runSundayWeeklyReviewJob
+    runSundayWeeklyReviewJob,
+    runHealthSyncWatchdog
 } = require('../src/services/scheduler');
 const { runColdBackup, listBackups } = require('../src/services/backup');
 const { generateWeeklyReview, formatWeeklyReviewPushText } = require('../src/services/weekly-review');
@@ -47,6 +49,7 @@ before(async () => {
     const app = express();
     app.use(express.json());
     app.use('/api/auth', authRouter);
+    app.use('/api/shortcut', shortcutRouter);
     app.use('/api', authMiddleware);
     app.use('/api', calorieRouter);
     app.use('/api', reviewRouter);
@@ -377,5 +380,94 @@ test('P2-3: modular CSS (public/styles) and modular JS (public/js) manifest, HTM
     }
     for (const rel of cssImports) {
         assert.ok(swJs.includes(`'/${rel}'`), `sw.js must cache /${rel}`);
+    }
+});
+
+test('Health sync reliability: locked-screen 0 payload never wipes existing day metrics, status endpoint & 21:30 watchdog work', async () => {
+    const prevToken = process.env.FINANCE_INGEST_TOKEN;
+    process.env.FINANCE_INGEST_TOKEN = 'health-reliability-token';
+    try {
+        const testDate = '2026-11-26';
+        // 1. Unlocked sync sends real steps & calories
+        const res1 = await fetch(`${origin}/api/shortcut/health`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer health-reliability-token' },
+            body: JSON.stringify({ date: testDate, steps: 8600, active_calories: 540, duration: 40 })
+        }).then(r => r.json());
+        assert.equal(res1.steps, 8600);
+        assert.equal(res1.burn_calories, 540);
+
+        // 2. Subsequent locked-screen sync sends 0 -> must NOT overwrite 8600 / 540
+        const res2 = await fetch(`${origin}/api/shortcut/health`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer health-reliability-token' },
+            body: JSON.stringify({ date: testDate, steps: 0, active_calories: 0 })
+        }).then(r => r.json());
+        assert.equal(res2.steps, 8600, 'Locked-screen 0 steps must not overwrite existing steps');
+        assert.equal(res2.burn_calories, 540, 'Locked-screen 0 calories must not overwrite existing burn');
+
+        // 3. Status endpoint requires auth and reports 7-day continuity
+        const unauthStatus = await fetch(`${origin}/api/shortcut/health/status`);
+        assert.equal(unauthStatus.status, 401);
+        const statusRes = await fetch(`${origin}/api/shortcut/health/status?days=7`, {
+            headers: { 'Authorization': 'Bearer health-reliability-token' }
+        }).then(r => r.json());
+        assert.equal(statusRes.success, true);
+        assert.equal(statusRes.days.length, 7);
+
+        // 4. 21:30 watchdog reminds owner on an unsynced date, and stays silent on synced date
+        const alertsUnsynced = [];
+        await runHealthSyncWatchdog(new Date('2026-11-27T13:30:00Z'), {
+            timeZone: 'Asia/Shanghai',
+            sendPushNotification: async (title, body) => { alertsUnsynced.push({ title, body }); return { success: true }; }
+        });
+        assert.equal(alertsUnsynced.length, 1, 'Watchdog must remind owner once when unsynced');
+        assert.match(alertsUnsynced[0].title, /Apple Health/);
+
+        const alertsSynced = [];
+        await runHealthSyncWatchdog(new Date('2026-11-26T13:30:00Z'), {
+            timeZone: 'Asia/Shanghai',
+            sendPushNotification: async (title, body) => { alertsSynced.push({ title, body }); return { success: true }; }
+        });
+        assert.equal(alertsSynced.length, 0, 'Watchdog must stay silent once today has synced');
+    } finally {
+        if (prevToken === undefined) delete process.env.FINANCE_INGEST_TOKEN;
+        else process.env.FINANCE_INGEST_TOKEN = prevToken;
+    }
+});
+
+test('iOS Widget endpoint (/api/shortcut/widget) requires ingest token and returns aggregated day snapshot', async () => {
+    const prevToken = process.env.FINANCE_INGEST_TOKEN;
+    process.env.FINANCE_INGEST_TOKEN = 'widget-test-token-2026';
+    try {
+        const unauth = await fetch(`${origin}/api/shortcut/widget?date=2026-11-26`);
+        assert.equal(unauth.status, 401);
+
+        await runSql(
+            rawDb,
+            `INSERT OR REPLACE INTO planner_tasks (id, title, date, start_time, end_time, duration, done, status, deleted_at)
+             VALUES ('w-task-1', '小组件接口测试', '2026-11-26', '10:00', '11:00', 60, 0, 'pending', NULL)`
+        );
+
+        const res = await fetch(`${origin}/api/shortcut/widget?date=2026-11-26`, {
+            headers: { 'Authorization': 'Bearer widget-test-token-2026' }
+        });
+        assert.equal(res.status, 200);
+        const body = await res.json();
+        assert.equal(body.success, true);
+        assert.equal(body.date, '2026-11-26');
+        assert.ok(Array.isArray(body.tasks) && body.tasks.some(t => t.id === 'w-task-1'));
+        assert.ok(Array.isArray(body.habits));
+        assert.equal(body.fitness.steps, 8600);
+        assert.equal(body.fitness.burn_calories, 540);
+        assert.equal(body.fitness.synced, true);
+
+        const widgetSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'ios_widget_large.js'), 'utf-8');
+        assert.match(widgetSrc, /https:\/\/xbg\.fitnoteai\.cn/);
+        assert.match(widgetSrc, /\/api\/shortcut\/widget/);
+        assert.doesNotMatch(widgetSrc, /8\.133\.187\.181:3002/);
+    } finally {
+        if (prevToken === undefined) delete process.env.FINANCE_INGEST_TOKEN;
+        else process.env.FINANCE_INGEST_TOKEN = prevToken;
     }
 });

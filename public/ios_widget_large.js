@@ -1,344 +1,500 @@
 /**
  * =========================================================================
- * 日常集 (ATOMIC LIFE) · iOS 桌面大组件 (Scriptable 脚本)
+ * 日常集 (ATOMIC LIFE) · iOS 桌面小组件 (Scriptable v2.0)
  * =========================================================================
- * 风格规范：GitHub 顶流轻微毛玻璃质感 (iOS Translucent Glassmorphism)
- * 
- * 1. 【底色质感】支持半透明轻微毛玻璃模糊与微白反光边框
- * 2. 【左侧】iPhone 原生每小时时间轴 (Hourly Timeline)
- * 3. 【中间】1px 半透细线物理分割
- * 4. 【右侧】完整习惯全家桶 + 喝水进度条 + 睡眠备忘
+ * 审美规范：高级极简 + 温润 Q 弹圆润字感 (SF Rounded + Ceramic / Obsidian Adaptive)
+ *
+ * 使用方式（任选其一，无需硬编码泄漏密钥）：
+ *   1. 【推荐】桌面长按 Scriptable 小组件 → 编辑小组件 → Parameter 粘贴你的 FINANCE_INGEST_TOKEN
+ *   2. 或在下方 WIDGET_TOKEN 填入你的 FINANCE_INGEST_TOKEN 后保存脚本
+ *
+ * 支持尺寸：大号 (4×4 Large，推荐) / 中号 (4×2 Medium) 自动适配
  * =========================================================================
  */
 
-// 你的云服务器 API 基础地址
-const SERVER_URL = "http://192.0.2.1:3002";
+const SERVER_URL = "https://your-atom-server.example.com";
+const WIDGET_TOKEN = "请填入你的FINANCE_INGEST_TOKEN";
 
-// 苹果原生毛玻璃调色盘 (Apple Glass Palette)
-const THEME = {
-  bg: new Color("#121216", 0.88),             // 半透深邃毛玻璃底
-  card: new Color("#FFFFFF", 0.08),           // 悬浮毛玻璃层
-  cardMuted: new Color("#FFFFFF", 0.03),      // 淡化层
-  textPrimary: new Color("#FFFFFF"),          // 纯白主字
-  textSecondary: new Color("#FFFFFF", 0.65),  // 柔和副字
-  textTertiary: new Color("#FFFFFF", 0.40),   // 辅助字
-  border: new Color("#FFFFFF", 0.14),         // 微白光泽边框
-  badgeDone: new Color("#FFFFFF", 0.10),      // 达成背景
-  barBg: new Color("#FFFFFF", 0.12),          // 进度槽
-  barFill: new Color("#FFFFFF")               // 纯白高光填充
+// 自适应昼夜双色板：浅色温润陶瓷纸感，深色邃黑磨砂玻璃感
+const PALETTE = {
+  bgTop: Color.dynamic(new Color("#FBF9F5"), new Color("#121318")),
+  bgBottom: Color.dynamic(new Color("#F4F0E8"), new Color("#0C0D11")),
+  surface: Color.dynamic(new Color("#FFFFFF", 0.92), new Color("#1B1D25", 0.92)),
+  surfaceSoft: Color.dynamic(new Color("#F2EEE6", 0.75), new Color("#161820", 0.75)),
+  border: Color.dynamic(new Color("#E6DFD3", 0.85), new Color("#2B2E3B", 0.85)),
+  divider: Color.dynamic(new Color("#DED6C8", 0.7), new Color("#262936", 0.8)),
+
+  ink: Color.dynamic(new Color("#191816"), new Color("#F6F5F1")),
+  inkSub: Color.dynamic(new Color("#6E6A63"), new Color("#9A9DA9")),
+  inkMute: Color.dynamic(new Color("#A49F96"), new Color("#5E6270")),
+
+  coral: Color.dynamic(new Color("#F26444"), new Color("#FF7A5C")),
+  coralTint: Color.dynamic(new Color("#F26444", 0.12), new Color("#FF7A5C", 0.16)),
+  aqua: Color.dynamic(new Color("#0EA5E9"), new Color("#38BDF8")),
+  aquaTint: Color.dynamic(new Color("#0EA5E9", 0.12), new Color("#38BDF8", 0.16)),
+  mint: Color.dynamic(new Color("#10B981"), new Color("#34D399")),
+  mintTint: Color.dynamic(new Color("#10B981", 0.13), new Color("#34D399", 0.16)),
+  amber: Color.dynamic(new Color("#D97706"), new Color("#FBBF24")),
+  amberTint: Color.dynamic(new Color("#F59E0B", 0.12), new Color("#FBBF24", 0.16)),
+  track: Color.dynamic(new Color("#E8E3D9"), new Color("#272A36"))
 };
 
-// 启动渲染
-if (config.runsInWidget) {
+async function main() {
   const widget = await createWidget();
-  Script.setWidget(widget);
-  Script.complete();
-} else {
-  const widget = await createWidget();
-  await widget.presentLarge();
-  Script.complete();
+  if (typeof config !== "undefined" && config.runsInWidget) {
+    Script.setWidget(widget);
+  } else if (typeof widget.presentLarge === "function") {
+    await widget.presentLarge();
+  }
+  if (typeof Script !== "undefined" && typeof Script.complete === "function") {
+    Script.complete();
+  }
 }
 
-/**
- * 组装大组件视图
- */
+function resolveToken() {
+  const param = (typeof args !== "undefined" && args && args.widgetParameter)
+    ? String(args.widgetParameter).trim()
+    : "";
+  if (param && param.length >= 12) return param;
+  const fallback = String(WIDGET_TOKEN || "").trim();
+  if (fallback && !fallback.includes("请填入")) return fallback;
+  return "";
+}
+
 async function createWidget() {
+  const family = (typeof config !== "undefined" && config.widgetFamily) || "large";
   const widget = new ListWidget();
-  widget.backgroundColor = THEME.bg;
-  widget.setPadding(14, 15, 14, 15);
+  widget.url = SERVER_URL;
+  widget.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
-  // 1. 获取网络数据
-  const todayStr = getTodayDateString();
-  const [tasks, habits, habitLogs] = await Promise.all([
-    fetchData(`${SERVER_URL}/api/planner_tasks`),
-    fetchData(`${SERVER_URL}/api/habits`),
-    fetchData(`${SERVER_URL}/api/habit_logs`)
-  ]);
+  // 柔和渐变背景（高级简约纸感 / 深空磨砂）
+  const bgGradient = new LinearGradient();
+  bgGradient.locations = [0, 1];
+  bgGradient.colors = [PALETTE.bgTop, PALETTE.bgBottom];
+  widget.backgroundGradient = bgGradient;
+  widget.setPadding(15, 16, 14, 16);
 
-  const taskList = Array.isArray(tasks) ? tasks : [];
-  const habitList = Array.isArray(habits) ? habits : [];
-  const habitLogList = Array.isArray(habitLogs) ? habitLogs : [];
+  const token = resolveToken();
+  if (!token) {
+    return renderNoticeWidget(
+      widget,
+      "🫧 连接日常集",
+      "长按此小组件 → 编辑小组件 → 在 Parameter 中粘贴你的 FINANCE_INGEST_TOKEN 即可同步今日日程、习惯与 Apple Health。"
+    );
+  }
 
-  // 筛选今天任务并按开始时间排序
-  const todayTasks = taskList
-    .filter(t => t && t.date === todayStr)
-    .sort((a, b) => (a.start_time || a.time || "99:99").localeCompare(b.start_time || b.time || "99:99"));
+  const data = await fetchWidgetPayload(token);
+  if (!data || !data.success) {
+    const errTip = data && data.status === 401
+      ? "Token 校验失败（401），请检查小组件 Parameter 中的 FINANCE_INGEST_TOKEN 是否与服务器一致。"
+      : "暂时无法连接服务器，请稍后自动刷新或轻点打开日常集。";
+    return renderNoticeWidget(widget, "☁️ 同步暂缓", errTip);
+  }
 
-  // 组装习惯完成数据
-  const todayLogsMap = {};
-  habitLogList.filter(l => l && l.date === todayStr).forEach(l => {
-    todayLogsMap[l.habit_id] = l;
-  });
+  const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+  const habits = Array.isArray(data.habits) ? data.habits : [];
+  const fitness = data.fitness || { steps: 0, burn_calories: 0, duration: 0, synced: false };
 
-  const habitsWithProgress = habitList.map(h => {
-    const log = todayLogsMap[h.id];
-    const value = log ? (log.value || 0) : 0;
-    const isDone = log ? (log.done === 1 || value >= (h.target || 1)) : false;
-    return { ...h, currentVal: value, isDone };
-  });
+  const waterHabit = habits.find(h => String(h.name || "").includes("水"));
+  const normalHabits = habits.filter(h => h !== waterHabit);
 
-  const waterHabit = habitsWithProgress.find(h => (h.name || '').includes('水'));
-  const normalHabits = habitsWithProgress.filter(h => h !== waterHabit);
+  // ====================================================
+  // Header: 圆润极简日期 + Apple Health 呼吸感胶囊
+  // ====================================================
+  renderHeader(widget, fitness, tasks);
+  widget.addSpacer(family === "medium" ? 8 : 10);
 
-  // ----------------------------------------------------
-  // Header: 顶部标题栏 + 黑白醒目日期
-  // ----------------------------------------------------
-  const now = new Date();
-  const days = ['周日','周一','周二','周三','周四','周五','周六'];
-  
-  const headerStack = widget.addStack();
-  headerStack.layoutHorizontally();
-  headerStack.centerAlignContent();
+  if (family === "medium") {
+    renderMediumBody(widget, tasks, waterHabit, normalHabits);
+    return widget;
+  }
 
-  const numText = headerStack.addText(String(now.getDate()));
-  numText.font = Font.boldSystemFont(24);
-  numText.textColor = THEME.textPrimary;
+  // ====================================================
+  // Large 4×4 Body: 左时间轴 + 细丝分隔 + 右健康习惯胶囊
+  // ====================================================
+  const body = widget.addStack();
+  body.layoutHorizontally();
+  body.topAlignContent();
 
-  headerStack.addSpacer(5);
-
-  const dayText = headerStack.addText(days[now.getDay()]);
-  dayText.font = Font.boldSystemFont(13);
-  dayText.textColor = THEME.textPrimary;
-
-  headerStack.addSpacer(6);
-
-  const brandPill = headerStack.addStack();
-  brandPill.backgroundColor = THEME.textPrimary;
-  brandPill.cornerRadius = 5;
-  brandPill.setPadding(2, 6, 2, 6);
-  const brandPillText = brandPill.addText("日常集");
-  brandPillText.font = Font.boldSystemFont(9.5);
-  brandPillText.textColor = new Color("#000000");
-
-  headerStack.addSpacer();
-
-  const metaText = headerStack.addText(`${now.getMonth() + 1}月${now.getDate()}日`);
-  metaText.font = Font.mediumSystemFont(11);
-  metaText.textColor = THEME.textSecondary;
-
-  widget.addSpacer(8);
-
-  // ----------------------------------------------------
-  // Body: 左右双栏结构，显式中轴线彻底区分
-  // ----------------------------------------------------
-  const bodyStack = widget.addStack();
-  bodyStack.layoutHorizontally();
-  bodyStack.spacing = 0;
-
-  // ===== 左栏：iPhone 原生每小时时间轴 (占 53% 宽度) =====
-  const leftCol = bodyStack.addStack();
+  // 左栏：今日时间轴
+  const leftCol = body.addStack();
   leftCol.layoutVertically();
-  leftCol.spacing = 6;
+  leftCol.spacing = 7;
 
-  const leftTitle = leftCol.addText("时间轴 · 日程");
-  leftTitle.font = Font.boldSystemFont(10);
-  leftTitle.textColor = THEME.textTertiary;
+  const leftHead = leftCol.addStack();
+  leftHead.layoutHorizontally();
+  leftHead.centerAlignContent();
+  const leftTitle = leftHead.addText("TODAY · 日程");
+  leftTitle.font = Font.boldRoundedSystemFont(9.5);
+  leftTitle.textColor = PALETTE.inkMute;
+  leftHead.addSpacer();
+  const doneTasks = tasks.filter(t => t.done).length;
+  const taskCounter = leftHead.addText(tasks.length ? `${doneTasks}/${tasks.length}` : "留白");
+  taskCounter.font = Font.boldRoundedSystemFont(9.5);
+  taskCounter.textColor = PALETTE.coral;
 
-  if (todayTasks.length === 0) {
-    const emptyBox = leftCol.addStack();
-    emptyBox.backgroundColor = THEME.card;
-    emptyBox.cornerRadius = 10;
-    emptyBox.borderWidth = 1;
-    emptyBox.borderColor = THEME.border;
-    emptyBox.setPadding(14, 10, 14, 10);
-    const emptyText = emptyBox.addText("今日暂无日程\n尽情享受慢生活～");
-    emptyText.font = Font.systemFont(11);
-    emptyText.textColor = THEME.textSecondary;
+  if (tasks.length === 0) {
+    const emptyCard = leftCol.addStack();
+    emptyCard.layoutVertically();
+    emptyCard.backgroundColor = PALETTE.surface;
+    emptyCard.cornerRadius = 14;
+    emptyCard.borderWidth = 1;
+    emptyCard.borderColor = PALETTE.border;
+    emptyCard.setPadding(16, 12, 16, 12);
+    emptyCard.spacing = 4;
+
+    const eIcon = emptyCard.addText("🫧");
+    eIcon.font = Font.systemFont(18);
+    const eMain = emptyCard.addText("今日留白");
+    eMain.font = Font.boldRoundedSystemFont(12);
+    eMain.textColor = PALETTE.ink;
+    const eSub = emptyCard.addText("按自己的节奏慢慢来");
+    eSub.font = Font.systemFont(10);
+    eSub.textColor = PALETTE.inkSub;
   } else {
-    for (const task of todayTasks.slice(0, 4)) {
-      renderHourlyEvent(leftCol, task);
+    const nextPendingIndex = tasks.findIndex(t => !t.done);
+    for (let i = 0; i < Math.min(4, tasks.length); i++) {
+      renderTimelineCard(leftCol, tasks[i], i === nextPendingIndex);
     }
   }
 
-  // ===== 中轴显式分割线 =====
-  bodyStack.addSpacer(8);
-  const divider = bodyStack.addStack();
-  divider.backgroundColor = THEME.border;
-  divider.size = new Size(1, 0); // 1px 细线
-  bodyStack.addSpacer(10);
+  // 中轴极细呼吸分隔线
+  body.addSpacer(10);
+  const divider = body.addStack();
+  divider.backgroundColor = PALETTE.divider;
+  divider.size = new Size(1, 250);
+  body.addSpacer(10);
 
-  // ===== 右栏：习惯追踪全家桶 + 喝水 + 睡眠 (占 45% 宽度) =====
-  const rightCol = bodyStack.addStack();
+  // 右栏：液态喝水 + 习惯胶囊 + 晚间状态
+  const rightCol = body.addStack();
   rightCol.layoutVertically();
-  rightCol.spacing = 6;
+  rightCol.spacing = 7;
 
-  const rightTitle = rightCol.addText("习惯 · 健康");
-  rightTitle.font = Font.boldSystemFont(10);
-  rightTitle.textColor = THEME.textTertiary;
+  const rightHead = rightCol.addStack();
+  rightHead.layoutHorizontally();
+  rightHead.centerAlignContent();
+  const rightTitle = rightHead.addText("PULSE · 习惯");
+  rightTitle.font = Font.boldRoundedSystemFont(9.5);
+  rightTitle.textColor = PALETTE.inkMute;
+  rightHead.addSpacer();
+  const doneHabits = habits.filter(h => h.done).length;
+  const habitCounter = rightHead.addText(`${doneHabits}/${habits.length}`);
+  habitCounter.font = Font.boldRoundedSystemFont(9.5);
+  habitCounter.textColor = PALETTE.mint;
 
-  // 1. 喝水卡片
-  renderWaterWidget(rightCol, waterHabit);
+  // 1. 液态喝水进度胶囊
+  renderWaterCapsule(rightCol, waterHabit);
 
-  // 2. 习惯打卡列表
-  for (const h of normalHabits.slice(0, 3)) {
-    renderHabitItem(rightCol, h);
+  // 2. 习惯微胶囊列表
+  const showHabits = normalHabits.slice(0, 3);
+  if (showHabits.length === 0) {
+    const hint = rightCol.addStack();
+    hint.backgroundColor = PALETTE.surfaceSoft;
+    hint.cornerRadius = 12;
+    hint.setPadding(8, 10, 8, 10);
+    const ht = hint.addText("✨ 轻点打开日常集添加习惯");
+    ht.font = Font.systemFont(10);
+    ht.textColor = PALETTE.inkSub;
+  } else {
+    for (const h of showHabits) {
+      renderHabitPill(rightCol, h);
+    }
   }
 
   rightCol.addSpacer();
 
-  // 3. 睡眠健康提醒
-  renderSleepBox(rightCol);
+  // 3. 底部 Apple Health / 晚安轻提示胶囊
+  renderFooterPulse(rightCol, fitness);
 
   return widget;
 }
 
-/**
- * 渲染左侧毛玻璃时间轴事件
- */
-function renderHourlyEvent(container, task) {
-  const row = container.addStack();
-  row.layoutHorizontally();
-  row.centerAlignContent();
-  row.spacing = 6;
+function renderHeader(widget, fitness, tasks) {
+  const now = new Date();
+  const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
-  const start = task.start_time || (task.time ? task.time.split('-')[0] : "全天");
+  const header = widget.addStack();
+  header.layoutHorizontally();
+  header.centerAlignContent();
 
-  // 时间刻度轴
-  const axis = row.addStack();
-  axis.layoutVertically();
-  axis.size = new Size(34, 0);
-  const timeLabel = axis.addText(start);
-  timeLabel.font = Font.boldSystemFont(10);
-  timeLabel.textColor = task.done === 1 ? THEME.textTertiary : THEME.textSecondary;
+  // 圆润数字日期
+  const dayNum = header.addText(String(now.getDate()).padStart(2, "0"));
+  dayNum.font = Font.heavyRoundedSystemFont(28);
+  dayNum.textColor = PALETTE.ink;
 
-  // 悬浮半透明毛玻璃卡片
-  const card = row.addStack();
-  card.layoutVertically();
-  card.backgroundColor = task.done === 1 ? THEME.cardMuted : THEME.card;
-  card.cornerRadius = 8;
-  card.borderWidth = 1;
-  card.borderColor = THEME.border;
-  card.setPadding(4, 7, 4, 7);
+  header.addSpacer(7);
 
-  const title = card.addText(task.title || "未命名待办");
-  title.font = Font.boldSystemFont(11);
-  title.textColor = task.done === 1 ? THEME.textTertiary : THEME.textPrimary;
-  title.lineLimit = 1;
+  const dateCol = header.addStack();
+  dateCol.layoutVertically();
+  dateCol.spacing = 1;
 
-  let rangeStr = "";
-  if (task.start_time && task.end_time) rangeStr = `${task.start_time} - ${task.end_time}`;
-  else if (task.time) rangeStr = task.time;
-  if (task.duration) rangeStr += ` · ${task.duration}m`;
+  const topLine = dateCol.addStack();
+  topLine.layoutHorizontally();
+  topLine.centerAlignContent();
+  topLine.spacing = 5;
 
-  if (rangeStr) {
-    const rangeText = card.addText(rangeStr);
-    rangeText.font = Font.systemFont(8.5);
-    rangeText.textColor = THEME.textSecondary;
-  }
+  const wkText = topLine.addText(weekdays[now.getDay()]);
+  wkText.font = Font.boldRoundedSystemFont(12);
+  wkText.textColor = PALETTE.ink;
+
+  const brandBadge = topLine.addStack();
+  brandBadge.backgroundColor = PALETTE.coralTint;
+  brandBadge.cornerRadius = 6;
+  brandBadge.setPadding(1.5, 5, 1.5, 5);
+  const brandLabel = brandBadge.addText("日常集");
+  brandLabel.font = Font.boldRoundedSystemFont(8.5);
+  brandLabel.textColor = PALETTE.coral;
+
+  const monthText = dateCol.addText(`${now.getMonth() + 1}月 · ${tasks.filter(t => !t.done).length} 待办`);
+  monthText.font = Font.mediumRoundedSystemFont(9.5);
+  monthText.textColor = PALETTE.inkSub;
+
+  header.addSpacer();
+
+  // 右侧 Apple Health 活力微胶囊
+  const healthPill = header.addStack();
+  healthPill.layoutHorizontally();
+  healthPill.centerAlignContent();
+  healthPill.backgroundColor = PALETTE.surface;
+  healthPill.cornerRadius = 14;
+  healthPill.borderWidth = 1;
+  healthPill.borderColor = PALETTE.border;
+  healthPill.setPadding(5, 9, 5, 9);
+  healthPill.spacing = 6;
+
+  const stepsNum = Number(fitness.steps) || 0;
+  const burnNum = Number(fitness.burn_calories) || 0;
+  const stepsLabel = stepsNum >= 1000 ? `${(stepsNum / 1000).toFixed(1)}k` : String(stepsNum);
+
+  const burnTxt = healthPill.addText(`🔥${burnNum}`);
+  burnTxt.font = Font.boldRoundedSystemFont(10.5);
+  burnTxt.textColor = burnNum > 0 ? PALETTE.coral : PALETTE.inkMute;
+
+  const stepTxt = healthPill.addText(`👟${stepsLabel}`);
+  stepTxt.font = Font.boldRoundedSystemFont(10.5);
+  stepTxt.textColor = stepsNum > 0 ? PALETTE.ink : PALETTE.inkMute;
 }
 
-/**
- * 渲染右侧毛玻璃喝水卡片
- */
-function renderWaterWidget(container, waterHabit) {
-  const card = container.addStack();
-  card.layoutVertically();
-  card.backgroundColor = THEME.card;
-  card.cornerRadius = 10;
-  card.borderWidth = 1;
-  card.borderColor = THEME.border;
-  card.setPadding(6, 8, 6, 8);
-  card.spacing = 3;
-
-  const top = card.addStack();
-  top.layoutHorizontally();
-  const title = top.addText("💧 每日喝水");
-  title.font = Font.boldSystemFont(10.5);
-  title.textColor = THEME.textPrimary;
-  top.addSpacer();
-
-  const cur = waterHabit ? waterHabit.currentVal : 1500;
-  const tgt = waterHabit ? (waterHabit.target || 2000) : 2000;
-  const val = top.addText(`${cur}/${tgt}ml`);
-  val.font = Font.boldSystemFont(9.5);
-  val.textColor = THEME.textPrimary;
-
-  // 进度条
-  const bar = card.addStack();
-  bar.backgroundColor = THEME.barBg;
-  bar.cornerRadius = 3;
-  bar.size = new Size(0, 5);
-  
-  const pct = Math.min(1, Math.max(0, cur / tgt));
-  const fill = bar.addStack();
-  fill.backgroundColor = THEME.barFill;
-  fill.cornerRadius = 3;
-  fill.size = new Size(Math.floor(120 * pct), 5);
-}
-
-/**
- * 渲染右侧习惯项
- */
-function renderHabitItem(container, habit) {
+function renderTimelineCard(container, task, isCurrentFocus) {
   const card = container.addStack();
   card.layoutHorizontally();
   card.centerAlignContent();
-  card.backgroundColor = habit.isDone ? THEME.cardMuted : THEME.card;
-  card.cornerRadius = 9;
-  card.borderWidth = 1;
-  card.borderColor = THEME.border;
-  card.setPadding(4, 7, 4, 7);
-  card.spacing = 4;
+  card.backgroundColor = task.done ? PALETTE.surfaceSoft : PALETTE.surface;
+  card.cornerRadius = 13;
+  card.borderWidth = isCurrentFocus ? 1.2 : 1;
+  card.borderColor = isCurrentFocus ? PALETTE.coral : PALETTE.border;
+  card.setPadding(7, 9, 7, 9);
+  card.spacing = 7;
 
-  const icon = card.addText(habit.icon || "✨");
-  icon.font = Font.systemFont(10);
-  const name = card.addText(habit.name || "习惯");
-  name.font = Font.mediumSystemFont(10.5);
-  name.textColor = habit.isDone ? THEME.textSecondary : THEME.textPrimary;
-  name.lineLimit = 1;
+  // 状态圆点（Q 弹极简信号灯）
+  const dot = card.addStack();
+  dot.size = new Size(7, 7);
+  dot.cornerRadius = 3.5;
+  dot.backgroundColor = task.done
+    ? PALETTE.mint
+    : (isCurrentFocus ? PALETTE.coral : PALETTE.inkMute);
+
+  const info = card.addStack();
+  info.layoutVertically();
+  info.spacing = 1.5;
+
+  const title = info.addText(task.title || "未命名日程");
+  title.font = Font.boldRoundedSystemFont(11);
+  title.textColor = task.done ? PALETTE.inkMute : PALETTE.ink;
+  title.lineLimit = 1;
+
+  const timeStr = task.start_time && task.end_time
+    ? `${task.start_time}–${task.end_time}`
+    : (task.start_time || task.time || "全天");
+  const subText = info.addText(task.duration ? `${timeStr} · ${task.duration}m` : timeStr);
+  subText.font = Font.mediumRoundedSystemFont(8.5);
+  subText.textColor = isCurrentFocus ? PALETTE.coral : PALETTE.inkSub;
+  subText.lineLimit = 1;
+
   card.addSpacer();
-
-  const badge = card.addText(habit.isDone ? "达成 ✓" : `${habit.currentVal}/${habit.target || 1}`);
-  badge.font = Font.boldSystemFont(8.5);
-  badge.textColor = habit.isDone ? THEME.textSecondary : THEME.textPrimary;
 }
 
-/**
- * 渲染毛玻璃睡眠备忘
- */
-function renderSleepBox(container) {
+function renderWaterCapsule(container, waterHabit) {
+  const cur = waterHabit ? Number(waterHabit.value || 0) : 0;
+  const tgt = waterHabit ? Number(waterHabit.target || 2000) : 2000;
+  const pct = Math.min(1, Math.max(0, tgt > 0 ? cur / tgt : 0));
+
   const card = container.addStack();
   card.layoutVertically();
-  card.backgroundColor = THEME.card;
-  card.cornerRadius = 10;
+  card.backgroundColor = PALETTE.surface;
+  card.cornerRadius = 14;
   card.borderWidth = 1;
-  card.borderColor = THEME.border;
-  card.setPadding(6, 8, 6, 8);
-  card.spacing = 2;
+  card.borderColor = PALETTE.border;
+  card.setPadding(8, 10, 8, 10);
+  card.spacing = 6;
 
-  const head = card.addStack();
-  head.layoutHorizontally();
-  head.spacing = 3;
-  const moon = head.addText("🌙 睡眠备忘");
-  moon.font = Font.boldSystemFont(9.5);
-  moon.textColor = THEME.textPrimary;
+  const top = card.addStack();
+  top.layoutHorizontally();
+  top.centerAlignContent();
+  const title = top.addText("💧 喝水");
+  title.font = Font.boldRoundedSystemFont(10.5);
+  title.textColor = PALETTE.ink;
+  top.addSpacer();
 
-  const now = new Date();
-  const hr = now.getHours();
-  let tip = "建议 23:30 前入睡，保证 8 小时精力";
-  if (hr >= 22) tip = "已进入睡前预备期，远离蓝光准备入眠～";
+  const valBadge = top.addStack();
+  valBadge.backgroundColor = PALETTE.aquaTint;
+  valBadge.cornerRadius = 7;
+  valBadge.setPadding(1.5, 5.5, 1.5, 5.5);
+  const valTxt = valBadge.addText(`${cur}/${tgt}`);
+  valTxt.font = Font.boldRoundedSystemFont(8.5);
+  valTxt.textColor = PALETTE.aqua;
 
-  const tipText = card.addText(tip);
-  tipText.font = Font.systemFont(8.5);
-  tipText.textColor = THEME.textSecondary;
-  tipText.lineLimit = 2;
+  // 高清圆角液态进度胶囊 (DrawContext 避免硬角锯齿)
+  const barImg = card.addImage(drawCapsuleBar(132, 7, pct));
+  barImg.imageSize = new Size(132, 7);
 }
 
-function getTodayDateString() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+function drawCapsuleBar(width, height, pct) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(width, height);
+  ctx.opaque = false;
+  ctx.respectScreenScale = true;
+
+  const r = height / 2;
+  const trackPath = new Path();
+  trackPath.addRoundedRect(new Rect(0, 0, width, height), r, r);
+  ctx.addPath(trackPath);
+  ctx.setFillColor(PALETTE.track);
+  ctx.fillPath();
+
+  const fillW = Math.max(pct > 0 ? height : 0, Math.round(width * pct));
+  if (fillW > 0) {
+    const fillPath = new Path();
+    fillPath.addRoundedRect(new Rect(0, 0, fillW, height), r, r);
+    ctx.addPath(fillPath);
+    ctx.setFillColor(pct >= 1 ? PALETTE.mint : PALETTE.aqua);
+    ctx.fillPath();
+  }
+  return ctx.getImage();
 }
 
-async function fetchData(url) {
+function renderHabitPill(container, habit) {
+  const card = container.addStack();
+  card.layoutHorizontally();
+  card.centerAlignContent();
+  card.backgroundColor = habit.done ? PALETTE.surfaceSoft : PALETTE.surface;
+  card.cornerRadius = 12;
+  card.borderWidth = 1;
+  card.borderColor = PALETTE.border;
+  card.setPadding(6, 9, 6, 9);
+  card.spacing = 5;
+
+  const icon = card.addText(habit.icon || "✨");
+  icon.font = Font.systemFont(11);
+
+  const name = card.addText(habit.name || "习惯");
+  name.font = Font.boldRoundedSystemFont(10.5);
+  name.textColor = habit.done ? PALETTE.inkMute : PALETTE.ink;
+  name.lineLimit = 1;
+
+  card.addSpacer();
+
+  const pill = card.addStack();
+  pill.backgroundColor = habit.done ? PALETTE.mintTint : PALETTE.amberTint;
+  pill.cornerRadius = 7;
+  pill.setPadding(2, 5.5, 2, 5.5);
+
+  const label = pill.addText(habit.done ? "✓" : `${habit.value}/${habit.target || 1}`);
+  label.font = Font.boldRoundedSystemFont(8.5);
+  label.textColor = habit.done ? PALETTE.mint : PALETTE.amber;
+}
+
+function renderFooterPulse(container, fitness) {
+  const hr = new Date().getHours();
+  const card = container.addStack();
+  card.layoutHorizontally();
+  card.centerAlignContent();
+  card.backgroundColor = PALETTE.surfaceSoft;
+  card.cornerRadius = 12;
+  card.borderWidth = 1;
+  card.borderColor = PALETTE.border;
+  card.setPadding(6, 9, 6, 9);
+  card.spacing = 6;
+
+  const isNight = hr >= 22 || hr < 5;
+  const emoji = card.addText(isNight ? "🌙" : (fitness.synced ? "🍏" : "✨"));
+  emoji.font = Font.systemFont(11);
+
+  let msg = "Apple Health 已同步";
+  if (isNight) msg = "23:30 前入睡 · 好梦";
+  else if (!fitness.synced) msg = "打开微信/充电自动同步健康";
+  else if (fitness.duration > 0) msg = `今日运动 ${fitness.duration} 分钟`;
+
+  const txt = card.addText(msg);
+  txt.font = Font.mediumRoundedSystemFont(9);
+  txt.textColor = PALETTE.inkSub;
+  txt.lineLimit = 1;
+}
+
+function renderMediumBody(widget, tasks, waterHabit, normalHabits) {
+  const row = widget.addStack();
+  row.layoutHorizontally();
+  row.spacing = 10;
+
+  const left = row.addStack();
+  left.layoutVertically();
+  left.spacing = 5;
+  const nextTasks = tasks.filter(t => !t.done).slice(0, 2);
+  if (nextTasks.length === 0) {
+    const t = left.addText("🫧 今日待办已清空");
+    t.font = Font.boldRoundedSystemFont(11);
+    t.textColor = PALETTE.inkSub;
+  } else {
+    for (let i = 0; i < nextTasks.length; i++) {
+      renderTimelineCard(left, nextTasks[i], i === 0);
+    }
+  }
+
+  const right = row.addStack();
+  right.layoutVertically();
+  right.spacing = 5;
+  renderWaterCapsule(right, waterHabit);
+  if (normalHabits[0]) renderHabitPill(right, normalHabits[0]);
+}
+
+function renderNoticeWidget(widget, titleText, descText) {
+  widget.addSpacer();
+  const card = widget.addStack();
+  card.layoutVertically();
+  card.backgroundColor = PALETTE.surface;
+  card.cornerRadius = 18;
+  card.borderWidth = 1;
+  card.borderColor = PALETTE.border;
+  card.setPadding(16, 16, 16, 16);
+  card.spacing = 6;
+
+  const t = card.addText(titleText);
+  t.font = Font.boldRoundedSystemFont(15);
+  t.textColor = PALETTE.ink;
+
+  const d = card.addText(descText);
+  d.font = Font.systemFont(11);
+  d.textColor = PALETTE.inkSub;
+  widget.addSpacer();
+  return widget;
+}
+
+async function fetchWidgetPayload(token) {
   try {
-    const req = new Request(url);
-    req.timeoutInterval = 8;
-    const res = await req.loadJSON();
-    return Array.isArray(res) ? res : [];
+    const req = new Request(`${SERVER_URL}/api/shortcut/widget`);
+    req.method = "GET";
+    req.timeoutInterval = 10;
+    req.headers = {
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/json"
+    };
+    const json = await req.loadJSON();
+    const status = req.response ? req.response.statusCode : 200;
+    if (status >= 400) return { success: false, status };
+    return json;
   } catch (e) {
-    return [];
+    return { success: false, error: String(e) };
   }
 }
+
+main();
