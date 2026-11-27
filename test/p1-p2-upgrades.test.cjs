@@ -486,6 +486,7 @@ test('3-state iOS Liquid Glass theme engine defaults to kitty daytime and switch
     assert.match(css, /data-atom-theme="kitty"/);
     assert.match(css, /data-atom-theme="silver"/);
     assert.match(css, /data-atom-theme="midnight"/);
+    assert.match(css, /data-atom-theme="midnight-blue"/);
 
     for (const art of ['theme-kitty.webp', 'theme-silver.webp', 'theme-midnight.webp']) {
         assert.ok(fs.existsSync(path.join(pubDir, 'assets', art)), `${art} must exist in public/assets`);

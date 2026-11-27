@@ -9,12 +9,12 @@
   <link rel="stylesheet" href="/auth.css?v=3">
   <link rel="stylesheet" href="/calorie-scanner.css?v=62">
   <link rel="stylesheet" href="/weekly-review.css?v=1">
-  <link rel="stylesheet" href="/ios-themes.css?v=1">
+  <link rel="stylesheet" href="/ios-themes.css?v=3">
   <script>
-    (function(){try{var m=localStorage.getItem('atom_theme_mode');var id=localStorage.getItem('atom_theme_id');var d=new Date(),mins=d.getHours()*60+d.getMinutes();var auto=(mins>=1110||mins<390)?'midnight':'kitty';var t=(m==='manual'&&(id==='kitty'||id==='silver'||id==='midnight'))?id:auto;document.documentElement.setAttribute('data-atom-theme',t);}catch(e){document.documentElement.setAttribute('data-atom-theme','kitty');}})();
+    (function(){try{var m=localStorage.getItem('atom_theme_mode');var id=localStorage.getItem('atom_theme_id');var d=new Date(),mins=d.getHours()*60+d.getMinutes();var auto=(mins>=1110||mins<390)?'midnight':'kitty';var valid=(id==='kitty'||id==='silver'||id==='midnight'||id==='midnight-blue');var t=(m==='manual'&&valid)?id:auto;document.documentElement.setAttribute('data-atom-theme',t);}catch(e){document.documentElement.setAttribute('data-atom-theme','kitty');}})();
   </script>
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#EEF5FC">
+  <meta name="theme-color" content="#F5F7FA">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -105,13 +105,28 @@
 
       <section class="view active" data-title="今天，慢慢来" id="view-dashboard">
         <div class="dashboard-grid">
-          <article class="hero-card"><div><p class="eyebrow light">今日生活指数</p><h2><span id="lifeScore">82</span><small>/ 100</small></h2><p id="heroSummary">三件要事，一点运动，留一笔清楚账。</p></div><div class="score-orbit"><span></span><i></i><b></b></div></article>
-          <article class="panel quick-panel"><div class="panel-head"><div><p class="eyebrow">快速开始</p><h2>记下一件小事</h2></div><span class="mini-note">输入时自动保存</span></div><div class="quick-grid">
-            <button class="quick-action terracotta" data-quick="money"><svg><use href="#i-wallet"/></svg><span><strong>记一笔</strong><small>支出或收入</small></span><i>+</i></button>
-            <button class="quick-action plum" data-quick="planner"><svg><use href="#i-calendar"/></svg><span><strong>排日程</strong><small>待办与提醒</small></span><i>+</i></button>
-            <button class="quick-action sage" data-quick="fitness"><svg><use href="#i-fitness"/></svg><span><strong>记体重</strong><small>减脂趋势</small></span><i>+</i></button>
-            <button class="quick-action sand" data-quick="home"><svg><use href="#i-cart"/></svg><span><strong>待买物品</strong><small>采购清单</small></span><i>+</i></button>
-          </div></article>
+          <div class="bento-hero-row">
+            <article class="hero-card hero-art-only" id="heroArtCard" title="轻点切换主题插画"></article>
+            <div class="hero-right-stack">
+              <article class="panel score-card" id="heroScoreCard">
+                <div class="score-card-top">
+                  <div class="score-card-heading">
+                    <span class="score-card-label">今日生活指数</span>
+                    <div class="score-card-num"><strong id="lifeScore">82</strong><span>/ 100</span></div>
+                  </div>
+                  <span class="score-mood-chip" id="heroMoodBadgeText">☀️ 云雾晴空 · 18:30自动</span>
+                </div>
+                <div class="score-progress-track" aria-hidden="true"><span class="score-progress-fill" id="lifeScoreBar" style="width:82%"></span></div>
+                <p class="score-card-summary" id="heroSummary">三件要事，一点运动，留一笔清楚账。</p>
+              </article>
+              <article class="panel quick-panel"><div class="panel-head"><div><p class="eyebrow">快速开始</p><h2>记下一件小事</h2></div><span class="mini-note">输入时自动保存</span></div><div class="quick-grid">
+                <button class="quick-action terracotta" data-quick="money"><span class="qa-ico"><svg><use href="#i-wallet"/></svg></span><span><strong>记一笔</strong><small>支出或收入</small></span><i>+</i></button>
+                <button class="quick-action plum" data-quick="planner"><span class="qa-ico"><svg><use href="#i-calendar"/></svg></span><span><strong>排日程</strong><small>待办与提醒</small></span><i>+</i></button>
+                <button class="quick-action sage" data-quick="fitness"><span class="qa-ico"><svg><use href="#i-fitness"/></svg></span><span><strong>记体重</strong><small>减脂趋势</small></span><i>+</i></button>
+                <button class="quick-action sand" data-quick="home"><span class="qa-ico"><svg><use href="#i-cart"/></svg></span><span><strong>待买物品</strong><small>采购清单</small></span><i>+</i></button>
+              </div></article>
+            </div>
+          </div>
           <article class="panel stat-card"><div class="stat-icon terracotta"><svg><use href="#i-wallet"/></svg></div><div><div class="stat-head-flex"><span>本月支出</span><div class="currency-pills" id="dashboardCurrencyPills"><button type="button" class="pill-btn" data-currency="CNY">CNY</button><button type="button" class="pill-btn" data-currency="SGD">SGD</button><button type="button" class="pill-btn" data-currency="MYR">MYR</button></div></div><strong id="monthExpense">¥0</strong><small id="budgetHint">预算余量充足</small></div></article>
           <article class="panel stat-card"><div class="stat-icon sage"><svg><use href="#i-habit"/></svg></div><div><span>今日习惯</span><strong id="habitProgress">0 / 5</strong><small id="habitHint">从一件小事开始</small></div></article>
           <article class="panel stat-card"><div class="stat-icon plum"><svg><use href="#i-calendar"/></svg></div><div><span>今日待办</span><strong id="taskProgress">0 件</strong><small id="taskHint">节奏刚刚好</small></div></article>
@@ -992,7 +1007,7 @@
   <script src="/js/voice-assistant.js?v=1"></script>
   <script src="/js/notifications.js?v=1"></script>
   <script src="/js/trash-modal.js?v=1"></script>
-  <script src="/app.js?v=78"></script>
-  <script src="/ios-theme-switcher.js?v=1"></script>
+  <script src="/app.js?v=79"></script>
+  <script src="/ios-theme-switcher.js?v=3"></script>
 </body>
 </html>
