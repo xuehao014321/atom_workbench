@@ -346,6 +346,7 @@
   // -------------------------------------------------------------------------
   let drawerBackdrop = null;
   let activeDrawer = null;
+  const drawerByView = {};
 
   function ensureDrawerBackdrop() {
     if (drawerBackdrop) return drawerBackdrop;
@@ -358,11 +359,13 @@
 
   function openDrawer(viewId) {
     const view = document.getElementById(viewId);
-    if (!view) return;
-    const drawer = view.querySelector('.atom-form-drawer');
+    const drawer = drawerByView[viewId] || (view && view.querySelector('.atom-form-drawer'));
     if (!drawer) return;
     closeDrawer();
     ensureDrawerBackdrop().classList.add('open');
+    if (drawer.parentElement !== document.body) {
+      document.body.appendChild(drawer);
+    }
     drawer.classList.add('open');
     activeDrawer = drawer;
     const firstInput = drawer.querySelector('input:not([type="hidden"]):not([type="checkbox"]), select');
@@ -394,6 +397,9 @@
 
       drawerEl.dataset.drawerReady = '1';
       drawerEl.classList.add('atom-form-drawer');
+      drawerByView[cfg.viewId] = drawerEl;
+      ensureDrawerBackdrop();
+      document.body.appendChild(drawerEl);
 
       const closeBtn = document.createElement('button');
       closeBtn.type = 'button';

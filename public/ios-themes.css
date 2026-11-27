@@ -283,13 +283,13 @@ h1, h2, h3, .brand strong {
   display: none !important;
 }
 
-/* 切换模块时的苹果感丝滑入场 */
+/* 切换模块时的苹果感丝滑入场（动画结束后不保留 transform 层叠上下文） */
 .view.active {
-  animation: atomViewReveal 0.36s var(--spring-snappy) both !important;
+  animation: atomViewReveal 0.32s var(--spring-snappy) !important;
 }
 @keyframes atomViewReveal {
-  from { opacity: 0; transform: translateY(10px) scale(0.994); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* 勾选完成 Q 弹果冻动画 & 微粒子 */
