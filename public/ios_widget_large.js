@@ -211,7 +211,7 @@ async function createWidget() {
   // 右栏：液态喝水 + 习惯胶囊 + 晚间状态
   const rightCol = body.addStack();
   rightCol.layoutVertically();
-  rightCol.spacing = 7;
+  rightCol.spacing = 5.5;
 
   const rightHead = rightCol.addStack();
   rightHead.layoutHorizontally();
@@ -228,8 +228,8 @@ async function createWidget() {
   // 1. 液态喝水进度胶囊
   renderWaterCapsule(rightCol, waterHabit);
 
-  // 2. 习惯微胶囊列表
-  const showHabits = normalHabits.slice(0, 3);
+  // 2. 习惯微胶囊列表（最多展示 4 条常规习惯，配合喝水共完整展示 5 项习惯）
+  const showHabits = normalHabits.slice(0, 4);
   if (showHabits.length === 0) {
     const hint = rightCol.addStack();
     hint.backgroundColor = PALETTE.surfaceSoft;
@@ -459,7 +459,7 @@ function renderHabitPill(container, habit) {
   card.cornerRadius = 12;
   card.borderWidth = 1;
   card.borderColor = PALETTE.border;
-  card.setPadding(6, 9, 6, 9);
+  card.setPadding(5, 9, 5, 9);
   card.spacing = 6;
   if (habit && habit.id) {
     card.url = buildActionUrl(`toggle_habit:${habit.id}`);
@@ -503,7 +503,7 @@ function renderFooterPulse(container, fitness) {
   card.cornerRadius = 12;
   card.borderWidth = 1;
   card.borderColor = PALETTE.border;
-  card.setPadding(6, 9, 6, 9);
+  card.setPadding(5, 9, 5, 9);
   card.spacing = 6;
   card.url = SERVER_URL;
 
