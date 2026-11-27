@@ -471,3 +471,58 @@ test('iOS Widget endpoint (/api/shortcut/widget) requires ingest token and retur
         else process.env.FINANCE_INGEST_TOKEN = prevToken;
     }
 });
+
+test('3-state iOS Liquid Glass theme engine defaults to kitty daytime and switches to midnight at 18:30', () => {
+    const vm = require('node:vm');
+    const pubDir = path.join(__dirname, '..', 'public');
+    const css = fs.readFileSync(path.join(pubDir, 'ios-themes.css'), 'utf-8');
+    let depth = 0;
+    for (const ch of css) {
+        if (ch === '{') depth++;
+        else if (ch === '}') depth--;
+        assert.ok(depth >= 0, 'ios-themes.css must not have unmatched closing brace');
+    }
+    assert.equal(depth, 0, 'ios-themes.css must have balanced braces');
+    assert.match(css, /data-atom-theme="kitty"/);
+    assert.match(css, /data-atom-theme="silver"/);
+    assert.match(css, /data-atom-theme="midnight"/);
+
+    for (const art of ['theme-kitty.webp', 'theme-silver.webp', 'theme-midnight.webp']) {
+        assert.ok(fs.existsSync(path.join(pubDir, 'assets', art)), `${art} must exist in public/assets`);
+    }
+
+    const indexHtml = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf-8');
+    const swJs = fs.readFileSync(path.join(pubDir, 'sw.js'), 'utf-8');
+    assert.match(indexHtml, /\/ios-themes\.css/);
+    assert.match(indexHtml, /\/ios-theme-switcher\.js/);
+    assert.match(swJs, /'\/ios-themes\.css'/);
+    assert.match(swJs, /'\/ios-theme-switcher\.js'/);
+
+    const store = new Map();
+    const attrs = {};
+    const ctx = {
+        window: {},
+        localStorage: {
+            getItem: k => (store.has(k) ? store.get(k) : null),
+            setItem: (k, v) => store.set(k, String(v))
+        },
+        document: {
+            readyState: 'loading',
+            documentElement: { setAttribute: (k, v) => { attrs[k] = v; } },
+            addEventListener: () => {},
+            querySelector: () => null,
+            querySelectorAll: () => []
+        },
+        setInterval: () => 0,
+        Date
+    };
+    ctx.window = ctx;
+    const js = fs.readFileSync(path.join(pubDir, 'ios-theme-switcher.js'), 'utf-8');
+    vm.runInNewContext(js, ctx);
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 14, 0)), 'kitty');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 18, 29)), 'kitty');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 18, 30)), 'midnight');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 23, 15)), 'midnight');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 28, 6, 29)), 'midnight');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 28, 6, 30)), 'kitty');
+});

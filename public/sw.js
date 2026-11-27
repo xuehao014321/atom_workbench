@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atom-v77';
+const CACHE_NAME = 'atom-v78';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -15,6 +15,11 @@ const ASSETS_TO_CACHE = [
   '/calorie-scanner.js',
   '/weekly-review.css',
   '/weekly-review.js',
+  '/ios-themes.css',
+  '/ios-theme-switcher.js',
+  '/assets/theme-kitty.webp',
+  '/assets/theme-silver.webp',
+  '/assets/theme-midnight.webp',
   '/auth.css',
   '/auth.js',
   '/js/db-adapter.js',

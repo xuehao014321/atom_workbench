@@ -9,8 +9,12 @@
   <link rel="stylesheet" href="/auth.css?v=3">
   <link rel="stylesheet" href="/calorie-scanner.css?v=62">
   <link rel="stylesheet" href="/weekly-review.css?v=1">
+  <link rel="stylesheet" href="/ios-themes.css?v=1">
+  <script>
+    (function(){try{var m=localStorage.getItem('atom_theme_mode');var id=localStorage.getItem('atom_theme_id');var d=new Date(),mins=d.getHours()*60+d.getMinutes();var auto=(mins>=1110||mins<390)?'midnight':'kitty';var t=(m==='manual'&&(id==='kitty'||id==='silver'||id==='midnight'))?id:auto;document.documentElement.setAttribute('data-atom-theme',t);}catch(e){document.documentElement.setAttribute('data-atom-theme','kitty');}})();
+  </script>
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#EAEAEF">
+  <meta name="theme-color" content="#EEF5FC">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=25">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -111,6 +115,8 @@
           <article class="panel stat-card"><div class="stat-icon terracotta"><svg><use href="#i-wallet"/></svg></div><div><div class="stat-head-flex"><span>本月支出</span><div class="currency-pills" id="dashboardCurrencyPills"><button type="button" class="pill-btn" data-currency="CNY">CNY</button><button type="button" class="pill-btn" data-currency="SGD">SGD</button><button type="button" class="pill-btn" data-currency="MYR">MYR</button></div></div><strong id="monthExpense">¥0</strong><small id="budgetHint">预算余量充足</small></div></article>
           <article class="panel stat-card"><div class="stat-icon sage"><svg><use href="#i-habit"/></svg></div><div><span>今日习惯</span><strong id="habitProgress">0 / 5</strong><small id="habitHint">从一件小事开始</small></div></article>
           <article class="panel stat-card"><div class="stat-icon plum"><svg><use href="#i-calendar"/></svg></div><div><span>今日待办</span><strong id="taskProgress">0 件</strong><small id="taskHint">节奏刚刚好</small></div></article>
+          <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">今日节奏</p><h2>待办清单</h2></div><button class="text-btn" data-nav="planner">查看全部</button></div><div class="clean-list" id="dashboardTasks"></div></article>
+          <article class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">连续发生</p><h2>习惯打卡</h2></div><button class="text-btn" data-nav="habits">管理</button></div><div class="habit-stack" id="dashboardHabits"></div></article>
           <article class="panel span-3 ai-brief-card" id="dashboardAiBriefCard"><div class="panel-head"><div><p class="eyebrow">AI 每日简报</p><h2 class="ai-brief-heading">🤖 昨日 AI 简报 <span class="ai-brief-date-badge" id="aiBriefDateBadge">等待同步</span></h2></div><button class="text-btn" data-nav="planner">查看日程</button></div><div class="ai-brief-list" id="dashboardAiBriefList"></div></article>
           <article class="panel span-3 weekly-review-card" id="dashboardWeeklyReviewCard">
             <div class="weekly-review-head">
@@ -127,8 +133,6 @@
             <div id="dashboardWeeklyReviewBody"></div>
             <div class="weekly-review-foot"><span id="weeklyReviewFootnote"></span><span>覆盖：支出 · 热量达标 · 习惯完成率 · AI 协作</span></div>
           </article>
-          <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">今日节奏</p><h2>待办清单</h2></div><button class="text-btn" data-nav="planner">查看全部</button></div><div class="clean-list" id="dashboardTasks"></div></article>
-          <article class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">连续发生</p><h2>习惯打卡</h2></div><button class="text-btn" data-nav="habits">管理</button></div><div class="habit-stack" id="dashboardHabits"></div></article>
           <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">生活脉络</p><h2>最近记录</h2></div><button class="text-btn" data-nav="archive">进入档案</button></div><div class="timeline" id="recentRecords"></div></article>
           <article class="panel insight-card"><p class="eyebrow">轻提醒</p><blockquote id="insightText">规律不是把每天塞满，而是知道什么值得留下。</blockquote><span>根据你的记录生成</span></article>
         </div>
@@ -988,6 +992,7 @@
   <script src="/js/voice-assistant.js?v=1"></script>
   <script src="/js/notifications.js?v=1"></script>
   <script src="/js/trash-modal.js?v=1"></script>
-  <script src="/app.js?v=75"></script>
+  <script src="/app.js?v=78"></script>
+  <script src="/ios-theme-switcher.js?v=1"></script>
 </body>
 </html>

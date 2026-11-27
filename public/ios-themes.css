@@ -1,0 +1,1308 @@
+/* =========================================================================
+   日常集 · ATOM LAB — 三态 iOS 液态玻璃主题系统 & 全宽极简布局升级
+   Themes:
+     - kitty    (默认白天 06:30–18:29): 晴空 Kitty · 冰雾瓷蓝 + 通透白玻璃 + 微樱桃红
+     - silver   (专注模式):           银星专注 · 极简冷灰 + 曜石黑 + 银白折射
+     - midnight (18:30 自动切换):     午夜星环 · 午夜蓝黑 + 深空暗玻璃 + 香槟星光金
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   1. 三态设计 Token 定义 (统一覆写旧双主题冲突)
+   ------------------------------------------------------------------------- */
+:root,
+html[data-atom-theme="kitty"] {
+  --atom-bg: #eef5fc;
+  --atom-bg-grad: radial-gradient(960px 640px at 8% -6%, rgba(74, 163, 232, 0.22), transparent 62%),
+                  radial-gradient(840px 580px at 94% 12%, rgba(142, 205, 247, 0.24), transparent 60%),
+                  radial-gradient(680px 520px at 56% 100%, rgba(232, 74, 74, 0.065), transparent 64%),
+                  #eef5fc;
+  --atom-sidebar-bg: rgba(242, 248, 254, 0.78);
+  --atom-glass: rgba(255, 255, 255, 0.78);
+  --atom-glass-strong: rgba(255, 255, 255, 0.90);
+  --atom-glass-soft: rgba(235, 244, 253, 0.72);
+  --atom-border: rgba(31, 96, 166, 0.10);
+  --atom-border-strong: rgba(31, 96, 166, 0.18);
+  --atom-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --atom-shadow: 0 18px 42px -18px rgba(24, 65, 118, 0.14), 0 4px 12px -4px rgba(24, 65, 118, 0.06);
+  --atom-shadow-hover: 0 24px 48px -18px rgba(24, 65, 118, 0.20), 0 6px 16px -6px rgba(24, 65, 118, 0.08);
+
+  --atom-ink: #122136;
+  --atom-ink-sub: #4c627d;
+  --atom-ink-mute: #7c91ab;
+
+  --atom-accent: #2284df;
+  --atom-accent-ink: #ffffff;
+  --atom-accent-soft: rgba(34, 132, 223, 0.12);
+  --atom-spark: #e5484d;
+  --atom-spark-soft: rgba(229, 72, 77, 0.11);
+  --atom-ok: #129468;
+  --atom-ok-soft: rgba(18, 148, 104, 0.12);
+
+  /* 映射旧变量，统一全站组件配色 */
+  --paper: #eef5fc;
+  --card: rgba(255, 255, 255, 0.80);
+  --surface: rgba(255, 255, 255, 0.88);
+  --ink: #122136;
+  --text: #122136;
+  --muted: #526882;
+  --line: rgba(31, 96, 166, 0.12);
+  --border: rgba(31, 96, 166, 0.12);
+  --plum: #2284df;
+  --plum-soft: rgba(34, 132, 223, 0.12);
+  --terra: #e5484d;
+  --terra-soft: rgba(229, 72, 77, 0.10);
+  --sage: #129468;
+  --sage-soft: rgba(18, 148, 104, 0.11);
+  --sand: #d4891c;
+  --sand-soft: rgba(212, 137, 28, 0.11);
+  --red: #dc2626;
+  --green: #129468;
+  --radius: 24px;
+  --shadow: var(--atom-shadow);
+
+  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-atom-theme="silver"] {
+  --atom-bg: #f2f3f7;
+  --atom-bg-grad: radial-gradient(900px 600px at 10% -8%, rgba(160, 165, 182, 0.16), transparent 60%),
+                  radial-gradient(760px 520px at 90% 10%, rgba(255, 255, 255, 0.65), transparent 60%),
+                  radial-gradient(640px 460px at 50% 100%, rgba(216, 174, 148, 0.08), transparent 62%),
+                  #f2f3f7;
+  --atom-sidebar-bg: rgba(238, 240, 245, 0.80);
+  --atom-glass: rgba(255, 255, 255, 0.84);
+  --atom-glass-strong: rgba(255, 255, 255, 0.94);
+  --atom-glass-soft: rgba(235, 237, 242, 0.75);
+  --atom-border: rgba(18, 20, 28, 0.08);
+  --atom-border-strong: rgba(18, 20, 28, 0.16);
+  --atom-specular: inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --atom-shadow: 0 18px 42px -18px rgba(15, 17, 24, 0.10), 0 4px 12px -4px rgba(15, 17, 24, 0.045);
+  --atom-shadow-hover: 0 24px 48px -18px rgba(15, 17, 24, 0.15), 0 6px 16px -6px rgba(15, 17, 24, 0.07);
+
+  --atom-ink: #111217;
+  --atom-ink-sub: #575b66;
+  --atom-ink-mute: #888c99;
+
+  --atom-accent: #14151b;
+  --atom-accent-ink: #ffffff;
+  --atom-accent-soft: rgba(20, 21, 27, 0.08);
+  --atom-spark: #d94646;
+  --atom-spark-soft: rgba(217, 70, 70, 0.10);
+  --atom-ok: #1f8a5b;
+  --atom-ok-soft: rgba(31, 138, 91, 0.11);
+
+  --paper: #f2f3f7;
+  --card: rgba(255, 255, 255, 0.85);
+  --surface: rgba(255, 255, 255, 0.92);
+  --ink: #111217;
+  --text: #111217;
+  --muted: #5b5f6a;
+  --line: rgba(18, 20, 28, 0.09);
+  --border: rgba(18, 20, 28, 0.09);
+  --plum: #14151b;
+  --plum-soft: rgba(20, 21, 27, 0.08);
+  --terra: #383b45;
+  --terra-soft: rgba(56, 59, 69, 0.09);
+  --sage: #2d7a58;
+  --sage-soft: rgba(45, 122, 88, 0.11);
+  --sand: #706b63;
+  --sand-soft: rgba(112, 107, 99, 0.10);
+  --red: #d9363e;
+  --green: #1f8a5b;
+  --shadow: var(--atom-shadow);
+}
+
+html[data-atom-theme="midnight"] {
+  color-scheme: dark;
+  --atom-bg: #080d1c;
+  --atom-bg-grad: radial-gradient(960px 640px at 12% -8%, rgba(44, 78, 204, 0.28), transparent 62%),
+                  radial-gradient(780px 560px at 88% 8%, rgba(30, 58, 168, 0.24), transparent 60%),
+                  radial-gradient(640px 460px at 62% 100%, rgba(244, 198, 79, 0.08), transparent 64%),
+                  #080d1c;
+  --atom-sidebar-bg: rgba(11, 17, 35, 0.82);
+  --atom-glass: rgba(19, 28, 53, 0.68);
+  --atom-glass-strong: rgba(24, 35, 66, 0.88);
+  --atom-glass-soft: rgba(15, 22, 44, 0.74);
+  --atom-border: rgba(164, 194, 255, 0.14);
+  --atom-border-strong: rgba(176, 205, 255, 0.24);
+  --atom-specular: inset 0 1px 0 rgba(208, 226, 255, 0.16);
+  --atom-shadow: 0 24px 54px -18px rgba(0, 3, 14, 0.72), 0 6px 18px -6px rgba(0, 3, 14, 0.45);
+  --atom-shadow-hover: 0 28px 62px -18px rgba(0, 3, 14, 0.85), 0 0 0 1px rgba(244, 198, 79, 0.22);
+
+  --atom-ink: #f1f5ff;
+  --atom-ink-sub: #a3b4d4;
+  --atom-ink-mute: #6d7fa3;
+
+  --atom-accent: #f4c64f;
+  --atom-accent-ink: #161107;
+  --atom-accent-soft: rgba(244, 198, 79, 0.16);
+  --atom-spark: #ff7b72;
+  --atom-spark-soft: rgba(255, 123, 114, 0.16);
+  --atom-ok: #34d399;
+  --atom-ok-soft: rgba(52, 211, 153, 0.16);
+
+  --paper: #080d1c;
+  --card: rgba(19, 28, 53, 0.72);
+  --surface: rgba(22, 32, 60, 0.88);
+  --ink: #f1f5ff;
+  --text: #f1f5ff;
+  --muted: #a3b4d4;
+  --line: rgba(164, 194, 255, 0.15);
+  --border: rgba(164, 194, 255, 0.15);
+  --plum: #f4c64f;
+  --plum-soft: rgba(244, 198, 79, 0.16);
+  --terra: #f4c64f;
+  --terra-soft: rgba(244, 198, 79, 0.14);
+  --sage: #34d399;
+  --sage-soft: rgba(52, 211, 153, 0.15);
+  --sand: #93b4f5;
+  --sand-soft: rgba(147, 180, 245, 0.14);
+  --red: #ff7b72;
+  --green: #34d399;
+  --shadow: var(--atom-shadow);
+}
+
+/* -------------------------------------------------------------------------
+   2. 浏览器原生表面工艺 + 柔和字体与对齐数字
+   ------------------------------------------------------------------------- */
+html {
+  background: var(--atom-bg) !important;
+  transition: background-color 0.45s ease;
+}
+
+body {
+  background: var(--atom-bg-grad) fixed !important;
+  color: var(--atom-ink) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  transition: color 0.35s ease;
+}
+
+::selection {
+  background: var(--atom-accent-soft);
+  color: var(--atom-ink);
+}
+
+input, textarea, select {
+  caret-color: var(--atom-accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--atom-accent);
+  outline-offset: 2px;
+}
+
+/* 精致细滚动条 */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--atom-border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--atom-ink-mute);
+}
+
+/* 统一现代标题字体 & 等宽数字 */
+h1, h2, h3, .brand strong {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "PingFang SC", sans-serif !important;
+  letter-spacing: -0.02em !important;
+}
+
+.stat-card strong,
+.metric strong,
+.weekly-review-tile-value,
+.finance-amount,
+.hero-score-val {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 去除多余的装饰性 eyebrow 噪音，让标题呼吸 */
+.panel .eyebrow,
+.archive-head .eyebrow,
+.weekly-review-head .eyebrow {
+  display: none !important;
+}
+
+/* -------------------------------------------------------------------------
+   3. 侧边栏与顶栏：通透液态玻璃 + 瘦身去重
+   ------------------------------------------------------------------------- */
+.sidebar {
+  background: var(--atom-sidebar-bg) !important;
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  border-right: 1px solid var(--atom-border) !important;
+}
+
+.navbar-logo-svg {
+  color: var(--atom-ink) !important;
+}
+
+.nav-item {
+  border-radius: 14px !important;
+  color: var(--atom-ink-sub) !important;
+  transition: background 0.22s ease, color 0.22s ease, transform 0.3s var(--spring-bounce) !important;
+}
+.nav-item:hover {
+  background: var(--atom-glass) !important;
+  color: var(--atom-ink) !important;
+  transform: translateX(2px);
+}
+.nav-item.active {
+  background: var(--atom-glass-strong) !important;
+  color: var(--atom-ink) !important;
+  box-shadow: var(--atom-specular), 0 8px 20px -10px rgba(0, 0, 0, 0.14) !important;
+  border: 1px solid var(--atom-border) !important;
+}
+.nav-item.active::before {
+  display: none !important;
+}
+.nav-item.active svg {
+  color: var(--atom-accent) !important;
+  fill: none !important;
+  stroke: var(--atom-accent) !important;
+}
+
+/* 顶栏非粘性清爽排布，防止滚动重叠与窄屏竖排挤压 */
+.topbar {
+  position: static !important;
+  min-height: auto !important;
+  padding: 20px 0 18px !important;
+  background: transparent !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 12px 16px !important;
+}
+.topbar > div:first-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.topbar h1 {
+  white-space: nowrap !important;
+  font-size: clamp(22px, 2.2vw, 30px) !important;
+}
+.topbar .eyebrow {
+  display: block !important;
+  color: var(--atom-ink-mute) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: none !important;
+  white-space: nowrap !important;
+}
+.top-actions {
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  flex: 1 1 auto;
+}
+.top-actions .btn {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 13px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+@media (max-width: 1360px) {
+  .top-actions .save-state {
+    display: none !important;
+  }
+}
+
+/* 桌面端隐藏顶栏重复的回收站按钮（左侧栏已有） */
+@media (min-width: 861px) {
+  #topbarTrashBtn {
+    display: none !important;
+  }
+}
+
+/* 语言切换内置到侧边栏流式排布，绝不遮挡底部账号卡片 */
+.lang-switch {
+  position: static !important;
+  align-self: flex-start;
+  margin: 12px 0 10px 4px !important;
+  background: var(--atom-glass) !important;
+  border: 1px solid var(--atom-border) !important;
+  backdrop-filter: blur(16px);
+  border-radius: 999px !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  color: var(--atom-ink-sub) !important;
+  box-shadow: var(--atom-specular);
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+}
+@media (max-width: 860px) {
+  .lang-switch {
+    display: none !important;
+  }
+}
+
+/* 顶栏三态主题切换胶囊 (Q 弹液态滑块) */
+.atom-theme-pillbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--atom-glass);
+  border: 1px solid var(--atom-border);
+  box-shadow: var(--atom-specular), 0 6px 18px -10px rgba(0, 0, 0, 0.12);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.atom-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--atom-ink-sub);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.34s var(--spring-bounce), background 0.25s ease, color 0.25s ease;
+  white-space: nowrap;
+}
+.atom-theme-btn:hover {
+  color: var(--atom-ink);
+  transform: scale(1.04);
+}
+.atom-theme-btn:active {
+  transform: scale(0.92);
+}
+.atom-theme-btn.active {
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.25);
+}
+.atom-theme-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+}
+.swatch-kitty { background: linear-gradient(135deg, #4aa3e8, #e5484d); }
+.swatch-silver { background: linear-gradient(135deg, #1b1d24, #d4d7df); }
+.swatch-midnight { background: linear-gradient(135deg, #10246b, #f4c64f); }
+
+.atom-auto-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--atom-ink-mute);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.25s var(--spring-bounce);
+  white-space: nowrap;
+}
+.atom-auto-btn.active {
+  background: var(--atom-accent-soft);
+  color: var(--atom-accent);
+  border-color: var(--atom-border);
+}
+.atom-auto-btn:active { transform: scale(0.92); }
+
+/* -------------------------------------------------------------------------
+   4. 全局 iOS 液态玻璃卡片质感与按钮体系
+   ------------------------------------------------------------------------- */
+.panel,
+.metric,
+.stat-card {
+  background: var(--atom-glass) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 24px !important;
+  box-shadow: var(--atom-specular), var(--atom-shadow) !important;
+  transition: transform 0.34s var(--spring-bounce), box-shadow 0.24s ease, border-color 0.2s ease, background 0.22s ease;
+}
+
+.stat-card > div:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.stat-head-flex {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+.stat-head-flex > span {
+  white-space: nowrap !important;
+}
+
+.metric {
+  border-radius: 20px !important;
+}
+
+.panel:hover {
+  border-color: var(--atom-border-strong) !important;
+}
+
+.btn {
+  border-radius: 13px !important;
+  transition: transform 0.32s var(--spring-bounce), background 0.22s ease, border-color 0.22s ease, box-shadow 0.25s ease !important;
+}
+.btn:hover {
+  transform: translateY(-1px) scale(1.015);
+}
+.btn:active {
+  transform: scale(0.95);
+}
+.btn.primary,
+button[type="submit"].btn.primary {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+  border-color: transparent !important;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.32) !important;
+}
+.btn.ghost {
+  background: var(--atom-glass) !important;
+  border: 1px solid var(--atom-border) !important;
+  color: var(--atom-ink) !important;
+  box-shadow: var(--atom-specular);
+}
+.btn.ghost:hover {
+  background: var(--atom-glass-strong) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+
+/* -------------------------------------------------------------------------
+   5. 首页核心亮点：iOS 景深封面小组件 (3 图 Q 弹切牌) + Bento 2.0 呼吸网格
+   ------------------------------------------------------------------------- */
+.dashboard-grid {
+  display: grid !important;
+  grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  align-items: stretch;
+}
+
+/* 左侧 4 列：iOS 封面小组件 */
+.hero-card {
+  grid-column: span 4 !important;
+  min-height: 318px !important;
+  padding: 0 !important;
+  border-radius: 28px !important;
+  position: relative !important;
+  overflow: hidden !important;
+  background: #10203a !important;
+  border: 1px solid var(--atom-border-strong) !important;
+  box-shadow: var(--atom-shadow) !important;
+  cursor: pointer;
+  user-select: none;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  transition: transform 0.44s var(--spring-bounce), box-shadow 0.35s ease !important;
+}
+.hero-card:hover {
+  transform: translateY(-3px) scale(1.01);
+  box-shadow: var(--atom-shadow-hover) !important;
+}
+.hero-card:active {
+  transform: scale(0.985);
+}
+/* 移除旧版 ::after 3D hero.png */
+.hero-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+/* 三张主题艺术图底层（强制绝对定位撑满，不被 04-atom-theme.css 的 .hero-card>div 压扁） */
+.hero-card > .hero-art-stack {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}
+.hero-art-img {
+  position: absolute !important;
+  inset: 0 !important;
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center 26% !important;
+  opacity: 0;
+  transform: scale(1.08);
+  filter: blur(4px);
+  transition: opacity 0.45s var(--spring-snappy), transform 0.58s var(--spring-bounce), filter 0.42s ease;
+  pointer-events: none;
+}
+.hero-art-img.active {
+  opacity: 1 !important;
+  transform: scale(1.01) !important;
+  filter: blur(0) !important;
+}
+.hero-card:hover .hero-art-img.active {
+  transform: scale(1.05) !important;
+}
+/* 顶部与底部微弱渐晕保证文字高对比 */
+.hero-card > .hero-art-scrim {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 1 !important;
+  background: linear-gradient(180deg, rgba(8, 12, 24, 0.22) 0%, rgba(8, 12, 24, 0.02) 38%, rgba(8, 12, 24, 0.56) 100%) !important;
+  pointer-events: none !important;
+}
+
+/* 封面顶部悬浮微胶囊（主题标签 + 3 点切换器） */
+.hero-cover-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 0;
+  gap: 8px;
+}
+.hero-mood-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(15, 20, 34, 0.44);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.hero-cover-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(15, 20, 34, 0.42);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.hero-dot-btn {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.34s var(--spring-bounce), box-shadow 0.25s ease;
+}
+.hero-dot-btn:hover { transform: scale(1.22); }
+.hero-dot-btn.active {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+/* 封面底部紧凑 iOS 液态磨砂信息坞（让阿童木闭眼表情与光环完整露出） */
+.hero-card > div:not(.hero-art-stack):not(.hero-art-scrim):not(.hero-cover-top) {
+  position: relative !important;
+  z-index: 3 !important;
+  margin: auto 10px 10px !important;
+  padding: 10px 13px !important;
+  border-radius: 18px !important;
+  background: rgba(14, 19, 34, 0.50) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 28px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.hero-card .eyebrow.light {
+  display: block !important;
+  width: 100%;
+  font-size: 10px !important;
+  letter-spacing: 0.06em !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+  margin-bottom: 1px !important;
+}
+.hero-card h2 {
+  font-size: 28px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  color: #ffffff !important;
+  flex-shrink: 0;
+}
+.hero-card h2 small {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+.hero-card p:last-child {
+  max-width: none !important;
+  flex: 1 1 130px;
+  font-size: 11.5px !important;
+  line-height: 1.38 !important;
+  color: rgba(255, 255, 255, 0.90) !important;
+}
+
+/* Bento 网格各卡片精确排布（第一屏直达今天的核心事务） */
+.dashboard-grid > .quick-panel {
+  grid-column: span 8 !important;
+  padding: 20px 22px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dashboard-grid > .quick-panel .panel-head {
+  margin-bottom: 0 !important;
+}
+.dashboard-grid > .quick-panel .quick-grid {
+  flex: 1;
+  align-items: stretch;
+  gap: 12px !important;
+}
+.dashboard-grid > .stat-card {
+  grid-column: span 4 !important;
+  min-height: 98px !important;
+  padding: 18px 20px !important;
+}
+.dashboard-grid > .span-2 {
+  grid-column: span 7 !important;
+}
+.dashboard-grid > .habit-panel {
+  grid-column: span 5 !important;
+}
+.dashboard-grid > .ai-brief-card {
+  grid-column: span 12 !important;
+  background: var(--atom-glass) !important;
+}
+.dashboard-grid > .weekly-review-card {
+  grid-column: span 12 !important;
+}
+/* 孤立的底部 insight-card 精简为紧凑全宽语录横条，不再破坏双列对齐 */
+.dashboard-grid > .insight-card {
+  grid-column: span 5 !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* 快速开始 4 按钮：饱满 Q 弹玻璃卡片，消除留白断层 */
+.quick-action {
+  border-radius: 20px !important;
+  min-height: 148px !important;
+  height: 100% !important;
+  padding: 18px 16px !important;
+  border: 1px solid var(--atom-border) !important;
+  transition: transform 0.36s var(--spring-bounce), box-shadow 0.25s ease, border-color 0.22s ease !important;
+}
+.quick-action > svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+.quick-action span strong {
+  font-size: 15px !important;
+}
+.quick-action span small {
+  font-size: 11.5px !important;
+  margin-top: 4px !important;
+}
+.quick-action:hover {
+  transform: translateY(-3px) scale(1.02) !important;
+  border-color: var(--atom-border-strong) !important;
+  box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.16);
+}
+.quick-action:active {
+  transform: scale(0.95) !important;
+}
+.quick-action span small {
+  color: var(--atom-ink-sub) !important;
+}
+
+/* -------------------------------------------------------------------------
+   6. 全宽主画布 + Q 弹侧滑录入抽屉 (解放日历、减脂、待买、书影音)
+   ------------------------------------------------------------------------- */
+#view-planner .module-layout,
+#view-fitness .module-layout,
+#view-home .module-layout,
+#view-media .module-layout {
+  display: block !important;
+  grid-template-columns: 1fr !important;
+}
+
+#view-planner .module-main,
+#view-fitness .module-main,
+#view-home .module-main,
+#view-media .module-main {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+/* 顶部快捷工具栏（含显著 "+ 新建" 抽屉触发按钮） */
+.atom-view-actionbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.atom-drawer-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: none;
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.36s var(--spring-bounce), box-shadow 0.25s ease;
+}
+.atom-drawer-trigger:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+.atom-drawer-trigger:active {
+  transform: scale(0.94);
+}
+
+/* 侧滑玻璃抽屉容器（层级高于游客模式横幅，展开清爽不裁切） */
+.atom-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 12, 24, 0.36);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 10005;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+.atom-drawer-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.atom-form-drawer {
+  position: fixed !important;
+  top: 16px !important;
+  right: 16px !important;
+  bottom: 16px !important;
+  width: min(420px, calc(100vw - 24px)) !important;
+  max-height: calc(100vh - 32px) !important;
+  overflow-y: auto !important;
+  z-index: 10010 !important;
+  margin: 0 !important;
+  padding: 20px 22px 24px !important;
+  border-radius: 28px !important;
+  background: var(--atom-glass-strong) !important;
+  backdrop-filter: blur(32px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(180%) !important;
+  border: 1px solid var(--atom-border-strong) !important;
+  box-shadow: var(--atom-specular), 0 32px 72px rgba(0, 0, 0, 0.28) !important;
+  transform: translateX(calc(100% + 36px)) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.42s var(--spring-bounce), opacity 0.24s ease !important;
+}
+.atom-form-drawer.open {
+  transform: translateX(0) scale(1) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+.atom-form-drawer .form-panel {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+.atom-form-drawer .panel-head {
+  padding-right: 42px !important;
+}
+.atom-drawer-close-btn {
+  position: sticky;
+  top: 0;
+  float: right;
+  z-index: 5;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--atom-border);
+  background: var(--atom-glass);
+  color: var(--atom-ink);
+  font-size: 16px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.3s var(--spring-bounce);
+}
+.atom-drawer-close-btn:hover {
+  transform: scale(1.1) rotate(90deg);
+}
+
+/* -------------------------------------------------------------------------
+   7. 减脂健身页：液态弹簧分段栏 (3 个清爽专注视图)
+   ------------------------------------------------------------------------- */
+.atom-fitness-tabs {
+  position: relative;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--atom-glass);
+  border: 1px solid var(--atom-border);
+  box-shadow: var(--atom-specular);
+  backdrop-filter: blur(18px);
+  margin: 4px 0 18px;
+  gap: 2px;
+}
+.atom-fitness-tab-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  height: calc(100% - 8px);
+  border-radius: 12px;
+  background: var(--atom-accent);
+  transition: transform 0.44s var(--spring-bounce), width 0.38s var(--spring-bounce);
+  pointer-events: none;
+}
+.atom-fitness-tab {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--atom-ink-sub);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 15px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: color 0.22s ease;
+  white-space: nowrap;
+}
+.atom-fitness-tab.active {
+  color: var(--atom-accent-ink);
+}
+.atom-fit-pane-hidden {
+  display: none !important;
+}
+
+/* 清理减脂卡片上的暖米黄内联背景，让三态主题全部统一 */
+#energyBalancePanel,
+.fitness-dual-columns > .panel,
+.energy-stat-card {
+  background: var(--atom-glass) !important;
+  border-color: var(--atom-border) !important;
+  color: var(--atom-ink) !important;
+}
+
+/* -------------------------------------------------------------------------
+   8. 手机底栏升级（含“更多”iOS 玻璃面板）
+   ------------------------------------------------------------------------- */
+.mobile-nav {
+  background: var(--atom-glass-strong) !important;
+  border: 1px solid var(--atom-border-strong) !important;
+  box-shadow: var(--atom-specular), 0 18px 40px rgba(0, 0, 0, 0.22) !important;
+  backdrop-filter: blur(26px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+  border-radius: 24px !important;
+}
+.mobile-nav button {
+  color: var(--atom-ink-sub) !important;
+  transition: transform 0.32s var(--spring-bounce), background 0.22s ease, color 0.22s ease;
+}
+.mobile-nav button:active {
+  transform: scale(0.9);
+}
+.mobile-nav button.active {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+}
+
+.atom-more-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 12, 24, 0.38);
+  backdrop-filter: blur(8px);
+  z-index: 105;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.atom-more-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.atom-more-sheet {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  z-index: 110;
+  border-radius: 26px;
+  padding: 18px;
+  background: var(--atom-glass-strong);
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid var(--atom-border-strong);
+  box-shadow: var(--atom-specular), 0 26px 60px rgba(0, 0, 0, 0.34);
+  transform: translateY(28px) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.42s var(--spring-bounce), opacity 0.25s ease;
+}
+.atom-more-sheet.open {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+.atom-more-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.atom-more-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  border-radius: 16px;
+  border: 1px solid var(--atom-border);
+  background: var(--atom-glass);
+  color: var(--atom-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.3s var(--spring-bounce);
+}
+.atom-more-tile:active { transform: scale(0.93); }
+.atom-more-tile span.ico { font-size: 20px; }
+
+/* -------------------------------------------------------------------------
+   9. 深色「午夜星环」完整适配（所有表、弹窗、日历、账本零白块刺眼）
+   ------------------------------------------------------------------------- */
+html[data-atom-theme="midnight"] input,
+html[data-atom-theme="midnight"] select,
+html[data-atom-theme="midnight"] textarea {
+  background: rgba(11, 17, 36, 0.86) !important;
+  color: #f1f5ff !important;
+  border-color: rgba(164, 194, 255, 0.20) !important;
+}
+html[data-atom-theme="midnight"] input::placeholder,
+html[data-atom-theme="midnight"] textarea::placeholder {
+  color: #7c8fb5 !important;
+}
+
+html[data-atom-theme="midnight"] .task-row:hover,
+html[data-atom-theme="midnight"] .timeline-item:hover,
+html[data-atom-theme="midnight"] .record-row:hover {
+  background: rgba(164, 194, 255, 0.08) !important;
+}
+
+html[data-atom-theme="midnight"] .ai-brief-item,
+html[data-atom-theme="midnight"] .daily-habit,
+html[data-atom-theme="midnight"] .weekly-review-tile,
+html[data-atom-theme="midnight"] .cal-cell,
+html[data-atom-theme="midnight"] .mini-cal-box,
+html[data-atom-theme="midnight"] .workout-day-card,
+html[data-atom-theme="midnight"] .workout-day-item-tag,
+html[data-atom-theme="midnight"] .finance-account-grid article,
+html[data-atom-theme="midnight"] .finance-preview-row {
+  background: rgba(15, 23, 46, 0.72) !important;
+  border-color: rgba(164, 194, 255, 0.14) !important;
+  color: #f1f5ff !important;
+}
+
+html[data-atom-theme="midnight"] .ai-brief-item-title,
+html[data-atom-theme="midnight"] .weekly-review-tile-value,
+html[data-atom-theme="midnight"] .cal-cell-num,
+html[data-atom-theme="midnight"] .cal-month-title,
+html[data-atom-theme="midnight"] .day-view-heading h3,
+html[data-atom-theme="midnight"] .finance-item-desc,
+html[data-atom-theme="midnight"] .date-group summary strong {
+  color: #f1f5ff !important;
+}
+
+html[data-atom-theme="midnight"] .ai-brief-item-tag,
+html[data-atom-theme="midnight"] .ai-brief-date-badge,
+html[data-atom-theme="midnight"] .weekly-review-badge {
+  background: rgba(244, 198, 79, 0.16) !important;
+  color: #f4c64f !important;
+}
+
+html[data-atom-theme="midnight"] .cal-cell.is-today {
+  background: rgba(244, 198, 79, 0.12) !important;
+  border-color: rgba(244, 198, 79, 0.45) !important;
+}
+html[data-atom-theme="midnight"] .cal-cell.other-month {
+  opacity: 0.42;
+}
+html[data-atom-theme="midnight"] .cal-month-nav,
+html[data-atom-theme="midnight"] .cal-mode-switch,
+html[data-atom-theme="midnight"] .currency-pills {
+  background: rgba(11, 17, 36, 0.75) !important;
+  border-color: rgba(164, 194, 255, 0.16) !important;
+}
+html[data-atom-theme="midnight"] .cal-mode-btn.active,
+html[data-atom-theme="midnight"] .currency-pills .pill-btn.active,
+html[data-atom-theme="midnight"] .filter-chips button.active,
+html[data-atom-theme="midnight"] .weekly-review-pill.active,
+html[data-atom-theme="midnight"] .view-toggle button.active,
+html[data-atom-theme="midnight"] .check-btn.checked,
+html[data-atom-theme="midnight"] .habit-check.checked,
+html[data-atom-theme="midnight"] .daily-habit.done .habit-check {
+  background: #f4c64f !important;
+  color: #161107 !important;
+  border-color: #f4c64f !important;
+}
+html[data-atom-theme="midnight"] .heat-cell {
+  background: rgba(164, 194, 255, 0.12) !important;
+}
+html[data-atom-theme="midnight"] .heat-cell.partial {
+  background: rgba(244, 198, 79, 0.45) !important;
+}
+html[data-atom-theme="midnight"] .heat-cell.done {
+  background: #f4c64f !important;
+}
+
+/* 弹窗深色玻璃适配 */
+html[data-atom-theme="midnight"] .settings-sheet,
+html[data-atom-theme="midnight"] .voice-modal-sheet,
+html[data-atom-theme="midnight"] .task-skip-popover,
+html[data-atom-theme="midnight"] .auth-modal-card {
+  background: rgba(17, 25, 48, 0.94) !important;
+  color: #f1f5ff !important;
+  border: 1px solid rgba(164, 194, 255, 0.22) !important;
+  box-shadow: 0 32px 72px rgba(0, 0, 0, 0.65) !important;
+}
+html[data-atom-theme="midnight"] .sheet-close,
+html[data-atom-theme="midnight"] .skip-pop-close {
+  background: rgba(164, 194, 255, 0.14) !important;
+  color: #f1f5ff !important;
+}
+html[data-atom-theme="midnight"] .quick-action {
+  background: rgba(25, 36, 68, 0.76) !important;
+  color: #f1f5ff !important;
+}
+html[data-atom-theme="midnight"] .stat-icon {
+  background: rgba(244, 198, 79, 0.14) !important;
+  color: #f4c64f !important;
+}
+html[data-atom-theme="midnight"] .finance-badge {
+  background: rgba(164, 194, 255, 0.14) !important;
+  color: #c5d4f2 !important;
+}
+html[data-atom-theme="midnight"] .finance-category div,
+html[data-atom-theme="midnight"] .large-progress {
+  background: rgba(164, 194, 255, 0.14) !important;
+}
+html[data-atom-theme="midnight"] .finance-category i {
+  background: #f4c64f !important;
+}
+/* 统一三态主题下的运动排程坞、表单选项卡与提示横幅，彻底消除高对比缺陷 */
+.planner-workout-dock {
+  background: var(--atom-glass) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 22px !important;
+  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: var(--atom-specular), var(--atom-shadow) !important;
+}
+.planner-dock-title {
+  color: var(--atom-ink) !important;
+}
+.planner-dock-hint {
+  color: var(--atom-ink-sub) !important;
+}
+.planner-workout-chip,
+.workout-slider-card {
+  background: var(--atom-glass-strong) !important;
+  border: 1px solid var(--atom-border) !important;
+  color: var(--atom-ink) !important;
+  box-shadow: var(--atom-specular);
+}
+.planner-workout-chip span,
+.workout-slider-card strong,
+.workout-slider-card span {
+  color: inherit !important;
+}
+.planner-chip-action {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+}
+
+.form-pill-btn {
+  background: var(--atom-glass-soft) !important;
+  color: var(--atom-ink-sub) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 10px !important;
+  transition: all 0.24s var(--spring-bounce) !important;
+}
+.form-pill-btn.active {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+  border-color: transparent !important;
+}
+
+html[data-atom-theme="midnight"] .module-alert,
+html[data-atom-theme="midnight"] .system-alert {
+  background: rgba(244, 198, 79, 0.14) !important;
+  border-color: rgba(244, 198, 79, 0.30) !important;
+  color: #fce7b2 !important;
+}
+html[data-atom-theme="midnight"] .module-alert strong,
+html[data-atom-theme="midnight"] .system-alert strong {
+  color: #fff6db !important;
+}
+html[data-atom-theme="midnight"] .module-alert span,
+html[data-atom-theme="midnight"] .system-alert span {
+  color: #d7c79b !important;
+}
+html[data-atom-theme="midnight"] .module-alert.good {
+  background: rgba(52, 211, 153, 0.14) !important;
+  border-color: rgba(52, 211, 153, 0.30) !important;
+  color: #a7f3d0 !important;
+}
+html[data-atom-theme="midnight"] .module-alert.good span {
+  color: #86e3bd !important;
+}
+html[data-atom-theme="midnight"] .guest-mode-banner {
+  background: rgba(15, 22, 44, 0.94) !important;
+  border-bottom: 1px solid rgba(164, 194, 255, 0.16) !important;
+  color: #dbe6ff !important;
+}
+html[data-atom-theme="midnight"] .guest-mode-login-btn {
+  background: #f4c64f !important;
+  color: #161107 !important;
+}
+
+html[data-atom-theme="midnight"] .health-note {
+  background: rgba(15, 23, 46, 0.72) !important;
+  color: #b8c8e8 !important;
+  border: 1px solid rgba(164, 194, 255, 0.14) !important;
+}
+body.has-guest-banner .sidebar,
+.guest-mode-banner:not([hidden]) ~ .app-shell .sidebar {
+  padding-top: 54px !important;
+}
+
+html[data-atom-theme="midnight"] .local-card {
+  background: rgba(15, 22, 44, 0.72) !important;
+  border-color: rgba(164, 194, 255, 0.14) !important;
+}
+
+/* 浅色晴空/银星下卡片悬浮细腻微弹 */
+html:not([data-atom-theme="midnight"]) .task-row:hover {
+  background: var(--atom-accent-soft) !important;
+}
+html:not([data-atom-theme="midnight"]) .daily-habit.done {
+  background: var(--atom-ok-soft) !important;
+  border-color: rgba(18, 148, 104, 0.28) !important;
+}
+html:not([data-atom-theme="midnight"]) .cal-mode-btn.active,
+html:not([data-atom-theme="midnight"]) .filter-chips button.active,
+html:not([data-atom-theme="midnight"]) .weekly-review-pill.active,
+html:not([data-atom-theme="midnight"]) .view-toggle button.active,
+html:not([data-atom-theme="midnight"]) .check-btn.checked,
+html:not([data-atom-theme="midnight"]) .habit-check.checked,
+html:not([data-atom-theme="midnight"]) .daily-habit.done .habit-check,
+html:not([data-atom-theme="midnight"]) .heat-cell.done {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+  border-color: var(--atom-accent) !important;
+}
+
+/* -------------------------------------------------------------------------
+   10. 响应式断点修正（彻底解决 1180px 第 3 张卡片拉伸 & 手机端体验）
+   ------------------------------------------------------------------------- */
+@media (max-width: 1180px) {
+  .dashboard-grid > .hero-card {
+    grid-column: span 5 !important;
+  }
+  .dashboard-grid > .quick-panel {
+    grid-column: span 7 !important;
+  }
+  .dashboard-grid > .stat-card,
+  .dashboard-grid > .stat-card:last-of-type {
+    grid-column: span 4 !important;
+  }
+  .dashboard-grid > .span-2 {
+    grid-column: span 7 !important;
+  }
+  .dashboard-grid > .habit-panel,
+  .dashboard-grid > .insight-card {
+    grid-column: span 5 !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .dashboard-grid {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  .hero-card {
+    min-height: 276px !important;
+    order: -2 !important;
+  }
+  .quick-panel {
+    order: -1 !important;
+  }
+  .atom-theme-pillbar .atom-theme-label {
+    display: none;
+  }
+  .atom-auto-btn {
+    display: none;
+  }
+  .atom-form-drawer {
+    top: auto !important;
+    left: 10px !important;
+    right: 10px !important;
+    bottom: 10px !important;
+    width: auto !important;
+    max-height: 86vh !important;
+    transform: translateY(110%) scale(0.97);
+  }
+  .atom-form-drawer.open {
+    transform: translateY(0) scale(1) !important;
+  }
+  .atom-fitness-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .atom-fitness-tab {
+    flex: 1;
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+}
+
+/* 尊重系统减弱动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
