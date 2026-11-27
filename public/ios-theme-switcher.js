@@ -2,9 +2,9 @@
   'use strict';
 
   const STORAGE_MODE_KEY = 'atom_theme_mode'; // 'auto' | 'manual'
-  const STORAGE_ID_KEY = 'atom_theme_id';     // 'kitty' | 'silver' | 'silver-dark' | 'midnight' | 'midnight-blue'
+  const STORAGE_ID_KEY = 'atom_theme_id';     // 'kitty' | 'silver' | 'silver-dark' | 'midnight'
   const STORAGE_PAIR_KEY = 'atom_theme_pair'; // 'kitty' (晴空↔星金) | 'silver' (银白↔银夜)
-  const ORDER = ['kitty', 'silver', 'silver-dark', 'midnight', 'midnight-blue'];
+  const ORDER = ['kitty', 'silver', 'silver-dark', 'midnight'];
 
   const THEMES = {
     kitty: {
@@ -55,18 +55,6 @@
       themeColor: '#0e1117',
       sparkColor: '#d6be8a',
       swatchClass: 'swatch-midnight'
-    },
-    'midnight-blue': {
-      id: 'midnight-blue',
-      label: '月蓝',
-      fullName: '🌙 午夜月蓝',
-      artKey: 'midnight',
-      pair: 'kitty',
-      isDark: true,
-      img: '/assets/theme-midnight.webp',
-      themeColor: '#0d1119',
-      sparkColor: '#7aa2e3',
-      swatchClass: 'swatch-midnight-blue'
     }
   };
 
@@ -574,8 +562,8 @@
         <strong style="font-size:15px;">更多模块与配色</strong>
         <button type="button" class="atom-auto-btn" id="mobileAutoBtn" style="display:inline-flex;align-items:center;">18:30 自动切换</button>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:10px;">
-        ${ORDER.map(id => `<button type="button" class="atom-theme-btn" data-theme-id="${id}" style="justify-content:center;padding:0 4px;font-size:11px;border:1px solid var(--atom-border);"><span class="atom-theme-swatch ${THEMES[id].swatchClass}"></span>${THEMES[id].label}</button>`).join('')}
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;">
+        ${ORDER.map(id => `<button type="button" class="atom-theme-btn" data-theme-id="${id}" style="justify-content:center;padding:0 6px;font-size:11.5px;border:1px solid var(--atom-border);"><span class="atom-theme-swatch ${THEMES[id].swatchClass}"></span>${THEMES[id].label}</button>`).join('')}
       </div>
       <div class="atom-more-grid">
         <button type="button" class="atom-more-tile" data-more-nav="habits"><span class="ico">🌱</span><span>习惯健康</span></button>

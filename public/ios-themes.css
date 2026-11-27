@@ -37,13 +37,15 @@ html[data-atom-theme="kitty"] {
   --atom-cherry: #de5560;
   --atom-cherry-soft: rgba(222, 85, 96, 0.11);
   --atom-link: #4a7ec7;
-  --atom-ok: #2d8a68;
-  --atom-ok-soft: rgba(45, 138, 104, 0.11);
+  /* 统一主色反馈（不再冒出突兀绿色与当前主题打架） */
+  --atom-ok: #4a7ec7;
+  --atom-ok-soft: rgba(74, 126, 199, 0.11);
   --atom-alert: #de5560;
 
   --paper: #f5f7fa;
   --card: rgba(255, 255, 255, 0.86);
   --surface: rgba(255, 255, 255, 0.94);
+  --surface-soft: var(--atom-glass-soft);
   --ink: #1b2430;
   --text: #1b2430;
   --muted: #5f6f84;
@@ -53,12 +55,12 @@ html[data-atom-theme="kitty"] {
   --plum-soft: rgba(74, 126, 199, 0.11);
   --terra: #4a7ec7;
   --terra-soft: rgba(74, 126, 199, 0.10);
-  --sage: #2d8a68;
-  --sage-soft: rgba(45, 138, 104, 0.11);
+  --sage: #4a7ec7;
+  --sage-soft: rgba(74, 126, 199, 0.11);
   --sand: #6a7c94;
   --sand-soft: rgba(106, 124, 148, 0.10);
-  --red: #d9535f;
-  --green: #2d8a68;
+  --red: #de5560;
+  --green: #4a7ec7;
   --radius: 24px;
   --shadow: var(--atom-shadow);
 
@@ -90,13 +92,14 @@ html[data-atom-theme="silver"] {
   --atom-accent-ink: #ffffff;
   --atom-accent-soft: rgba(24, 25, 31, 0.075);
   --atom-link: #3d404a;
-  --atom-ok: #29845d;
-  --atom-ok-soft: rgba(41, 132, 93, 0.10);
+  --atom-ok: #18191f;
+  --atom-ok-soft: rgba(24, 25, 31, 0.08);
   --atom-alert: #cf464e;
 
   --paper: #f3f4f6;
   --card: rgba(255, 255, 255, 0.88);
   --surface: rgba(255, 255, 255, 0.95);
+  --surface-soft: var(--atom-glass-soft);
   --ink: #17181d;
   --text: #17181d;
   --muted: #5b5f6b;
@@ -106,12 +109,12 @@ html[data-atom-theme="silver"] {
   --plum-soft: rgba(24, 25, 31, 0.075);
   --terra: #3d404a;
   --terra-soft: rgba(61, 64, 74, 0.08);
-  --sage: #29845d;
-  --sage-soft: rgba(41, 132, 93, 0.10);
+  --sage: #18191f;
+  --sage-soft: rgba(24, 25, 31, 0.08);
   --sand: #6a6d78;
   --sand-soft: rgba(106, 109, 120, 0.09);
   --red: #cf464e;
-  --green: #29845d;
+  --green: #18191f;
   --shadow: var(--atom-shadow);
 }
 
@@ -141,13 +144,14 @@ html[data-atom-theme="silver-dark"] {
   --atom-accent-ink: #111216;
   --atom-accent-soft: rgba(229, 233, 242, 0.13);
   --atom-link: #d4d9e5;
-  --atom-ok: #4ec499;
-  --atom-ok-soft: rgba(78, 196, 153, 0.14);
+  --atom-ok: #e5e9f2;
+  --atom-ok-soft: rgba(229, 233, 242, 0.13);
   --atom-alert: #e57373;
 
   --paper: #0c0d10;
   --card: rgba(24, 26, 32, 0.84);
   --surface: rgba(31, 34, 41, 0.94);
+  --surface-soft: var(--atom-glass-soft);
   --ink: #f2f4f8;
   --text: #f2f4f8;
   --muted: #9a9fab;
@@ -157,16 +161,16 @@ html[data-atom-theme="silver-dark"] {
   --plum-soft: rgba(229, 233, 242, 0.13);
   --terra: #d4d9e5;
   --terra-soft: rgba(212, 217, 229, 0.12);
-  --sage: #4ec499;
-  --sage-soft: rgba(78, 196, 153, 0.14);
+  --sage: #e5e9f2;
+  --sage-soft: rgba(229, 233, 242, 0.13);
   --sand: #a5aab6;
   --sand-soft: rgba(165, 170, 182, 0.12);
   --red: #e57373;
-  --green: #4ec499;
+  --green: #e5e9f2;
   --shadow: var(--atom-shadow);
 }
 
-/* 星曜暗黑 · 选项 A：墨玉深炭 + 哑光香槟星金 (18:30 自动切换默认) */
+/* 星曜暗黑 · 午夜星金：墨玉深炭 + 哑光香槟星金 (18:30 自动切换默认) */
 html[data-atom-theme="midnight"] {
   color-scheme: dark;
   --atom-bg: #0e1117;
@@ -192,13 +196,14 @@ html[data-atom-theme="midnight"] {
   --atom-accent-ink: #17140d;
   --atom-accent-soft: rgba(214, 190, 138, 0.14);
   --atom-link: #d6be8a;
-  --atom-ok: #4ec499;
-  --atom-ok-soft: rgba(78, 196, 153, 0.14);
+  --atom-ok: #d6be8a;
+  --atom-ok-soft: rgba(214, 190, 138, 0.14);
   --atom-alert: #e57373;
 
   --paper: #0e1117;
   --card: rgba(24, 28, 37, 0.82);
   --surface: rgba(30, 35, 46, 0.92);
+  --surface-soft: var(--atom-glass-soft);
   --ink: #edf1f7;
   --text: #edf1f7;
   --muted: #95a0b3;
@@ -208,63 +213,12 @@ html[data-atom-theme="midnight"] {
   --plum-soft: rgba(214, 190, 138, 0.14);
   --terra: #d6be8a;
   --terra-soft: rgba(214, 190, 138, 0.12);
-  --sage: #4ec499;
-  --sage-soft: rgba(78, 196, 153, 0.14);
+  --sage: #d6be8a;
+  --sage-soft: rgba(214, 190, 138, 0.14);
   --sand: #9ea8bb;
   --sand-soft: rgba(158, 168, 187, 0.12);
   --red: #e57373;
-  --green: #4ec499;
-  --shadow: var(--atom-shadow);
-}
-
-/* 星曜暗黑 · 选项 B：墨玉深炭 + 静谧月光雾蓝 */
-html[data-atom-theme="midnight-blue"] {
-  color-scheme: dark;
-  --atom-bg: #0d1119;
-  --atom-bg-grad: radial-gradient(880px 580px at 14% -10%, rgba(74, 114, 184, 0.18), transparent 62%),
-                  radial-gradient(760px 520px at 90% 8%, rgba(122, 162, 227, 0.10), transparent 60%),
-                  #0d1119;
-  --atom-sidebar-bg: rgba(15, 20, 30, 0.85);
-  --atom-glass: rgba(22, 28, 40, 0.80);
-  --atom-glass-strong: rgba(28, 35, 50, 0.92);
-  --atom-glass-soft: rgba(18, 24, 35, 0.82);
-  --atom-border: rgba(196, 214, 245, 0.10);
-  --atom-border-strong: rgba(196, 214, 245, 0.18);
-  --atom-specular: inset 0 1px 0 rgba(218, 232, 255, 0.11);
-  --atom-shadow: 0 20px 48px -18px rgba(0, 3, 12, 0.68), 0 4px 14px -4px rgba(0, 3, 12, 0.36);
-  --atom-shadow-hover: 0 26px 54px -18px rgba(0, 3, 12, 0.80), 0 0 0 1px rgba(122, 162, 227, 0.24);
-
-  --atom-ink: #eef2f9;
-  --atom-ink-sub: #95a3bc;
-  --atom-ink-mute: #65738d;
-
-  /* 静谧月光雾蓝：Linear / Apple 级沉静暗黑 */
-  --atom-accent: #7aa2e3;
-  --atom-accent-ink: #0c1320;
-  --atom-accent-soft: rgba(122, 162, 227, 0.16);
-  --atom-link: #8bb2ef;
-  --atom-ok: #4ec499;
-  --atom-ok-soft: rgba(78, 196, 153, 0.14);
-  --atom-alert: #e57373;
-
-  --paper: #0d1119;
-  --card: rgba(22, 28, 40, 0.82);
-  --surface: rgba(28, 35, 50, 0.92);
-  --ink: #eef2f9;
-  --text: #eef2f9;
-  --muted: #95a3bc;
-  --line: rgba(196, 214, 245, 0.10);
-  --border: rgba(196, 214, 245, 0.10);
-  --plum: #7aa2e3;
-  --plum-soft: rgba(122, 162, 227, 0.16);
-  --terra: #8bb2ef;
-  --terra-soft: rgba(122, 162, 227, 0.14);
-  --sage: #4ec499;
-  --sage-soft: rgba(78, 196, 153, 0.14);
-  --sand: #9eaec8;
-  --sand-soft: rgba(158, 174, 200, 0.13);
-  --red: #e57373;
-  --green: #4ec499;
+  --green: #d6be8a;
   --shadow: var(--atom-shadow);
 }
 
@@ -533,7 +487,6 @@ body.has-guest-banner .sidebar,
 .swatch-silver { background: linear-gradient(135deg, #ffffff, #b8becb); }
 .swatch-silver-dark { background: linear-gradient(135deg, #101218, #cfd6e3); }
 .swatch-midnight { background: linear-gradient(135deg, #1b202b, #d6be8a); }
-.swatch-midnight-blue { background: linear-gradient(135deg, #172033, #7aa2e3); }
 
 .atom-auto-btn {
   position: relative;
@@ -1205,67 +1158,67 @@ button[type="submit"].btn.primary {
 /* -------------------------------------------------------------------------
    9. 深色双态（星金 midnight & 月蓝 midnight-blue）完整暗色玻璃适配
    ------------------------------------------------------------------------- */
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) input,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) select,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) textarea {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) input,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) select,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) textarea {
   background: rgba(14, 17, 24, 0.88) !important;
   color: var(--atom-ink) !important;
   border-color: var(--atom-border-strong) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) input::placeholder,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) textarea::placeholder {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) input::placeholder,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) textarea::placeholder {
   color: var(--atom-ink-mute) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .task-row:hover,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .timeline-item:hover,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .record-row:hover {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .task-row:hover,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .timeline-item:hover,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .record-row:hover {
   background: rgba(255, 255, 255, 0.05) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-item,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .daily-habit,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .weekly-review-tile,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .mini-cal-box,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .workout-day-card,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .workout-day-item-tag,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-account-grid article,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-preview-row,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .health-note,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .local-card {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .ai-brief-item,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .daily-habit,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .weekly-review-tile,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-cell,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .mini-cal-box,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .workout-day-card,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .workout-day-item-tag,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .finance-account-grid article,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .finance-preview-row,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .health-note,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .local-card {
   background: var(--atom-glass-soft) !important;
   border-color: var(--atom-border) !important;
   color: var(--atom-ink) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-item-title,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .weekly-review-tile-value,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell-num,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-month-title,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .day-view-heading h3,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-item-desc,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .date-group summary strong {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .ai-brief-item-title,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .weekly-review-tile-value,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-cell-num,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-month-title,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .day-view-heading h3,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .finance-item-desc,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .date-group summary strong {
   color: var(--atom-ink) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-item-tag,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-date-badge,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .weekly-review-badge {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .ai-brief-item-tag,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .ai-brief-date-badge,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .weekly-review-badge {
   background: var(--atom-accent-soft) !important;
   color: var(--atom-accent) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell.is-today {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-cell.is-today {
   background: var(--atom-accent-soft) !important;
   border-color: var(--atom-accent) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell.other-month {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-cell.other-month {
   opacity: 0.40;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-month-nav,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-mode-switch,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .currency-pills {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-month-nav,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .cal-mode-switch,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .currency-pills {
   background: rgba(14, 17, 24, 0.78) !important;
   border-color: var(--atom-border) !important;
 }
@@ -1285,75 +1238,293 @@ button[type="submit"].btn.primary {
   border-color: var(--atom-accent) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .heat-cell {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .heat-cell {
   background: rgba(255, 255, 255, 0.08) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .heat-cell.partial {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .heat-cell.partial {
   background: var(--atom-accent-soft) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .settings-sheet,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .voice-modal-sheet,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .task-skip-popover,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .auth-modal-card {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .settings-sheet,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .voice-modal-sheet,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .task-skip-popover,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .auth-modal-card {
   background: rgba(22, 26, 35, 0.95) !important;
   color: var(--atom-ink) !important;
   border: 1px solid var(--atom-border-strong) !important;
   box-shadow: 0 32px 72px rgba(0, 0, 0, 0.65) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .sheet-close,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .skip-pop-close {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .sheet-close,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .skip-pop-close {
   background: rgba(255, 255, 255, 0.10) !important;
   color: var(--atom-ink) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .system-alert {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .module-alert,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .system-alert {
   background: var(--atom-accent-soft) !important;
   border-color: var(--atom-border-strong) !important;
   color: var(--atom-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert strong,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .system-alert strong {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .module-alert strong,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .system-alert strong {
   color: var(--atom-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert span,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .system-alert span {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .module-alert span,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .system-alert span {
   color: var(--atom-ink-sub) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert.good {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .module-alert.good {
   background: var(--atom-ok-soft) !important;
   border-color: rgba(78, 196, 153, 0.28) !important;
   color: #b2f0d9 !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .guest-mode-banner {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .guest-mode-banner {
   background: rgba(17, 21, 30, 0.94) !important;
   border-bottom: 1px solid var(--atom-border) !important;
   color: var(--atom-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .guest-mode-login-btn {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .guest-mode-login-btn {
   background: var(--atom-accent) !important;
   color: var(--atom-accent-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-badge {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .finance-badge {
   background: rgba(255, 255, 255, 0.09) !important;
   color: var(--atom-ink-sub) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-category div,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .large-progress {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .finance-category div,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .large-progress {
   background: rgba(255, 255, 255, 0.09) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-category i {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="silver-dark"]) .finance-category i {
   background: var(--atom-accent) !important;
 }
 
-/* 浅色悬浮统一克制柔光 */
+/* 浅色悬浮与完成态统一跟主强调色走（彻底消灭跑偏的绿色块与米黄卡片） */
 :is(html[data-atom-theme="kitty"], html[data-atom-theme="silver"]) .task-row:hover {
   background: var(--atom-accent-soft) !important;
 }
-:is(html[data-atom-theme="kitty"], html[data-atom-theme="silver"]) .daily-habit.done {
-  background: var(--atom-ok-soft) !important;
-  border-color: rgba(45, 138, 104, 0.26) !important;
+.daily-habit {
+  background: var(--atom-glass-strong) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--atom-specular), 0 6px 16px -12px rgba(0, 0, 0, 0.10) !important;
+  transition: transform 0.34s var(--spring-bounce), border-color 0.22s ease, background 0.22s ease !important;
+}
+.daily-habit:hover {
+  transform: translateY(-2px);
+  border-color: var(--atom-border-strong) !important;
+}
+.daily-habit.done {
+  background: var(--atom-accent-soft) !important;
+  border-color: var(--atom-accent) !important;
+}
+
+/* 修复习惯健康页面：补回标准呼吸内边距 + 5 张习惯卡等分撑满 + 热力图不裁切 */
+#view-habits .habit-layout {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
+}
+#view-habits .habit-layout .panel {
+  padding: 22px 24px !important;
+  background: var(--atom-glass) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 24px !important;
+  box-shadow: var(--atom-specular), var(--atom-shadow) !important;
+}
+#view-habits .daily-habits {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)) !important;
+  gap: 14px !important;
+}
+#view-habits .metric {
+  padding: 18px 22px !important;
+}
+#view-habits .habit-heatmap {
+  min-width: 780px;
+  width: 100%;
+}
+#view-habits .heatmap-header,
+#view-habits .heatmap-row {
+  grid-template-columns: 126px repeat(30, minmax(18px, 1fr)) !important;
+  gap: 5px !important;
+}
+#view-habits .heat-cell {
+  width: 100% !important;
+  aspect-ratio: 1 / 1;
+  max-width: 22px;
+  border-radius: 6px !important;
+}
+
+/* 全局所有“完成 / 达标 / 进度 / 连续”反馈全部统一跟随当前主题主色（告别突兀硬编码绿色） */
+.large-progress span,
+.large-progress.sage-bar span {
+  background: var(--atom-accent) !important;
+}
+html[data-atom-theme="kitty"] .large-progress span,
+html[data-atom-theme="kitty"] .large-progress.sage-bar span {
+  background: linear-gradient(90deg, #4a7ec7 0%, #6ea2e5 76%, #e2646f 100%) !important;
+}
+.task-row.done .check-btn,
+.check-btn.checked,
+.habit-check.checked,
+.daily-habit.done .habit-check {
+  background: var(--atom-accent) !important;
+  border-color: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+}
+.task-status-chip.chip-done,
+.task-status-chip.chip-quick-skip,
+.skip-pop-postpone-btn,
+.workout-day-item-tag.done,
+.cal-task-pill.is-done {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+.streak-badge,
+.heatmap-name i {
+  color: var(--atom-accent) !important;
+  background: var(--atom-accent-soft) !important;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 10px;
+  margin-left: 5px;
+}
+.save-state span,
+.status-dot {
+  background: var(--atom-accent) !important;
+  box-shadow: 0 0 0 4px var(--atom-accent-soft) !important;
+}
+.module-alert.good {
+  background: var(--atom-accent-soft) !important;
+  border-color: var(--atom-border-strong) !important;
+  color: var(--atom-ink) !important;
+}
+.module-alert.good span {
+  color: var(--atom-ink-sub) !important;
+}
+#deficitBadge {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+#ebTodayBurn,
+#ebTodayDeficit,
+#ebTodayBmr {
+  color: var(--atom-ink) !important;
+}
+#ebTodayIntake {
+  color: var(--atom-accent) !important;
+}
+html[data-atom-theme="kitty"] #ebTodayIntake {
+  color: var(--atom-cherry) !important;
+}
+.finance-amount.income,
+.finance-amount.refund {
+  color: var(--atom-accent) !important;
+}
+
+/* -------------------------------------------------------------------------
+   9.2 彻底清理 90 分钟运动排程、吃练双轨、习惯控件与空状态的米白补丁
+   ------------------------------------------------------------------------- */
+.workout-slider-dock {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+@media (max-width: 980px) {
+  .workout-slider-dock {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 640px) {
+  .workout-slider-dock {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.workout-slide-track {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+}
+.workout-slide-thumb {
+  background: var(--atom-accent) !important;
+  color: var(--atom-accent-ink) !important;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.28) !important;
+}
+.workout-slide-hint {
+  color: var(--atom-ink-sub) !important;
+}
+
+.workout-week-board {
+  border-top-color: var(--atom-border) !important;
+}
+.workout-week-day-col {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 14px !important;
+  color: var(--atom-ink) !important;
+}
+.workout-week-day-col.is-today {
+  background: var(--atom-accent-soft) !important;
+  border-color: var(--atom-accent) !important;
+}
+.workout-day-title {
+  color: var(--atom-ink-sub) !important;
+}
+.workout-week-day-col.is-today .workout-day-title {
+  color: var(--atom-accent) !important;
+}
+
+.meal-card,
+.workout-burn-card,
+.empty-state,
+.day-empty-state {
+  background: var(--atom-glass-soft) !important;
+  border: 1px solid var(--atom-border) !important;
+  border-radius: 16px !important;
+  color: var(--atom-ink) !important;
+}
+.meal-card-title,
+.workout-burn-info strong,
+.workout-burn-stat strong,
+.day-empty-state p {
+  color: var(--atom-ink) !important;
+}
+.workout-burn-info small,
+.workout-burn-stat span,
+.day-empty-state small,
+.empty-state {
+  color: var(--atom-ink-sub) !important;
+}
+.meal-item-chip {
+  background: var(--atom-glass-strong) !important;
+  border-color: var(--atom-border) !important;
+  color: var(--atom-ink) !important;
+}
+.meal-item-chip b,
+.meal-cal-badge {
+  color: var(--atom-accent) !important;
+}
+.meal-type-badge {
+  background: var(--atom-accent-soft) !important;
+  color: var(--atom-accent) !important;
+  border-color: var(--atom-border-strong) !important;
+}
+.meal-advice-note {
+  background: var(--atom-glass-strong) !important;
+  color: var(--atom-ink-sub) !important;
+  border-left-color: var(--atom-accent) !important;
+}
+
+.habit-action .habit-check:not(.checked),
+.counter-control button,
+.sleep-control input {
+  background: var(--atom-glass) !important;
+  border-color: var(--atom-border-strong) !important;
+  color: var(--atom-ink) !important;
 }
 
 /* -------------------------------------------------------------------------
