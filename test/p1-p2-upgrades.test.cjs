@@ -485,6 +485,7 @@ test('3-state iOS Liquid Glass theme engine defaults to kitty daytime and switch
     assert.equal(depth, 0, 'ios-themes.css must have balanced braces');
     assert.match(css, /data-atom-theme="kitty"/);
     assert.match(css, /data-atom-theme="silver"/);
+    assert.match(css, /data-atom-theme="silver-dark"/);
     assert.match(css, /data-atom-theme="midnight"/);
     assert.match(css, /data-atom-theme="midnight-blue"/);
 
@@ -526,4 +527,6 @@ test('3-state iOS Liquid Glass theme engine defaults to kitty daytime and switch
     assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 23, 15)), 'midnight');
     assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 28, 6, 29)), 'midnight');
     assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 28, 6, 30)), 'kitty');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 14, 0), 'silver'), 'silver');
+    assert.equal(ctx.AtomThemeStudio.resolveScheduledTheme(new Date(2026, 10, 27, 18, 30), 'silver'), 'silver-dark');
 });

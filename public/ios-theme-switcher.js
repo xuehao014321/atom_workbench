@@ -2,8 +2,9 @@
   'use strict';
 
   const STORAGE_MODE_KEY = 'atom_theme_mode'; // 'auto' | 'manual'
-  const STORAGE_ID_KEY = 'atom_theme_id';     // 'kitty' | 'silver' | 'midnight' | 'midnight-blue'
-  const ORDER = ['kitty', 'silver', 'midnight', 'midnight-blue'];
+  const STORAGE_ID_KEY = 'atom_theme_id';     // 'kitty' | 'silver' | 'silver-dark' | 'midnight' | 'midnight-blue'
+  const STORAGE_PAIR_KEY = 'atom_theme_pair'; // 'kitty' (晴空↔星金) | 'silver' (银白↔银夜)
+  const ORDER = ['kitty', 'silver', 'silver-dark', 'midnight', 'midnight-blue'];
 
   const THEMES = {
     kitty: {
@@ -11,6 +12,8 @@
       label: '晴空',
       fullName: '☀️ 云雾晴空',
       artKey: 'kitty',
+      pair: 'kitty',
+      isDark: false,
       img: '/assets/theme-kitty.webp',
       themeColor: '#f5f7fa',
       sparkColor: '#4a7ec7',
@@ -19,19 +22,35 @@
     },
     silver: {
       id: 'silver',
-      label: '银星',
-      fullName: '🌑 月石冷简',
+      label: '银白',
+      fullName: '⚪ 银星白天',
       artKey: 'silver',
+      pair: 'silver',
+      isDark: false,
       img: '/assets/theme-silver.webp',
       themeColor: '#f3f4f6',
       sparkColor: '#18191f',
       swatchClass: 'swatch-silver'
+    },
+    'silver-dark': {
+      id: 'silver-dark',
+      label: '银夜',
+      fullName: '⚫ 银星暗夜',
+      artKey: 'silver',
+      pair: 'silver',
+      isDark: true,
+      img: '/assets/theme-silver.webp',
+      themeColor: '#0c0d10',
+      sparkColor: '#e5e9f2',
+      swatchClass: 'swatch-silver-dark'
     },
     midnight: {
       id: 'midnight',
       label: '星金',
       fullName: '🌌 午夜星金',
       artKey: 'midnight',
+      pair: 'kitty',
+      isDark: true,
       img: '/assets/theme-midnight.webp',
       themeColor: '#0e1117',
       sparkColor: '#d6be8a',
@@ -42,6 +61,8 @@
       label: '月蓝',
       fullName: '🌙 午夜月蓝',
       artKey: 'midnight',
+      pair: 'kitty',
+      isDark: true,
       img: '/assets/theme-midnight.webp',
       themeColor: '#0d1119',
       sparkColor: '#7aa2e3',
@@ -51,18 +72,28 @@
 
   const ART_LAYERS = [
     { artKey: 'kitty', img: '/assets/theme-kitty.webp', alt: '云雾晴空 Kitty' },
-    { artKey: 'silver', img: '/assets/theme-silver.webp', alt: '月石冷简银星' },
+    { artKey: 'silver', img: '/assets/theme-silver.webp', alt: '月石银星' },
     { artKey: 'midnight', img: '/assets/theme-midnight.webp', alt: '星曜午夜星环' }
   ];
 
-  // 晚上 18:30 至次日 06:29 自动切入「午夜星金」，06:30–18:29 默认「云雾晴空」
+  // 晚上 18:30 至次日 06:29 自动切入暗夜态，06:30–18:29 自动切入白天态
   function isEveningSchedule(date = new Date()) {
     const mins = date.getHours() * 60 + date.getMinutes();
     return mins >= (18 * 60 + 30) || mins < (6 * 60 + 30);
   }
 
-  function resolveScheduledTheme(date = new Date()) {
-    return isEveningSchedule(date) ? 'midnight' : 'kitty';
+  function getSavedPair() {
+    try {
+      return localStorage.getItem(STORAGE_PAIR_KEY) === 'silver' ? 'silver' : 'kitty';
+    } catch {
+      return 'kitty';
+    }
+  }
+
+  function resolveScheduledTheme(date = new Date(), pair = getSavedPair()) {
+    const evening = isEveningSchedule(date);
+    if (pair === 'silver') return evening ? 'silver-dark' : 'silver';
+    return evening ? 'midnight' : 'kitty';
   }
 
   function getSavedMode() {
@@ -83,8 +114,9 @@
     }
   }
 
+  let currentPair = getSavedPair();
   let currentMode = getSavedMode();
-  let currentTheme = currentMode === 'auto' ? resolveScheduledTheme() : getSavedThemeId();
+  let currentTheme = currentMode === 'auto' ? resolveScheduledTheme(new Date(), currentPair) : getSavedThemeId();
 
   function moveThemeSlider() {
     const bar = document.getElementById('atomThemePillbar');
@@ -101,15 +133,18 @@
     const prevTheme = currentTheme;
     currentTheme = themeId;
     if (opts.mode) currentMode = opts.mode;
+    if (THEMES[currentTheme].pair) currentPair = THEMES[currentTheme].pair;
 
     try {
       localStorage.setItem(STORAGE_MODE_KEY, currentMode);
       localStorage.setItem(STORAGE_ID_KEY, currentTheme);
+      localStorage.setItem(STORAGE_PAIR_KEY, currentPair);
     } catch {}
 
     document.documentElement.style.removeProperty('--plum');
     document.documentElement.style.removeProperty('--plum-soft');
     document.documentElement.setAttribute('data-atom-theme', currentTheme);
+    document.documentElement.setAttribute('data-atom-dark', THEMES[currentTheme].isDark ? '1' : '0');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEMES[currentTheme].themeColor);
 
@@ -131,11 +166,14 @@
       syncThemeUI();
       if (typeof window.toast === 'function') window.toast('已固定当前主题配色');
     } else {
-      const target = resolveScheduledTheme();
+      const pair = THEMES[currentTheme]?.pair || currentPair || 'kitty';
+      currentPair = pair;
+      const target = resolveScheduledTheme(new Date(), pair);
+      const pairLabel = pair === 'silver' ? '银白 ↔ 18:30 银夜' : '晴空 ↔ 18:30 星金';
       applyTheme(target, {
         mode: 'auto',
         notify: true,
-        notifyText: `已开启 18:30 自动切换 · 当前 ${THEMES[target].fullName}`
+        notifyText: `已开启自动昼夜（${pairLabel}）· 当前 ${THEMES[target].fullName}`
       });
     }
   }
@@ -536,8 +574,8 @@
         <strong style="font-size:15px;">更多模块与配色</strong>
         <button type="button" class="atom-auto-btn" id="mobileAutoBtn" style="display:inline-flex;align-items:center;">18:30 自动切换</button>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;">
-        ${ORDER.map(id => `<button type="button" class="atom-theme-btn" data-theme-id="${id}" style="justify-content:center;border:1px solid var(--atom-border);"><span class="atom-theme-swatch ${THEMES[id].swatchClass}"></span>${THEMES[id].label}</button>`).join('')}
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:10px;">
+        ${ORDER.map(id => `<button type="button" class="atom-theme-btn" data-theme-id="${id}" style="justify-content:center;padding:0 4px;font-size:11px;border:1px solid var(--atom-border);"><span class="atom-theme-swatch ${THEMES[id].swatchClass}"></span>${THEMES[id].label}</button>`).join('')}
       </div>
       <div class="atom-more-grid">
         <button type="button" class="atom-more-tile" data-more-nav="habits"><span class="ico">🌱</span><span>习惯健康</span></button>
@@ -589,14 +627,14 @@
   function startAutoScheduleWatcher() {
     setInterval(() => {
       if (currentMode !== 'auto') return;
-      const expected = resolveScheduledTheme();
+      const expected = resolveScheduledTheme(new Date(), currentPair);
       if (expected !== currentTheme) {
         applyTheme(expected, {
           mode: 'auto',
           notify: true,
-          notifyText: expected === 'midnight'
-            ? '🌌 已到 18:30，自动切换为「午夜星金」'
-            : '☀️ 早安，已自动切换为「云雾晴空」'
+          notifyText: THEMES[expected].isDark
+            ? `🌌 已到 18:30，自动切换为「${THEMES[expected].fullName}」`
+            : `☀️ 早安，已自动切换为「${THEMES[expected].fullName}」`
         });
       }
     }, 30 * 1000);

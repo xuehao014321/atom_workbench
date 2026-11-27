@@ -115,6 +115,57 @@ html[data-atom-theme="silver"] {
   --shadow: var(--atom-shadow);
 }
 
+/* 月石暗夜 · 银星黑夜模式：纯净苹果深空炭黑 + 冰银磨砂玻璃 */
+html[data-atom-theme="silver-dark"] {
+  color-scheme: dark;
+  --atom-bg: #0c0d10;
+  --atom-bg-grad: radial-gradient(860px 560px at 12% -10%, rgba(196, 204, 220, 0.10), transparent 62%),
+                  radial-gradient(720px 500px at 90% 8%, rgba(255, 255, 255, 0.055), transparent 60%),
+                  #0c0d10;
+  --atom-sidebar-bg: rgba(16, 18, 22, 0.86);
+  --atom-glass: rgba(24, 26, 32, 0.82);
+  --atom-glass-strong: rgba(31, 34, 41, 0.94);
+  --atom-glass-soft: rgba(20, 22, 27, 0.84);
+  --atom-border: rgba(255, 255, 255, 0.095);
+  --atom-border-strong: rgba(255, 255, 255, 0.17);
+  --atom-specular: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --atom-shadow: 0 20px 48px -18px rgba(0, 0, 0, 0.68), 0 4px 14px -4px rgba(0, 0, 0, 0.36);
+  --atom-shadow-hover: 0 26px 54px -18px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(232, 236, 244, 0.22);
+
+  --atom-ink: #f2f4f8;
+  --atom-ink-sub: #9a9fab;
+  --atom-ink-mute: #696e7a;
+
+  /* 冰银高光主色：Dieter Rams / Apple Pro 纯粹黑白灰暗黑美学 */
+  --atom-accent: #e5e9f2;
+  --atom-accent-ink: #111216;
+  --atom-accent-soft: rgba(229, 233, 242, 0.13);
+  --atom-link: #d4d9e5;
+  --atom-ok: #4ec499;
+  --atom-ok-soft: rgba(78, 196, 153, 0.14);
+  --atom-alert: #e57373;
+
+  --paper: #0c0d10;
+  --card: rgba(24, 26, 32, 0.84);
+  --surface: rgba(31, 34, 41, 0.94);
+  --ink: #f2f4f8;
+  --text: #f2f4f8;
+  --muted: #9a9fab;
+  --line: rgba(255, 255, 255, 0.10);
+  --border: rgba(255, 255, 255, 0.10);
+  --plum: #e5e9f2;
+  --plum-soft: rgba(229, 233, 242, 0.13);
+  --terra: #d4d9e5;
+  --terra-soft: rgba(212, 217, 229, 0.12);
+  --sage: #4ec499;
+  --sage-soft: rgba(78, 196, 153, 0.14);
+  --sand: #a5aab6;
+  --sand-soft: rgba(165, 170, 182, 0.12);
+  --red: #e57373;
+  --green: #4ec499;
+  --shadow: var(--atom-shadow);
+}
+
 /* 星曜暗黑 · 选项 A：墨玉深炭 + 哑光香槟星金 (18:30 自动切换默认) */
 html[data-atom-theme="midnight"] {
   color-scheme: dark;
@@ -478,8 +529,9 @@ body.has-guest-banner .sidebar,
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.65);
 }
-.swatch-kitty { background: linear-gradient(135deg, #6ba4e8, #df7b82); }
-.swatch-silver { background: linear-gradient(135deg, #252730, #d4d7df); }
+.swatch-kitty { background: linear-gradient(135deg, #6ba4e8, #de5560); }
+.swatch-silver { background: linear-gradient(135deg, #ffffff, #b8becb); }
+.swatch-silver-dark { background: linear-gradient(135deg, #101218, #cfd6e3); }
 .swatch-midnight { background: linear-gradient(135deg, #1b202b, #d6be8a); }
 .swatch-midnight-blue { background: linear-gradient(135deg, #172033, #7aa2e3); }
 
@@ -1153,67 +1205,67 @@ button[type="submit"].btn.primary {
 /* -------------------------------------------------------------------------
    9. 深色双态（星金 midnight & 月蓝 midnight-blue）完整暗色玻璃适配
    ------------------------------------------------------------------------- */
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) input,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) select,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) textarea {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) input,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) select,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) textarea {
   background: rgba(14, 17, 24, 0.88) !important;
   color: var(--atom-ink) !important;
   border-color: var(--atom-border-strong) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) input::placeholder,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) textarea::placeholder {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) input::placeholder,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) textarea::placeholder {
   color: var(--atom-ink-mute) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .task-row:hover,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .timeline-item:hover,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .record-row:hover {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .task-row:hover,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .timeline-item:hover,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .record-row:hover {
   background: rgba(255, 255, 255, 0.05) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .ai-brief-item,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .daily-habit,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .weekly-review-tile,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-cell,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .mini-cal-box,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .workout-day-card,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .workout-day-item-tag,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .finance-account-grid article,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .finance-preview-row,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .health-note,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .local-card {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-item,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .daily-habit,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .weekly-review-tile,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .mini-cal-box,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .workout-day-card,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .workout-day-item-tag,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-account-grid article,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-preview-row,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .health-note,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .local-card {
   background: var(--atom-glass-soft) !important;
   border-color: var(--atom-border) !important;
   color: var(--atom-ink) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .ai-brief-item-title,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .weekly-review-tile-value,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-cell-num,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-month-title,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .day-view-heading h3,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .finance-item-desc,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .date-group summary strong {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-item-title,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .weekly-review-tile-value,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell-num,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-month-title,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .day-view-heading h3,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-item-desc,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .date-group summary strong {
   color: var(--atom-ink) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .ai-brief-item-tag,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .ai-brief-date-badge,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .weekly-review-badge {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-item-tag,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .ai-brief-date-badge,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .weekly-review-badge {
   background: var(--atom-accent-soft) !important;
   color: var(--atom-accent) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-cell.is-today {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell.is-today {
   background: var(--atom-accent-soft) !important;
   border-color: var(--atom-accent) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-cell.other-month {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-cell.other-month {
   opacity: 0.40;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-month-nav,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .cal-mode-switch,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .currency-pills {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-month-nav,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .cal-mode-switch,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .currency-pills {
   background: rgba(14, 17, 24, 0.78) !important;
   border-color: var(--atom-border) !important;
 }
@@ -1233,65 +1285,65 @@ button[type="submit"].btn.primary {
   border-color: var(--atom-accent) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .heat-cell {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .heat-cell {
   background: rgba(255, 255, 255, 0.08) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .heat-cell.partial {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .heat-cell.partial {
   background: var(--atom-accent-soft) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .settings-sheet,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .voice-modal-sheet,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .task-skip-popover,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .auth-modal-card {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .settings-sheet,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .voice-modal-sheet,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .task-skip-popover,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .auth-modal-card {
   background: rgba(22, 26, 35, 0.95) !important;
   color: var(--atom-ink) !important;
   border: 1px solid var(--atom-border-strong) !important;
   box-shadow: 0 32px 72px rgba(0, 0, 0, 0.65) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .sheet-close,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .skip-pop-close {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .sheet-close,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .skip-pop-close {
   background: rgba(255, 255, 255, 0.10) !important;
   color: var(--atom-ink) !important;
 }
 
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .module-alert,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .system-alert {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .system-alert {
   background: var(--atom-accent-soft) !important;
   border-color: var(--atom-border-strong) !important;
   color: var(--atom-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .module-alert strong,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .system-alert strong {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert strong,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .system-alert strong {
   color: var(--atom-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .module-alert span,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .system-alert span {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert span,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .system-alert span {
   color: var(--atom-ink-sub) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .module-alert.good {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .module-alert.good {
   background: var(--atom-ok-soft) !important;
   border-color: rgba(78, 196, 153, 0.28) !important;
   color: #b2f0d9 !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .guest-mode-banner {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .guest-mode-banner {
   background: rgba(17, 21, 30, 0.94) !important;
   border-bottom: 1px solid var(--atom-border) !important;
   color: var(--atom-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .guest-mode-login-btn {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .guest-mode-login-btn {
   background: var(--atom-accent) !important;
   color: var(--atom-accent-ink) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .finance-badge {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-badge {
   background: rgba(255, 255, 255, 0.09) !important;
   color: var(--atom-ink-sub) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .finance-category div,
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .large-progress {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-category div,
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .large-progress {
   background: rgba(255, 255, 255, 0.09) !important;
 }
-:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"]) .finance-category i {
+:is(html[data-atom-theme="midnight"], html[data-atom-theme="midnight-blue"], html[data-atom-theme="silver-dark"]) .finance-category i {
   background: var(--atom-accent) !important;
 }
 
