@@ -52,7 +52,7 @@ const PALETTE = {
 
 async function main() {
   const widget = await createWidget();
-  if (typeof config !== "undefined" && config.runsInWidget) {
+  if (typeof config !== "undefined" && (config.runsInWidget || config.runsWithSiri)) {
     Script.setWidget(widget);
   } else if (typeof widget.presentLarge === "function") {
     await widget.presentLarge();
@@ -63,8 +63,8 @@ async function main() {
 }
 
 function resolveToken() {
-  const param = (typeof args !== "undefined" && args && args.widgetParameter)
-    ? String(args.widgetParameter).trim()
+  const param = (typeof args !== "undefined" && args && (args.widgetParameter || args.shortcutParameter))
+    ? String(args.widgetParameter || args.shortcutParameter).trim()
     : "";
   if (param && param.length >= 12) return param;
   const fallback = String(WIDGET_TOKEN || "").trim();
