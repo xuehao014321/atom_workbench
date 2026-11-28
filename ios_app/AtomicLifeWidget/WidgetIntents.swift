@@ -16,8 +16,10 @@ struct ToggleTaskIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        await WidgetAPI.performAction("toggle_task:\(taskId)")
-        _ = await WidgetAPI.fetchSnapshot()
+        let cmd = "toggle_task:\(taskId)"
+        WidgetAPI.applyOptimisticAction(cmd)
+        let ok = await WidgetAPI.performAction(cmd)
+        if ok { _ = await WidgetAPI.fetchSnapshot() }
         return .result()
     }
 }
@@ -37,8 +39,10 @@ struct AddWaterIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        await WidgetAPI.performAction("add_water:\(habitId)")
-        _ = await WidgetAPI.fetchSnapshot()
+        let cmd = "add_water:\(habitId)"
+        WidgetAPI.applyOptimisticAction(cmd)
+        let ok = await WidgetAPI.performAction(cmd)
+        if ok { _ = await WidgetAPI.fetchSnapshot() }
         return .result()
     }
 }
@@ -58,8 +62,10 @@ struct ToggleHabitIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        await WidgetAPI.performAction("toggle_habit:\(habitId)")
-        _ = await WidgetAPI.fetchSnapshot()
+        let cmd = "toggle_habit:\(habitId)"
+        WidgetAPI.applyOptimisticAction(cmd)
+        let ok = await WidgetAPI.performAction(cmd)
+        if ok { _ = await WidgetAPI.fetchSnapshot() }
         return .result()
     }
 }

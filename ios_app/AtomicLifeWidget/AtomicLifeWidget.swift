@@ -61,17 +61,35 @@ private struct WidgetPalette {
     var rose: Color { isDark ? Color(hex: 0xFB7185) : Color(hex: 0xF43F5E) }
     var track: Color { isDark ? Color(hex: 0x272A36) : Color(hex: 0xE8E3D9) }
 
-    func habitColor(_ token: String?, done: Bool) -> Color {
-        if done { return mint }
-        switch (token ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "sage", "mint", "green": return mint
-        case "sky", "blue", "aqua": return aqua
-        case "coral", "orange": return coral
-        case "amber", "gold", "yellow": return amber
-        case "lavender", "purple": return lavender
-        case "rose", "pink", "red": return rose
-        default: return amber
+    /// 根据习惯名称智能匹配苹果原生 SF Symbols 图标与主题色（与 HTML 预览工作室 1:1 对齐）
+    func habitSymbol(for habit: WidgetHabitItem) -> (systemName: String, color: Color) {
+        if habit.done {
+            return (habitSymbolName(for: habit.name), mint)
         }
+        let n = habit.name
+        if n.contains("水") { return ("drop.fill", aqua) }
+        if n.contains("运动") || n.contains("跑") || n.contains("健") || n.contains("球") || n.contains("泳") {
+            return ("figure.run", mint)
+        }
+        if n.contains("英") || n.contains("读") || n.contains("书") || n.contains("学") {
+            return ("book.closed.fill", aqua)
+        }
+        if n.contains("金") || n.contains("财") || n.contains("股") || n.contains("记账") || n.contains("故事") {
+            return ("chart.line.uptrend.xyaxis", amber)
+        }
+        if n.contains("睡") || n.contains("眠") || n.contains("休息") {
+            return ("moon.stars.fill", lavender)
+        }
+        return ("sparkles", coral)
+    }
+
+    private func habitSymbolName(for name: String) -> String {
+        if name.contains("水") { return "drop.fill" }
+        if name.contains("运动") || name.contains("跑") || name.contains("健") || name.contains("球") || name.contains("泳") { return "figure.run" }
+        if name.contains("英") || name.contains("读") || name.contains("书") || name.contains("学") { return "book.closed.fill" }
+        if name.contains("金") || name.contains("财") || name.contains("股") || name.contains("记账") || name.contains("故事") { return "chart.line.uptrend.xyaxis" }
+        if name.contains("睡") || name.contains("眠") || name.contains("休息") { return "moon.stars.fill" }
+        return "sparkles"
     }
 }
 
@@ -110,7 +128,7 @@ struct AtomicLifeWidgetEntryView: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.vertical, 13)
         .widgetURL(openAppURL)
         .containerBackground(for: .widget) {
             LinearGradient(
@@ -121,7 +139,7 @@ struct AtomicLifeWidgetEntryView: View {
         }
     }
 
-    // MARK: - 顶部日期 + 健康活力胶囊（点击直接打开本地日常集 App）
+    // MARK: - 顶部日期 + SF Symbols 健康活力胶囊（点击直接打开本地日常集 App）
     private var headerView: some View {
         let now = entry.date
         let cal = Calendar.current
@@ -132,52 +150,71 @@ struct AtomicLifeWidgetEntryView: View {
         let pendingCount = entry.snapshot.tasks.filter { !$0.done }.count
 
         return Link(destination: openAppURL) {
-            HStack(alignment: .center, spacing: 7) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(day)
-                    .font(.system(size: 27, weight: .heavy, design: .rounded))
+                    .font(.system(size: 31, weight: .heavy, design: .rounded))
                     .foregroundStyle(palette.ink)
+                    .contentTransition(.numericText())
 
-                VStack(alignment: .leading, spacing: 1.5) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         Text(weekday)
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.ink)
                         Text("日常集 ↗")
-                            .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.coral)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
+                            .padding(.horizontal, 5.5)
+                            .padding(.vertical, 2)
                             .background(palette.coralTint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                     Text("\(month)月 · \(pendingCount) 待办")
-                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .foregroundStyle(palette.inkSub)
+                        .contentTransition(.numericText())
                 }
 
                 Spacer(minLength: 4)
 
-                HStack(spacing: 6) {
-                    Text("🔥\(entry.snapshot.fitness.burnCalories)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(entry.snapshot.fitness.burnCalories > 0 ? palette.coral : palette.inkMute)
-                    Text("👟\(entry.snapshot.fitness.stepsLabel)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(entry.snapshot.fitness.steps > 0 ? palette.ink : palette.inkMute)
+                HStack(spacing: 7) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(entry.snapshot.fitness.burnCalories > 0 ? palette.coral : palette.inkMute)
+                        Text("\(entry.snapshot.fitness.burnCalories)")
+                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(entry.snapshot.fitness.burnCalories > 0 ? palette.coral : palette.inkMute)
+                            .contentTransition(.numericText())
+                    }
+
+                    HStack(spacing: 3) {
+                        Image(systemName: "shoeprints.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(entry.snapshot.fitness.steps > 0 ? palette.inkSub : palette.inkMute)
+                        Text(entry.snapshot.fitness.stepsLabel)
+                            .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                            .foregroundStyle(entry.snapshot.fitness.steps > 0 ? palette.ink : palette.inkMute)
+                            .contentTransition(.numericText())
+                    }
                 }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(palette.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .stroke(palette.border, lineWidth: 1)
                 )
             }
         }
     }
 
-    // MARK: - Large 4×4 布局（左日程原地打勾 + 右喝水 + 完整 4 个常规习惯 = 5 习惯全显示）
+    // MARK: - Large 4×4 布局（方案 A：左栏日程舒展 + 留白卡沉底齐平，右栏 SF Symbols 5 习惯全显）
     private var largeView: some View {
         let tasks = entry.snapshot.tasks
+        let visibleTasks = Array(tasks.prefix(4))
+        let isSparse = visibleTasks.count <= 2
         let doneTasks = tasks.filter { $0.done }.count
         let nextPendingIdx = tasks.firstIndex { !$0.done }
 
@@ -186,34 +223,35 @@ struct AtomicLifeWidgetEntryView: View {
         let water = entry.snapshot.waterHabit
         let normalHabits = Array(entry.snapshot.normalHabits.prefix(4))
 
-        return VStack(spacing: 9) {
+        return VStack(spacing: 10) {
             headerView
 
-            HStack(alignment: .top, spacing: 9) {
-                // 左栏：今日日程
-                VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                // 左栏：方案 A 舒展排版 + 留白卡沉底
+                VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Text("TODAY · 日程")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.inkMute)
                         Spacer()
                         Text(tasks.isEmpty ? "留白" : "\(doneTasks)/\(tasks.count)")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.coral)
+                            .contentTransition(.numericText())
                     }
 
-                    if tasks.isEmpty {
+                    if visibleTasks.isEmpty {
                         emptyTaskCard
+                        Spacer(minLength: 0)
                     } else {
-                        ForEach(Array(tasks.prefix(4).enumerated()), id: \.element.id) { idx, task in
-                            taskRowButton(task: task, isCurrentFocus: idx == nextPendingIdx)
+                        ForEach(Array(visibleTasks.enumerated()), id: \.element.id) { idx, task in
+                            taskRowButton(task: task, isCurrentFocus: idx == nextPendingIdx, spacious: isSparse)
                         }
-                        if tasks.count <= 2 {
-                            Spacer(minLength: 4)
-                            calmFooterCard(allDone: tasks.allSatisfy { $0.done })
+                        Spacer(minLength: 2)
+                        if isSparse {
+                            calmFooterCard(allDone: visibleTasks.allSatisfy { $0.done })
                         }
                     }
-                    Spacer(minLength: 0)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
@@ -222,16 +260,17 @@ struct AtomicLifeWidgetEntryView: View {
                     .frame(width: 1)
                     .padding(.vertical, 2)
 
-                // 右栏：喝水胶囊 + 4 个常规习惯（共 5 习惯全显）+ 底部打开 App 条
-                VStack(alignment: .leading, spacing: 5.5) {
+                // 右栏：液态喝水胶囊 + 4 个 SF Symbols 习惯（共 5 习惯）+ 底部打开 App 条
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("PULSE · 习惯")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.inkMute)
                         Spacer()
                         Text("\(doneHabits)/\(allHabits.count)")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(palette.mint)
+                            .contentTransition(.numericText())
                     }
 
                     waterCapsuleButton(water: water)
@@ -254,21 +293,21 @@ struct AtomicLifeWidgetEntryView: View {
         let water = entry.snapshot.waterHabit
         let firstHabit = entry.snapshot.normalHabits.first
 
-        return VStack(spacing: 7) {
+        return VStack(spacing: 8) {
             headerView
             HStack(alignment: .top, spacing: 9) {
-                VStack(spacing: 5) {
+                VStack(spacing: 5.5) {
                     if pendingTasks.isEmpty {
                         calmFooterCard(allDone: true)
                     } else {
                         ForEach(Array(pendingTasks.enumerated()), id: \.element.id) { idx, task in
-                            taskRowButton(task: task, isCurrentFocus: idx == 0)
+                            taskRowButton(task: task, isCurrentFocus: idx == 0, spacious: false)
                         }
                     }
                 }
                 .frame(maxWidth: .infinity)
 
-                VStack(spacing: 5) {
+                VStack(spacing: 5.5) {
                     waterCapsuleButton(water: water)
                     if let firstHabit {
                         habitPillButton(habit: firstHabit)
@@ -279,39 +318,43 @@ struct AtomicLifeWidgetEntryView: View {
         }
     }
 
-    // MARK: - 原地交互组件（AppIntent Button）
-    private func taskRowButton(task: WidgetTaskItem, isCurrentFocus: Bool) -> some View {
+    // MARK: - 原地交互组件（AppIntent Button + iOS 17 原生数字/符号替换弹簧动效）
+    private func taskRowButton(task: WidgetTaskItem, isCurrentFocus: Bool, spacious: Bool) -> some View {
         Button(intent: ToggleTaskIntent(taskId: task.id)) {
-            HStack(spacing: 6.5) {
+            HStack(spacing: 7) {
                 Circle()
                     .fill(task.done ? palette.mint : (isCurrentFocus ? palette.coral : palette.inkMute))
-                    .frame(width: 6.5, height: 6.5)
+                    .frame(width: 7, height: 7)
 
-                VStack(alignment: .leading, spacing: 1.5) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(task.title)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(task.done ? palette.inkMute : palette.ink)
                         .strikethrough(task.done, color: palette.inkMute)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                     Text(task.duration != nil ? "\(task.displayTime) · \(task.duration!)m" : task.displayTime)
-                        .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
                         .foregroundStyle(isCurrentFocus ? palette.coral : palette.inkSub)
                         .lineLimit(1)
                 }
 
                 Spacer(minLength: 2)
 
-                Text(task.done ? "✓" : "○")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(task.done ? palette.mint : (isCurrentFocus ? palette.coral : palette.inkMute))
+                    .contentTransition(.symbolEffect(.replace))
             }
-            .padding(.horizontal, 8.5)
-            .padding(.vertical, 6.5)
-            .background(task.done ? palette.surfaceSoft : palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 10)
+            .padding(.vertical, spacious ? 9.5 : 7)
+            .background(task.done ? palette.surfaceSoft : palette.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isCurrentFocus ? palette.coral : palette.border, lineWidth: isCurrentFocus ? 1.2 : 1)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(isCurrentFocus ? palette.coral : palette.border, lineWidth: isCurrentFocus ? 1.25 : 1)
             )
+            .shadow(color: isCurrentFocus ? palette.coral.opacity(0.18) : .clear, radius: 6, y: 3)
         }
         .buttonStyle(.plain)
     }
@@ -323,35 +366,47 @@ struct AtomicLifeWidgetEntryView: View {
         let label = water != nil ? "\(water!.formattedValue)/\(water!.formattedTarget) +" : "0/8 +"
 
         return Button(intent: AddWaterIntent(habitId: water?.id ?? "water")) {
-            VStack(spacing: 5.5) {
-                HStack {
-                    Text("💧 喝水")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+            VStack(spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: "drop.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(pct >= 1.0 ? palette.mint : palette.aqua)
+                    Text("喝水")
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundStyle(palette.ink)
                     Spacer()
                     Text(label)
-                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .foregroundStyle(palette.aqua)
-                        .padding(.horizontal, 5.5)
-                        .padding(.vertical, 1.5)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
                         .background(palette.aquaTint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentTransition(.numericText())
                 }
 
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(palette.track)
                         Capsule()
-                            .fill(pct >= 1.0 ? palette.mint : palette.aqua)
-                            .frame(width: max(pct > 0 ? 7 : 0, geo.size.width * pct))
+                            .fill(
+                                LinearGradient(
+                                    colors: pct >= 1.0 ? [palette.mint, palette.mint.opacity(0.85)] : [palette.aqua.opacity(0.85), palette.aqua],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(pct > 0 ? 8 : 0, geo.size.width * pct))
+                            .animation(.spring(response: 0.55, dampingFraction: 0.72), value: pct)
                     }
                 }
-                .frame(height: 6.5)
+                .frame(height: 8)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 7)
-            .background(palette.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
         }
@@ -359,39 +414,38 @@ struct AtomicLifeWidgetEntryView: View {
     }
 
     private func habitPillButton(habit: WidgetHabitItem) -> some View {
-        let rawIcon = (habit.icon ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let isColorToken = rawIcon.isEmpty || rawIcon.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
+        let sym = palette.habitSymbol(for: habit)
 
         return Button(intent: ToggleHabitIntent(habitId: habit.id)) {
-            HStack(spacing: 6) {
-                if isColorToken {
-                    Circle()
-                        .fill(palette.habitColor(rawIcon, done: habit.done))
-                        .frame(width: 6.5, height: 6.5)
-                } else {
-                    Text(rawIcon)
-                        .font(.system(size: 10.5))
-                }
+            HStack(spacing: 6.5) {
+                Image(systemName: sym.systemName)
+                    .font(.system(size: 12, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(sym.color)
+                    .frame(width: 15, alignment: .center)
+                    .contentTransition(.symbolEffect(.replace))
 
                 Text(habit.name)
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
                     .foregroundStyle(habit.done ? palette.inkMute : palette.ink)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
                 Spacer(minLength: 2)
 
                 Text(habit.done ? "✓" : "\(habit.formattedValue)/\(habit.formattedTarget)")
-                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
                     .foregroundStyle(habit.done ? palette.mint : palette.amber)
-                    .padding(.horizontal, 5.5)
-                    .padding(.vertical, 1.5)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
                     .background(habit.done ? palette.mintTint : palette.amberTint, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .contentTransition(.numericText())
             }
-            .padding(.horizontal, 8.5)
-            .padding(.vertical, 5)
-            .background(habit.done ? palette.surfaceSoft : palette.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 9.5)
+            .padding(.vertical, 5.5)
+            .background(habit.done ? palette.surfaceSoft : palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
         }
@@ -400,21 +454,23 @@ struct AtomicLifeWidgetEntryView: View {
 
     private var emptyTaskCard: some View {
         Link(destination: openAppURL) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("🫧")
-                    .font(.system(size: 18))
+            VStack(alignment: .leading, spacing: 5) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 18, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(palette.coral)
                 Text("今日留白")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(palette.ink)
                 Text("轻点打开日常集添加日程 ↗")
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(palette.inkSub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(palette.surface, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .padding(13)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
         }
@@ -422,20 +478,27 @@ struct AtomicLifeWidgetEntryView: View {
 
     private func calmFooterCard(allDone: Bool) -> some View {
         Link(destination: openAppURL) {
-            VStack(alignment: .leading, spacing: 2.5) {
-                Text(allDone ? "✨ 今日日程已完成" : "🫧 留白时段")
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(allDone ? palette.mint : palette.inkSub)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .semibold))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(allDone ? palette.mint : palette.inkSub)
+                    Text(allDone ? "今日日程已完成" : "留白时段")
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(allDone ? palette.mint : palette.inkSub)
+                }
                 Text(allDone ? "轻点打开日常集规划明日 ↗" : "轻点这里添加新日程 ↗")
-                    .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
                     .foregroundStyle(palette.inkMute)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 9.5)
+            .padding(.horizontal, 10)
             .padding(.vertical, 8.5)
-            .background(palette.surfaceSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(palette.surfaceSoft, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
         }
@@ -444,7 +507,8 @@ struct AtomicLifeWidgetEntryView: View {
     private var footerOpenAppBar: some View {
         let hour = Calendar.current.component(.hour, from: entry.date)
         let isNight = hour >= 22 || hour < 5
-        let emoji = isNight ? "🌙" : (entry.snapshot.fitness.synced ? "🍏" : "✨")
+        let symName = isNight ? "moon.stars.fill" : (entry.snapshot.fitness.synced ? "heart.text.square.fill" : "sparkles")
+        let symColor = isNight ? palette.amber : palette.mint
         let text: String = {
             if isNight { return "23:30 前入睡 · 打开" }
             if entry.snapshot.fitness.duration > 0 { return "运动 \(entry.snapshot.fitness.duration)m · 打开" }
@@ -452,22 +516,25 @@ struct AtomicLifeWidgetEntryView: View {
         }()
 
         return Link(destination: openAppURL) {
-            HStack(spacing: 5) {
-                Text(emoji).font(.system(size: 10.5))
+            HStack(spacing: 5.5) {
+                Image(systemName: symName)
+                    .font(.system(size: 11, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(symColor)
                 Text(text)
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
                     .foregroundStyle(palette.inkSub)
                     .lineLimit(1)
                 Spacer(minLength: 2)
                 Text("↗")
-                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundStyle(palette.inkMute)
             }
-            .padding(.horizontal, 8.5)
-            .padding(.vertical, 5)
-            .background(palette.surfaceSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 9.5)
+            .padding(.vertical, 6)
+            .background(palette.surfaceSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .stroke(palette.border, lineWidth: 1)
             )
         }
