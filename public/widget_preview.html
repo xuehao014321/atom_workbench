@@ -282,48 +282,58 @@
        ============================================================ */
     .studio-grid {
       display: grid;
-      grid-template-columns: minmax(320px, 416px) minmax(290px, 1fr);
-      gap: 28px;
+      grid-template-columns: minmax(340px, 456px) minmax(290px, 1fr);
+      gap: 30px;
       align-items: start;
       margin-bottom: 42px;
     }
-    @media (max-width: 820px) {
+    @media (max-width: 860px) {
       .studio-grid { grid-template-columns: 1fr; justify-items: center; }
     }
 
     .iphone-bezel {
       width: 100%;
-      max-width: 416px;
+      max-width: 456px;
       padding: 18px;
-      border-radius: 50px;
-      background: linear-gradient(155deg, rgba(255,255,255,0.45), rgba(255,255,255,0.08));
+      border-radius: 52px;
+      background: linear-gradient(155deg, rgba(255,255,255,0.48), rgba(255,255,255,0.08));
       border: 1px solid var(--border);
       box-shadow: var(--stage-shadow);
       backdrop-filter: blur(28px);
       -webkit-backdrop-filter: blur(28px);
-      transition: transform 0.45s var(--spring-bounce), box-shadow 0.4s ease;
+      transition: transform 0.35s var(--spring-snappy), box-shadow 0.4s ease;
+      transform-style: preserve-3d;
+      will-change: transform;
     }
     html[data-theme="dark"] .iphone-bezel {
       background: linear-gradient(155deg, rgba(35,38,52,0.72), rgba(14,16,22,0.88));
-    }
-    .iphone-bezel:hover {
-      transform: translateY(-4px);
     }
 
     /* 4×4 Large / 4×2 Medium 切换平滑变形 */
     .ios-widget {
       width: 100%;
       aspect-ratio: 1 / 1;
-      border-radius: 34px;
+      border-radius: 36px;
       background: linear-gradient(180deg, var(--widget-top), var(--widget-bottom));
       border: 1px solid var(--border);
-      padding: 18px 18px 16px;
+      padding: 20px 20px 18px;
       display: flex;
       flex-direction: column;
       position: relative;
       overflow: hidden;
       transition: aspect-ratio 0.45s var(--spring-bounce), background 0.4s ease, border-color 0.3s ease;
     }
+    .ios-widget::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 20%), rgba(255,255,255,0.16), transparent 60%);
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      z-index: 1;
+    }
+    .iphone-bezel:hover .ios-widget::before { opacity: 1; }
     .ios-widget.size-medium {
       aspect-ratio: 2.08 / 1;
     }
@@ -336,16 +346,18 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 12px;
-      gap: 8px;
+      margin-bottom: 14px;
+      gap: 10px;
+      position: relative;
+      z-index: 2;
     }
     .w-date-wrap {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
     .w-day-num {
-      font-size: 32px;
+      font-size: 36px;
       font-weight: 800;
       letter-spacing: -0.04em;
       line-height: 1;
@@ -353,7 +365,7 @@
     .w-date-meta {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 3px;
     }
     .w-date-top {
       display: flex;
@@ -361,19 +373,19 @@
       gap: 6px;
     }
     .w-weekday {
-      font-size: 13px;
+      font-size: 14.5px;
       font-weight: 700;
     }
     .w-brand-tag {
-      font-size: 10px;
+      font-size: 10.5px;
       font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 6px;
+      padding: 2.5px 7px;
+      border-radius: 7px;
       background: var(--coral-tint);
       color: var(--coral);
     }
     .w-month {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--ink-sub);
     }
@@ -381,34 +393,64 @@
     .w-health-pill {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 11px;
-      border-radius: 15px;
+      gap: 9px;
+      padding: 7px 12px;
+      border-radius: 16px;
       background: var(--surface);
       border: 1px solid var(--border);
-      font-size: 11.5px;
+      font-size: 12.5px;
       font-weight: 800;
       box-shadow: var(--card-shadow);
       cursor: pointer;
-      transition: transform 0.35s var(--spring-bounce);
+      transition: transform 0.35s var(--spring-bounce), border-color 0.2s ease;
     }
-    .w-health-pill:hover { transform: scale(1.05); }
+    .w-health-pill:hover { transform: scale(1.05); border-color: var(--coral); }
     .w-health-pill:active { transform: scale(0.93); }
+    .w-health-metric { display: inline-flex; align-items: center; gap: 4px; }
     .w-burn { color: var(--coral); }
+
+    /* Apple SF Symbols 分层矢量图标 */
+    .sf-icon {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+      transition: transform 0.42s var(--spring-bounce);
+    }
+    .sf-icon.sm { width: 13.5px; height: 13.5px; }
+    .w-habit:hover .sf-icon { transform: scale(1.18) rotate(-4deg); }
+    .w-habit.pop .sf-icon { animation: sfSymbolBounce 0.55s var(--spring-bounce); }
+    @keyframes sfSymbolBounce {
+      0% { transform: scale(1) rotate(0deg); }
+      35% { transform: scale(1.32) rotate(-10deg); }
+      70% { transform: scale(0.92) rotate(5deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
 
     /* Widget Body Grid */
     .w-body {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.06fr 1px 0.94fr;
-      gap: 11px;
+      grid-template-columns: 1.04fr 1px 0.96fr;
+      gap: 12px;
       min-height: 0;
+      position: relative;
+      z-index: 2;
     }
     .w-col {
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
       min-width: 0;
+      height: 100%;
+    }
+    .w-task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
     }
     .w-divider {
       background: var(--divider);
@@ -419,7 +461,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 10px;
+      font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.04em;
       color: var(--ink-mute);
@@ -428,67 +470,129 @@
     .w-col-head .cnt-coral { color: var(--coral); }
     .w-col-head .cnt-mint { color: var(--mint); }
 
-    /* Timeline Task Cards (clickable for Shared Element FLIP Morph!) */
+    /* Timeline Task Cards (舒展排版 + 点击原地完成波纹 + 长按/点详情) */
     .w-task {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 10px;
-      border-radius: 14px;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 15px;
       background: var(--surface);
       border: 1px solid var(--border);
       cursor: pointer;
-      transition: transform 0.36s var(--spring-bounce), border-color 0.2s ease, background 0.25s ease;
+      transition: transform 0.36s var(--spring-bounce), border-color 0.2s ease, background 0.25s ease, box-shadow 0.3s ease;
       position: relative;
+      overflow: hidden;
       user-select: none;
     }
+    .w-task.spacious {
+      padding: 12px 13px;
+    }
     .w-task:hover {
-      transform: translateY(-2px) scale(1.02);
+      transform: translateY(-2px) scale(1.015);
       border-color: var(--coral);
     }
-    .w-task:active { transform: scale(0.95); }
+    .w-task:active { transform: scale(0.96); }
     .w-task.focus {
       border-color: var(--coral);
-      box-shadow: 0 6px 16px -6px rgba(242, 100, 68, 0.28);
+      box-shadow: 0 8px 20px -8px rgba(242, 100, 68, 0.32);
     }
     .w-task.done {
       background: var(--surface-soft);
-      opacity: 0.72;
+      opacity: 0.84;
     }
     .w-task.done .w-task-title {
       text-decoration: line-through;
       color: var(--ink-mute);
     }
     .t-dot {
-      width: 8px; height: 8px; border-radius: 50%;
+      width: 8.5px; height: 8.5px; border-radius: 50%;
       flex-shrink: 0;
       background: var(--ink-mute);
       transition: transform 0.35s var(--spring-bounce), background 0.25s ease;
     }
-    .w-task.focus .t-dot { background: var(--coral); transform: scale(1.18); }
+    .w-task.focus .t-dot { background: var(--coral); transform: scale(1.18); box-shadow: 0 0 0 4px var(--coral-tint); }
     .w-task.done .t-dot { background: var(--mint); }
     .w-task-info { min-width: 0; flex: 1; }
     .w-task-title {
-      font-size: 12px;
+      font-size: 13.5px;
       font-weight: 700;
+      line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .w-task-time {
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 600;
       color: var(--ink-sub);
-      margin-top: 1px;
+      margin-top: 2px;
     }
     .w-task.focus .w-task-time { color: var(--coral); }
+    .w-task-check {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-mute);
+      background: transparent;
+      flex-shrink: 0;
+      transition: transform 0.35s var(--spring-bounce), background 0.2s ease, color 0.2s ease;
+    }
+    .w-task-check:hover { background: var(--coral-tint); color: var(--coral); transform: scale(1.15); }
+    .w-task.done .w-task-check { color: var(--mint); background: var(--mint-tint); }
+
+    /* 完成瞬间脉冲光环 */
+    .complete-ripple {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(16,185,129,0.28) 0%, rgba(16,185,129,0) 70%);
+      transform: scale(0);
+      animation: rippleBurst 0.65s var(--spring-soft) forwards;
+      pointer-events: none;
+    }
+    @keyframes rippleBurst {
+      to { transform: scale(4); opacity: 0; }
+    }
+
+    /* 方案 A：左栏日程少时沉底的温润留白卡，与右侧底栏绝对齐平 */
+    .w-calm-card {
+      margin-top: auto;
+      padding: 12px 13px;
+      border-radius: 15px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.36s var(--spring-bounce), border-color 0.2s ease;
+      animation: popIn 0.45s var(--spring-bounce) both;
+    }
+    .w-calm-card:hover { transform: translateY(-2px); border-color: var(--mint); }
+    .w-calm-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--mint);
+    }
+    .w-calm-card.pending-mode .w-calm-head { color: var(--ink-sub); }
+    .w-calm-sub {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink-mute);
+      margin-top: 3px;
+    }
 
     /* ============================================================
        4. 液态喝水胶囊 + 物理掉落水滴 (Liquid Gooey + Physics Drop)
        ============================================================ */
     .water-card {
       position: relative;
-      padding: 9px 10px 10px;
+      padding: 10px 11px 11px;
       border-radius: 15px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -503,15 +607,21 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 7px;
+      margin-bottom: 8px;
       position: relative;
       z-index: 2;
     }
-    .water-label { font-size: 11.5px; font-weight: 800; }
-    .water-badge {
-      font-size: 9.5px;
+    .water-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
       font-weight: 800;
-      padding: 2px 6px;
+    }
+    .water-badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2.5px 7px;
       border-radius: 7px;
       background: var(--aqua-tint);
       color: var(--aqua);
@@ -521,7 +631,7 @@
 
     .liquid-stage {
       position: relative;
-      height: 12px;
+      height: 12.5px;
       border-radius: 999px;
       background: var(--track);
       overflow: hidden;
@@ -533,7 +643,20 @@
       width: 65%;
       border-radius: 999px;
       background: linear-gradient(90deg, #38BDF8, #0EA5E9);
+      overflow: hidden;
       transition: width 0.65s var(--spring-bounce), background 0.4s ease;
+    }
+    .liquid-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.38), transparent);
+      transform: translateX(-100%);
+      animation: liquidShimmer 2.8s ease-in-out infinite;
+    }
+    @keyframes liquidShimmer {
+      0% { transform: translateX(-100%); }
+      55%, 100% { transform: translateX(130%); }
     }
     .liquid-fill.full {
       background: linear-gradient(90deg, #34D399, #10B981);
@@ -559,8 +682,8 @@
     .w-habit {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 7px 9px;
+      gap: 7px;
+      padding: 8px 11px;
       border-radius: 13px;
       background: var(--surface);
       border: 1px solid var(--border);
@@ -569,7 +692,7 @@
       position: relative;
       user-select: none;
     }
-    .w-habit:hover { transform: translateX(2px) scale(1.02); }
+    .w-habit:hover { transform: translateX(2px) scale(1.02); border-color: var(--mint); }
     .w-habit:active { transform: scale(0.92); }
     .w-habit.pop { animation: jellyPop 0.48s var(--spring-bounce); }
     @keyframes jellyPop {
@@ -582,7 +705,7 @@
       background: var(--surface-soft);
     }
     .w-habit-name {
-      font-size: 11px;
+      font-size: 12.5px;
       font-weight: 700;
       flex: 1;
       white-space: nowrap;
@@ -591,9 +714,9 @@
     }
     .w-habit.done .w-habit-name { color: var(--ink-mute); }
     .w-habit-badge {
-      font-size: 9px;
+      font-size: 10.5px;
       font-weight: 800;
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 7px;
       background: var(--amber-tint);
       color: var(--amber);
@@ -609,14 +732,18 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 9px;
-      border-radius: 12px;
+      padding: 7.5px 11px;
+      border-radius: 13px;
       background: var(--surface-soft);
       border: 1px solid var(--border);
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 600;
       color: var(--ink-sub);
+      cursor: pointer;
+      transition: transform 0.35s var(--spring-bounce), border-color 0.2s ease;
     }
+    .w-footer-pill:hover { transform: translateY(-1px); border-color: var(--ink-mute); }
+    .w-footer-arrow { margin-left: auto; font-weight: 800; color: var(--ink-mute); }
 
     .spark {
       position: fixed;
@@ -957,52 +1084,53 @@
               <div class="w-date-meta">
                 <div class="w-date-top">
                   <span class="w-weekday" id="wWeekday">周五</span>
-                  <span class="w-brand-tag">日常集</span>
+                  <span class="w-brand-tag">日常集 ↗</span>
                 </div>
-                <span class="w-month" id="wMonthMeta">11月 · 3 待办</span>
+                <span class="w-month" id="wMonthMeta">11月 · 0 待办</span>
               </div>
             </div>
             <div class="w-health-pill" id="healthPill" title="点击弹跳刷新步数脉搏">
-              <span class="w-burn" id="wBurn">🔥145</span>
-              <span id="wSteps">👟4.8k</span>
+              <span class="w-health-metric w-burn" id="wBurn"></span>
+              <span class="w-health-metric" id="wSteps"></span>
             </div>
           </div>
 
           <div class="w-body">
-            <!-- 左栏：时间轴（点击触发共享元素 FLIP 展开） -->
+            <!-- 左栏：方案 A 舒展排版 + 留白卡沉底齐平 -->
             <div class="w-col">
               <div class="w-col-head">
                 <span>TODAY · 日程</span>
-                <span class="cnt-coral" id="wTaskCount">1/4</span>
+                <span class="cnt-coral" id="wTaskCount">1/1</span>
               </div>
-              <div id="wTaskList" style="display:flex;flex-direction:column;gap:7px;"></div>
+              <div id="wTaskList" class="w-task-list"></div>
             </div>
 
             <div class="w-divider"></div>
 
-            <!-- 右栏：液态喝水 + 习惯微胶囊 -->
+            <!-- 右栏：液态喝水 + 4 个 SF Symbols 习惯微胶囊（共 5 习惯全显） -->
             <div class="w-col">
               <div class="w-col-head">
                 <span>PULSE · 习惯</span>
-                <span class="cnt-mint" id="wHabitCount">2/4</span>
+                <span class="cnt-mint" id="wHabitCount">0/5</span>
               </div>
 
-              <div class="water-card" id="waterCard" title="点击掉落一滴水 +250ml">
+              <div class="water-card" id="waterCard" title="点击掉落一滴水 +1 杯">
                 <div class="water-drop-layer" id="waterDropLayer"></div>
                 <div class="water-top">
-                  <span class="water-label">💧 喝水</span>
-                  <span class="water-badge" id="waterBadge">1500/2000</span>
+                  <span class="water-label" id="waterLabel"></span>
+                  <span class="water-badge" id="waterBadge">7/8 +</span>
                 </div>
                 <div class="liquid-stage">
                   <div class="liquid-fill" id="liquidFill"></div>
                 </div>
               </div>
 
-              <div id="wHabitList" style="display:flex;flex-direction:column;gap:7px;"></div>
+              <div id="wHabitList" style="display:flex;flex-direction:column;gap:6.5px;"></div>
 
               <div class="w-footer-pill large-only" id="wFooterPill">
-                <span>🍏</span>
-                <span id="wFooterText">Apple Health 已同步</span>
+                <span id="wFooterIcon"></span>
+                <span id="wFooterText">23:30 前入睡 · 打开</span>
+                <span class="w-footer-arrow">↗</span>
               </div>
             </div>
           </div>
@@ -1100,19 +1228,44 @@
     // =========================================================================
     const state = {
       tasks: [
-        { id: 't1', title: '晨间回顾与核心代码梳理', start_time: '09:30', end_time: '11:00', duration: 90, done: true },
-        { id: 't2', title: 'AI 课程实验与模型验证', start_time: '14:00', end_time: '15:30', duration: 90, done: false },
-        { id: 't3', title: '力量训练 · 上肢推拉', start_time: '18:00', end_time: '19:00', duration: 60, done: false },
-        { id: 't4', title: '晚间阅读与轻量复盘', start_time: '21:30', end_time: '22:15', duration: 45, done: false }
+        { id: 't1', title: '和朋友玩剧本杀', start_time: '12:00', end_time: '16:00', duration: 240, done: true },
+        { id: 't2', title: '晚间复盘与英语听力', start_time: '20:30', end_time: '21:15', duration: 45, done: false }
       ],
-      water: { value: 1500, target: 2000 },
+      water: { value: 7, target: 8 },
       habits: [
-        { id: 'h1', icon: '🏃', name: '有氧与步数', value: 1, target: 1, done: true },
-        { id: 'h2', icon: '📚', name: '深度阅读', value: 1, target: 1, done: false },
-        { id: 'h3', icon: '🧘', name: '早睡舒展', value: 0, target: 1, done: false }
+        { id: 'h1', icon: 'sage', name: '运动', value: 0, target: 1, done: false },
+        { id: 'h2', icon: 'sky', name: '英语', value: 0, target: 1, done: false },
+        { id: 'h3', icon: 'amber', name: '金融小故事', value: 0, target: 1, done: false },
+        { id: 'h4', icon: 'lavender', name: '睡够8小时', value: 0, target: 1, done: false }
       ],
-      fitness: { steps: 4799, burn_calories: 145, duration: 45, synced: true }
+      fitness: { steps: 10840, burn_calories: 338, duration: 45, synced: true }
     };
+
+    // 苹果原生 SF Symbols 风格双色矢量图标（Hierarchical Rendering）
+    function sfSymbolSvg(kind, color, extraClass = '') {
+      const cls = `sf-icon ${extraClass}`.trim();
+      const map = {
+        flame: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><path d="M12.6 2.5c.3 3.1-1.9 5.1-3.3 6.8-1.1 1.4-1.8 2.7-1.8 4.4 0 2.9 2.2 5.3 5 5.3s5-2.4 5-5.3c0-2.6-1.5-4.8-3.4-6.9-.4 1.5-1.3 2.4-2.1 2.7.5-1.9.7-4.4.6-7Z" fill="${color}" fill-opacity="0.28"/><path d="M13.1 4.2c.2 2.4-1.4 4.1-2.6 5.5-1 1.1-1.6 2.2-1.6 3.7 0 2.3 1.7 4.2 3.8 4.2s3.8-1.9 3.8-4.2c0-1.9-1-3.6-2.2-5.1-.3 1.1-1 1.8-1.7 2 .4-1.5.6-3.6.5-6.1Z" fill="${color}"/></svg>`,
+        steps: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><ellipse cx="8.2" cy="8.5" rx="2.7" ry="4.4" transform="rotate(-10 8.2 8.5)" fill="${color}" fill-opacity="0.32"/><circle cx="7.4" cy="15.1" r="1.8" fill="${color}"/><ellipse cx="15.8" cy="12.2" rx="2.7" ry="4.4" transform="rotate(8 15.8 12.2)" fill="${color}"/><circle cx="16.4" cy="18.8" r="1.7" fill="${color}" fill-opacity="0.45"/></svg>`,
+        water: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><path d="M12 2.8C12 2.8 6 9.8 6 14.3a6 6 0 0 0 12 0C18 9.8 12 2.8 12 2.8Z" fill="${color}" fill-opacity="0.26"/><path d="M12 4.6C12 4.6 7.3 10.4 7.3 14.1a4.7 4.7 0 0 0 9.4 0C16.7 10.4 12 4.6 12 4.6Z" fill="${color}"/><path d="M9.6 14.5a2.6 2.6 0 0 0 2.2 2.3" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.75"/></svg>`,
+        sport: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><circle cx="15.2" cy="4.8" r="2.1" fill="${color}"/><path d="M13.5 8.2 10.4 10.7l-3.1-.8a1.1 1.1 0 0 0-.6 2.1l3.6 1a1.2 1.2 0 0 0 1.1-.2l1.3-1-1.3 3.7-3.4 4.1a1.2 1.2 0 0 0 1.8 1.5l3.8-4.5 2.7 1.8-.8 3a1.1 1.1 0 1 0 2.1.6l1.1-4.1a1.2 1.2 0 0 0-.5-1.3l-2.6-1.8 1.2-3.3 2 1a1.1 1.1 0 1 0 1-2l-3.2-1.6a1.4 1.4 0 0 0-1.6.2Z" fill="${color}"/></svg>`,
+        book: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><path d="M5.5 4.2A2.5 2.5 0 0 1 8 1.7h10.2a1.3 1.3 0 0 1 1.3 1.3v15.4a1.3 1.3 0 0 1-1.3 1.3H8a2.5 2.5 0 0 0-2.5 2.5V4.2Z" fill="${color}" fill-opacity="0.25"/><path d="M5.5 5.2A2.2 2.2 0 0 1 7.7 3h10.1a1.2 1.2 0 0 1 1.2 1.2v13.2H7.7A2.2 2.2 0 0 0 5.5 19.6V5.2Z" fill="${color}"/><path d="M9.5 7.5h6M9.5 11h4.5" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity="0.85"/></svg>`,
+        finance: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="4" fill="${color}" fill-opacity="0.22"/><path d="M6.5 15.5 10.3 11.4l2.9 2.5 4.3-5.1" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.8 8.8h2.8v2.8" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+        sleep: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><path d="M15.8 14.9A6.9 6.9 0 0 1 9.1 8.2c0-.9.2-1.8.5-2.6A7.5 7.5 0 1 0 18.4 14.4c-.8.3-1.7.5-2.6.5Z" fill="${color}"/><path d="M17.2 4.5v2.4M16 5.7h2.4M19.8 8.8v1.8M18.9 9.7h1.8" stroke="${color}" stroke-width="1.6" stroke-linecap="round" opacity="0.85"/></svg>`,
+        sparkle: `<svg class="${cls}" viewBox="0 0 24 24" fill="none"><path d="M12 2.5 14.1 8.9 20.5 11l-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1L12 2.5Z" fill="${color}"/></svg>`
+      };
+      return map[kind] || map.sparkle;
+    }
+
+    function resolveHabitVisual(h) {
+      const n = String(h.name || '');
+      if (/水/.test(n)) return { kind: 'water', color: 'var(--aqua)' };
+      if (/运动|跑|健|球|泳/.test(n)) return { kind: 'sport', color: 'var(--mint)' };
+      if (/英|读|书|学/.test(n)) return { kind: 'book', color: 'var(--aqua)' };
+      if (/金|财|股|记账|故事/.test(n)) return { kind: 'finance', color: 'var(--amber)' };
+      if (/睡|早睡|眠|休息/.test(n)) return { kind: 'sleep', color: '#8B5CF6' };
+      return { kind: 'sparkle', color: 'var(--coral)' };
+    }
 
     const stackItems = [
       { tag: '🍏 APPLE HEALTH', tint: 'var(--coral-tint)', color: 'var(--coral)', main: '今日已走 4,799 步 · 活动消耗 145 kcal', foot: '4 路自动触发已守护 · 零覆盖保护开启' },
@@ -1178,19 +1331,23 @@
 
       const steps = Number(state.fitness.steps || 0);
       const burn = Number(state.fitness.burn_calories || 0);
-      document.getElementById('wBurn').textContent = `🔥${burn}`;
-      document.getElementById('wSteps').textContent = `👟${steps >= 1000 ? (steps / 1000).toFixed(1) + 'k' : steps}`;
+      document.getElementById('wBurn').innerHTML = `${sfSymbolSvg('flame', 'var(--coral)', 'sm')}<span>${burn}</span>`;
+      document.getElementById('wSteps').innerHTML = `${sfSymbolSvg('steps', 'var(--ink-sub)', 'sm')}<span>${steps >= 1000 ? (steps / 1000).toFixed(1) + 'k' : steps}</span>`;
+      document.getElementById('waterLabel').innerHTML = `${sfSymbolSvg('water', 'var(--aqua)')}<span>喝水</span>`;
 
       const doneTasks = state.tasks.filter(t => t.done).length;
       document.getElementById('wTaskCount').textContent = state.tasks.length ? `${doneTasks}/${state.tasks.length}` : '留白';
 
-      // Tasks
+      // Tasks（方案 A：舒展卡片 + 原地打卡波纹 + 留白卡沉底对齐右侧底栏）
       const taskList = document.getElementById('wTaskList');
       taskList.innerHTML = '';
       const nextFocusIdx = state.tasks.findIndex(t => !t.done);
-      state.tasks.slice(0, 4).forEach((task, idx) => {
+      const visibleTasks = state.tasks.slice(0, 4);
+      const isSparse = visibleTasks.length <= 2;
+
+      visibleTasks.forEach((task, idx) => {
         const el = document.createElement('div');
-        el.className = `w-task${task.done ? ' done' : ''}${idx === nextFocusIdx ? ' focus' : ''}${idx >= 2 ? ' large-only' : ''}`;
+        el.className = `w-task${isSparse ? ' spacious' : ''}${task.done ? ' done' : ''}${idx === nextFocusIdx ? ' focus' : ''}${idx >= 2 ? ' large-only' : ''}`;
         const timeStr = task.start_time && task.end_time
           ? `${task.start_time}–${task.end_time}`
           : (task.start_time || task.time || '全天');
@@ -1200,28 +1357,56 @@
             <div class="w-task-title">${escapeHtml(task.title)}</div>
             <div class="w-task-time">${escapeHtml(task.duration ? `${timeStr} · ${task.duration}m` : timeStr)}</div>
           </div>
+          <span class="w-task-check" title="原地勾选完成">${task.done ? '✓' : '○'}</span>
         `;
+        el.querySelector('.w-task-check').addEventListener('click', (e) => {
+          e.stopPropagation();
+          task.done = !task.done;
+          const rect = el.getBoundingClientRect();
+          const rip = document.createElement('span');
+          rip.className = 'complete-ripple';
+          rip.style.width = rip.style.height = `${Math.max(rect.width, rect.height) * 0.6}px`;
+          rip.style.left = `${e.clientX - rect.left - 30}px`;
+          rip.style.top = `${e.clientY - rect.top - 30}px`;
+          el.appendChild(rip);
+          if (task.done) spawnSparks(e.clientX, e.clientY, '#10B981');
+          setTimeout(() => renderWidget(), 140);
+        });
         el.addEventListener('click', () => openFlipDetail(task, el));
         taskList.appendChild(el);
       });
 
+      if (isSparse) {
+        const allDone = visibleTasks.length > 0 && visibleTasks.every(t => t.done);
+        const calm = document.createElement('div');
+        calm.className = `w-calm-card large-only${allDone ? '' : ' pending-mode'}`;
+        calm.innerHTML = `
+          <div class="w-calm-head">${sfSymbolSvg('sparkle', allDone ? 'var(--mint)' : 'var(--ink-sub)', 'sm')}<span>${allDone ? '今日日程已完成' : '留白时段'}</span></div>
+          <div class="w-calm-sub">${allDone ? '轻点打开日常集规划明日 ↗' : '轻点这里添加新日程 ↗'}</div>
+        `;
+        calm.addEventListener('click', () => showToast('✨ 即将打开日常集规划明日日程'));
+        taskList.appendChild(calm);
+      }
+
       // Water
-      const pct = Math.min(100, Math.round((state.water.value / (state.water.target || 2000)) * 100));
-      document.getElementById('waterBadge').textContent = `${state.water.value}/${state.water.target}`;
+      const tgt = state.water.target || 8;
+      const pct = Math.min(100, Math.round((state.water.value / tgt) * 100));
+      document.getElementById('waterBadge').textContent = `${state.water.value}/${tgt} +`;
       const fill = document.getElementById('liquidFill');
       fill.style.width = `${Math.max(pct > 0 ? 8 : 0, pct)}%`;
       fill.classList.toggle('full', pct >= 100);
 
-      // Habits
-      const doneHabits = state.habits.filter(h => h.done).length + (state.water.value >= state.water.target ? 1 : 0);
+      // Habits (全部 5 个习惯完整展示：喝水 + 4 个 SF Symbols 习惯)
+      const doneHabits = state.habits.filter(h => h.done).length + (state.water.value >= tgt ? 1 : 0);
       document.getElementById('wHabitCount').textContent = `${doneHabits}/${state.habits.length + 1}`;
       const habitList = document.getElementById('wHabitList');
       habitList.innerHTML = '';
-      state.habits.slice(0, 3).forEach((h, idx) => {
+      state.habits.slice(0, 4).forEach((h, idx) => {
+        const vis = resolveHabitVisual(h);
         const el = document.createElement('div');
         el.className = `w-habit${h.done ? ' done' : ''}${idx >= 1 ? ' large-only' : ''}`;
         el.innerHTML = `
-          <span>${escapeHtml(h.icon || '✨')}</span>
+          ${sfSymbolSvg(vis.kind, h.done ? 'var(--mint)' : vis.color)}
           <span class="w-habit-name">${escapeHtml(h.name)}</span>
           <span class="w-habit-badge">${h.done ? '✓' : `${h.value}/${h.target || 1}`}</span>
         `;
@@ -1238,9 +1423,12 @@
         habitList.appendChild(el);
       });
 
-      document.getElementById('wFooterText').textContent = state.fitness.synced
-        ? (state.fitness.duration > 0 ? `今日运动 ${state.fitness.duration} 分钟 · 已同步` : 'Apple Health 已同步')
-        : '等待今日健康同步';
+      const hr = new Date().getHours();
+      const isNight = hr >= 22 || hr < 5;
+      document.getElementById('wFooterIcon').innerHTML = sfSymbolSvg(isNight ? 'sleep' : 'sparkle', isNight ? 'var(--amber)' : 'var(--mint)', 'sm');
+      document.getElementById('wFooterText').textContent = isNight
+        ? '23:30 前入睡 · 打开'
+        : (state.fitness.duration > 0 ? `运动 ${state.fitness.duration}m · 打开` : '打开日常集');
 
       stackItems[0].main = `今日已走 ${steps.toLocaleString()} 步 · 活动消耗 ${burn} kcal`;
       const remainWater = Math.max(0, state.water.target - state.water.value);
@@ -1323,17 +1511,38 @@
     }
 
     document.getElementById('waterCard').addEventListener('click', (e) => {
-      state.water.value = state.water.value >= state.water.target ? 250 : state.water.value + 250;
+      const tgt = state.water.target || 8;
+      const step = tgt >= 100 ? 250 : 1;
+      state.water.value = state.water.value >= tgt ? step : state.water.value + step;
       dropWaterPhysics();
       renderWidget();
       const badge = document.getElementById('waterBadge');
       badge.classList.add('bump');
       setTimeout(() => badge.classList.remove('bump'), 260);
-      if (state.water.value >= state.water.target) {
+      if (state.water.value >= tgt) {
         spawnSparks(e.clientX, e.clientY, '#0EA5E9');
         showToast('💧 今日喝水目标达成！');
       }
     });
+
+    // 3D 磁吸微倾 + 玻璃高光跟随指针
+    const bezel = document.querySelector('.iphone-bezel');
+    const widgetBox = document.getElementById('iosWidget');
+    if (bezel && widgetBox) {
+      bezel.addEventListener('mousemove', (e) => {
+        const rect = bezel.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width;
+        const py = (e.clientY - rect.top) / rect.height;
+        const rx = (0.5 - py) * 5;
+        const ry = (px - 0.5) * 6;
+        bezel.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-3px)`;
+        widgetBox.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+        widgetBox.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+      });
+      bezel.addEventListener('mouseleave', () => {
+        bezel.style.transform = '';
+      });
+    }
 
     document.getElementById('healthPill').addEventListener('click', (e) => {
       spawnSparks(e.clientX, e.clientY, '#F26444');
