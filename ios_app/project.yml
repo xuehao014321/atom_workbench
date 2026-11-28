@@ -19,9 +19,9 @@ targets:
     platform: iOS
     sources:
       - path: AtomicLifeApp
+        excludes:
+          - Info.plist
       - path: Shared
-    info:
-      path: AtomicLifeApp/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xuehao.atomiclife.app
@@ -37,9 +37,9 @@ targets:
     platform: iOS
     sources:
       - path: AtomicLifeWidget
+        excludes:
+          - Info.plist
       - path: Shared
-    info:
-      path: AtomicLifeWidget/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xuehao.atomiclife.app.widget
