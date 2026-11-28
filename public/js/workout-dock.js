@@ -280,7 +280,11 @@
       .find(s => s && !s.includes('Apple Health') && !s.startsWith('[饮食]'));
     return firstLine || '日常运动消耗';
   }
-    return { scheduleWorkoutToDay, renderWorkoutSliderDock, renderWorkoutWeekBoard, bindWorkoutSlideEvents, bindPlannerWorkoutChipEvents, bindCalendarCellDropEvents, cleanWorkoutTitle };
+    if (typeof window !== 'undefined') {
+    window.scheduleWorkoutToDay = scheduleWorkoutToDay;
+  }
+
+  return { scheduleWorkoutToDay, renderWorkoutSliderDock, renderWorkoutWeekBoard, bindWorkoutSlideEvents, bindPlannerWorkoutChipEvents, bindCalendarCellDropEvents, cleanWorkoutTitle };
   }
   window.AtomWorkoutDock = { create: createWorkoutDock };
 })();

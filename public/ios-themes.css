@@ -1102,31 +1102,176 @@ button[type="submit"].btn.primary {
 .atom-more-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(8, 12, 22, 0.38);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 12, 22, 0.28);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   z-index: 105;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.24s ease;
 }
 .atom-more-backdrop.open { opacity: 1; pointer-events: auto; }
-.atom-more-sheet {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(82px + env(safe-area-inset-bottom));
-  z-index: 110;
-  border-radius: 26px;
-  padding: 18px;
-  background: var(--atom-glass-strong);
-  backdrop-filter: blur(30px) saturate(180%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  border: 1px solid var(--atom-border-strong);
-  box-shadow: var(--atom-specular), 0 26px 60px rgba(0, 0, 0, 0.34);
-  transform: translateY(28px) scale(0.96);
-  opacity: 0;
+
+/* 右下角柔弧鞭子链条弹出菜单：按钮里的 4 个圆点本尊直接甩飞到链条位置 */
+.atom-more-sheet.atom-chain-dock {
+  position: fixed !important;
+  left: auto !important;
+  right: 16px !important;
+  bottom: calc(84px + env(safe-area-inset-bottom)) !important;
+  width: 240px !important;
+  height: 238px !important;
+  max-width: none !important;
+  z-index: 112;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
   pointer-events: none;
-  transition: transform 0.42s var(--spring-bounce), opacity 0.24s ease;
+}
+.atom-more-sheet.atom-chain-dock::before {
+  display: none !important;
+}
+.atom-more-sheet.atom-chain-dock.open {
+  pointer-events: auto;
+}
+.atom-chain-rail {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.atom-chain-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.atom-chain-path {
+  fill: none;
+  stroke: var(--atom-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0;
+  stroke-dasharray: 310;
+  stroke-dashoffset: 310;
+  transition: stroke-dashoffset 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+.atom-chain-dock.open .atom-chain-path {
+  stroke-dashoffset: 0;
+  opacity: 0.88;
+}
+
+/* 4 颗珠点本尊：收起时就是按钮里 2×2 的 4 个小点，展开时顺着直线干脆利落滑出 */
+.atom-chain-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 1;
+  transform-origin: right center;
+  transform: translate(calc(var(--dot-x, 212px) - 100%), calc(var(--dot-y, 260px) - 50%));
+  transition: transform 0.38s cubic-bezier(0.22, 1.06, 0.36, 1) var(--chain-delay, 0ms);
+  pointer-events: none;
+}
+.atom-chain-dock.open .atom-chain-item {
+  transform: translate(calc(var(--cx, 200px) - 100%), calc(var(--cy, 120px) - 50%));
+  pointer-events: auto;
+}
+.atom-chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8.5px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--atom-border-strong);
+  background: var(--atom-glass-strong);
+  color: var(--atom-ink);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--atom-specular), 0 12px 26px -8px rgba(0, 0, 0, 0.24);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(18px) scale(0.35);
+  transform-origin: right center;
+  transition:
+    transform 0.44s var(--spring-bounce) calc(var(--chain-delay, 0ms) + 85ms),
+    opacity 0.2s ease calc(var(--chain-delay, 0ms) + 65ms),
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+.atom-chain-dock.open .atom-chain-pill {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+}
+.atom-chain-item.is-hovered .atom-chain-pill,
+.atom-chain-pill:hover,
+.atom-chain-pill:active {
+  transform: scale(1.08) translateX(-4px) !important;
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  border-color: transparent;
+}
+.atom-chain-pill .ico {
+  font-size: 14.5px;
+  line-height: 1;
+}
+.atom-chain-bead {
+  width: 5px;
+  height: 5px;
+  margin-right: -2.5px;
+  border-radius: 50%;
+  background: var(--atom-ink-sub);
+  border: 0px solid var(--atom-accent);
+  box-shadow: 0 0 0 0 var(--atom-accent-soft);
+  flex-shrink: 0;
+  transition:
+    width 0.34s var(--spring-bounce),
+    height 0.34s var(--spring-bounce),
+    margin 0.34s var(--spring-bounce),
+    border-width 0.3s ease,
+    background 0.25s ease,
+    box-shadow 0.3s ease,
+    transform 0.26s var(--spring-bounce);
+}
+.atom-chain-dock.open .atom-chain-bead {
+  width: 11px;
+  height: 11px;
+  margin-right: -5.5px;
+  background: var(--atom-glass-strong);
+  border: 2.5px solid var(--atom-accent);
+  box-shadow: 0 0 0 3px var(--atom-accent-soft);
+}
+.atom-chain-item.is-hovered .atom-chain-bead {
+  transform: scale(1.38);
+  background: var(--atom-accent);
+}
+/* 未展开时只留占位空间，由上面 4 颗真实珠点充当按钮的 4 个点 */
+#mobileMoreBtn .more-dots-placeholder {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.22s ease, transform 0.34s var(--spring-bounce);
+}
+#mobileMoreBtn.is-chain-open .more-dots-placeholder {
+  opacity: 0.78;
+  transform: scale(1);
 }
 .atom-more-sheet.open { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
 .atom-more-grid {
@@ -1446,7 +1591,40 @@ html[data-atom-theme="kitty"] #ebTodayIntake {
 }
 @media (max-width: 640px) {
   .workout-slider-dock {
-    grid-template-columns: 1fr !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .workout-slider-card {
+    padding: 10px 9px !important;
+    border-radius: 15px !important;
+  }
+  .workout-card-top {
+    gap: 6px !important;
+    margin-bottom: 7px !important;
+  }
+  .workout-card-icon {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 15px !important;
+    border-radius: 9px !important;
+  }
+  .workout-card-meta strong {
+    font-size: 12.5px !important;
+  }
+  .workout-card-meta small,
+  .workout-duration-tag {
+    display: none !important;
+  }
+  .workout-slide-track {
+    height: 30px !important;
+  }
+  .workout-slide-thumb {
+    width: 24px !important;
+    height: 24px !important;
+  }
+  .workout-slide-hint {
+    font-size: 10.5px !important;
+    padding-left: 22px !important;
   }
 }
 
@@ -2041,37 +2219,466 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
 }
 
 @media (max-width: 860px) {
-  .dashboard-grid {
+  html, body, .app-shell, .main-content {
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+  .main-content {
+    padding: 10px 14px calc(92px + env(safe-area-inset-bottom)) !important;
+  }
+
+  /* 隐藏底部中间挡路的语音悬浮圆球，统一使用顶栏右上角紧凑玻璃麦克风按钮 */
+  .voice-fab,
+  .mobile-voice-btn,
+  #mobileVoiceBtn {
+    display: none !important;
+  }
+
+  /* 1. 顶栏：左侧日期+标题完整显示不截断，右侧操作按钮允许紧凑自适应换行 */
+  .topbar {
     display: flex !important;
-    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: wrap !important;
+    gap: 8px 10px !important;
+    margin-bottom: 12px !important;
   }
-  .bento-hero-row {
-    grid-template-columns: 1fr;
-    gap: 14px;
+  .topbar > div:first-child {
+    min-width: 0;
+    flex: 1 1 160px;
   }
-  .hero-card.hero-art-only {
-    max-width: 300px;
-    margin: 0 auto !important;
+  .topbar .eyebrow {
+    font-size: 11px !important;
+    margin-bottom: 1px !important;
   }
-  .hero-right-stack .quick-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  .topbar h1 {
+    font-size: 21px !important;
+    white-space: nowrap !important;
+  }
+  .top-actions {
+    flex: 0 1 auto !important;
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  .top-actions .save-state,
+  #clearSamplesBtn {
+    display: none !important;
+  }
+  #topbarTrashBtn {
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    justify-content: center !important;
+  }
+  #topbarTrashBtn span {
+    display: none !important;
+  }
+  #desktopVoiceBtn,
+  .voice-trigger-btn {
+    display: inline-flex !important;
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    border-radius: 999px !important;
+    justify-content: center !important;
+  }
+  .voice-trigger-btn svg {
+    margin-right: 0 !important;
+  }
+  .voice-trigger-btn span {
+    display: none !important;
+  }
+  .atom-theme-pillbar {
+    padding: 3px !important;
+  }
+  .atom-theme-slider {
+    top: 3px !important;
+    left: 3px !important;
+    height: 26px !important;
+  }
+  .atom-theme-btn {
+    height: 26px !important;
+    padding: 0 7px !important;
   }
   .atom-theme-pillbar .atom-theme-label,
   .atom-auto-btn {
     display: none;
   }
-  .atom-form-drawer {
+
+  /* 2. 底部悬浮毛玻璃 TabBar */
+  .mobile-nav {
+    left: 12px !important;
+    right: 12px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom)) !important;
+    padding: 6px !important;
+    border-radius: 26px !important;
+  }
+  .mobile-nav button {
+    border-radius: 18px !important;
+    padding: 7px 4px !important;
+    font-size: 11px !important;
+  }
+
+  /* 3. 今日总览：彻底覆盖桌面端 12 列 !important，杜绝重叠与横向溢出 */
+  .dashboard-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  .dashboard-grid > *,
+  .dashboard-grid > .bento-hero-row,
+  .dashboard-grid > .stat-card,
+  .dashboard-grid > .stat-card:first-of-type,
+  .dashboard-grid > .stat-card:last-of-type,
+  .dashboard-grid > .span-2,
+  .dashboard-grid > .span-3,
+  .dashboard-grid > .habit-panel,
+  .dashboard-grid > .ai-brief-card,
+  .dashboard-grid > .weekly-review-card,
+  .dashboard-grid > .insight-card {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  /* 首屏名片：上层 [84x84 圆角小封面 + 右侧今日生活指数]，下层 [4枚横向快捷胶囊] */
+  .bento-hero-row {
+    display: grid !important;
+    grid-template-columns: 86px minmax(0, 1fr) !important;
+    gap: 10px !important;
+    align-items: stretch !important;
+  }
+  .hero-card.hero-art-only {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    width: 86px !important;
+    height: 86px !important;
+    min-height: 86px !important;
+    max-width: 86px !important;
+    aspect-ratio: 1 / 1 !important;
+    margin: 0 !important;
+    border-radius: 20px !important;
+    align-self: center !important;
+  }
+  .hero-card.hero-art-only .hero-cover-dots-float {
+    display: none !important;
+  }
+  .hero-right-stack {
+    display: contents !important;
+  }
+  .hero-right-stack > .score-card {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+    padding: 10px 13px !important;
+    border-radius: 20px !important;
+    gap: 5px !important;
+    justify-content: center !important;
+  }
+  .score-card-label {
+    font-size: 11px !important;
+  }
+  .score-card-num strong {
+    font-size: 24px !important;
+  }
+  .score-mood-chip {
+    display: none !important;
+  }
+  .score-card-summary {
+    font-size: 11.5px !important;
+    line-height: 1.4 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+  }
+  .hero-right-stack > .quick-panel {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    min-width: 0 !important;
+    padding: 10px 10px !important;
+    border-radius: 20px !important;
+  }
+  .quick-panel .panel-head {
+    display: none !important;
+  }
+  .hero-right-stack .quick-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+  }
+  .quick-action {
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+    padding: 9px 4px !important;
+    gap: 5px !important;
+    border-radius: 15px !important;
+  }
+  .quick-action .qa-ico {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 10px !important;
+  }
+  .quick-action strong {
+    font-size: 11.5px !important;
+  }
+  .quick-action small,
+  .quick-action i {
+    display: none !important;
+  }
+
+  /* 4. 3 项指标卡片：第 1 个本月支出占整行，第 2、3 个（今日习惯 & 今日待办）精确并排 2 列 */
+  .dashboard-grid > .stat-card {
+    padding: 12px 13px !important;
+    border-radius: 18px !important;
+    gap: 10px !important;
+  }
+  .dashboard-grid > .stat-card:nth-of-type(2),
+  .dashboard-grid > .stat-card:nth-of-type(3) {
+    grid-column: span 1 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+  .dashboard-grid > .stat-card:nth-of-type(2) .stat-icon,
+  .dashboard-grid > .stat-card:nth-of-type(3) .stat-icon {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 11px !important;
+    flex-shrink: 0 !important;
+  }
+  .dashboard-grid > .stat-card:nth-of-type(2) > div,
+  .dashboard-grid > .stat-card:nth-of-type(3) > div {
+    min-width: 0 !important;
+    flex: 1 !important;
+  }
+  .dashboard-grid > .stat-card strong {
+    font-size: 19px !important;
+  }
+  .dashboard-grid > .stat-card small {
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    white-space: normal !important;
+    overflow: visible !important;
+  }
+
+  /* 5. AI 昨日简报手机端默认折叠为一行摘要，轻点展开 */
+  .ai-brief-card {
+    padding: 12px 14px !important;
+    border-radius: 18px !important;
+  }
+  .ai-brief-card .panel-head {
+    cursor: pointer;
+    margin-bottom: 0 !important;
+  }
+  .ai-brief-card.is-expanded .panel-head {
+    margin-bottom: 10px !important;
+  }
+  .ai-brief-card:not(.is-expanded) .ai-brief-list {
+    display: none !important;
+  }
+  .ai-brief-heading {
+    font-size: 14px !important;
+  }
+
+  /* 6. 手机端所有弹出小卡片 / 抽屉 / 弹窗统一 iOS 原生 Bottom Sheet 规范 */
+  .atom-form-drawer,
+  .modal-card,
+  #trashModal .modal-card,
+  #voiceModal .voice-sheet,
+  #calorieScannerModal .calorie-modal-card {
     top: auto !important;
     left: 10px !important;
     right: 10px !important;
-    bottom: 10px !important;
+    bottom: calc(10px + env(safe-area-inset-bottom)) !important;
     width: auto !important;
-    max-height: 86vh !important;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 85vh !important;
+    border-radius: 26px 26px 22px 22px !important;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .atom-form-drawer {
     transform: translateY(110%) scale(0.97);
   }
   .atom-form-drawer.open {
     transform: translateY(0) scale(1) !important;
   }
+  .atom-form-drawer::before,
+  .modal-card::before,
+  #voiceModal .voice-sheet::before,
+  .atom-more-sheet::before {
+    content: '';
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--atom-border-strong);
+    margin: -6px auto 12px;
+    opacity: 0.72;
+  }
+  .atom-drawer-head {
+    padding-bottom: 10px !important;
+    margin-bottom: 12px !important;
+  }
+  .atom-drawer-head h2,
+  .modal-card h2,
+  .modal-card h3 {
+    font-size: 17px !important;
+  }
+  .atom-form-drawer .form-row,
+  .modal-card .form-row,
+  #financeWorkbench .form-row {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  .atom-form-drawer input,
+  .atom-form-drawer select,
+  .atom-form-drawer textarea,
+  .modal-card input,
+  .modal-card select,
+  .modal-card textarea,
+  #financeWorkbench input,
+  #financeWorkbench select,
+  #financeWorkbench textarea {
+    font-size: 16px !important;
+    min-height: 42px !important;
+    border-radius: 12px !important;
+    max-width: 100% !important;
+  }
+  .atom-form-drawer .btn.primary,
+  .atom-form-drawer button[type="submit"],
+  .modal-card .btn.primary,
+  #financeWorkbench button[type="submit"] {
+    min-height: 46px !important;
+    border-radius: 14px !important;
+    font-size: 15px !important;
+    font-weight: 700 !important;
+  }
+  .atom-more-sheet {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+    border-radius: 26px !important;
+    padding: 16px !important;
+  }
+
+  /* 7. 第 2 站：记账理财页 (#financeWorkbench) 手机端抽屉化 + 备注多行自适应 */
+  #view-money .panel,
+  #financeWorkbench .panel {
+    padding: 14px 14px !important;
+    border-radius: 20px !important;
+  }
+  .finance-layout {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  #financeWorkbench .finance-entry-panel.atom-form-drawer {
+    position: fixed !important;
+  }
+  .finance-toolbar {
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+  .finance-filters {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 12px !important;
+  }
+  .finance-filters > label:last-of-type {
+    grid-column: 1 / -1;
+  }
+  .finance-metrics {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+  }
+  .finance-metrics .metric {
+    padding: 10px 9px !important;
+    border-radius: 15px !important;
+    min-width: 0 !important;
+  }
+  .finance-metrics .metric span {
+    font-size: 10.5px !important;
+  }
+  .finance-metrics .metric strong {
+    font-size: 15.5px !important;
+    line-height: 1.2 !important;
+  }
+  .finance-list-filters {
+    grid-template-columns: minmax(0, 1fr) 108px !important;
+    gap: 8px !important;
+  }
+  .finance-row {
+    padding: 12px 0 !important;
+  }
+  .finance-row p,
+  .finance-item-desc,
+  .task-note,
+  .record-item p {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    line-height: 1.45 !important;
+  }
+  .finance-row-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .finance-row-actions {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+  textarea {
+    overflow-y: hidden !important;
+    resize: none !important;
+    line-height: 1.5 !important;
+    transition: height 0.16s ease !important;
+  }
+
+  /* 8. 第 3 站：习惯健康页 (#view-habits) 指标置顶 + 大触控区 */
+  #view-habits .habit-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  #view-habits .habit-layout > .metric-row {
+    order: -1 !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  #view-habits .metric-row .metric {
+    padding: 10px 9px !important;
+    border-radius: 16px !important;
+  }
+  #view-habits .metric-row .metric strong {
+    font-size: 17px !important;
+  }
+  #view-habits .daily-habit {
+    padding: 12px 13px !important;
+    border-radius: 16px !important;
+  }
+  #view-habits .habit-check {
+    width: 40px !important;
+    height: 40px !important;
+    border-radius: 13px !important;
+  }
+  #view-habits .counter-control button {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 10px !important;
+  }
+
   .atom-fitness-tabs {
     width: 100%;
     justify-content: space-between;
@@ -2081,6 +2688,369 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
     padding: 8px 6px;
     font-size: 12px;
   }
+
+  /* 9. 第 4 站：减脂健身页 (#view-fitness) 协调布局 */
+  #view-fitness .section-actions {
+    display: flex !important;
+    gap: 8px !important;
+    margin-bottom: 10px !important;
+  }
+  #view-fitness .section-actions .btn {
+    flex: 1;
+    justify-content: center;
+  }
+  #view-fitness .metric-row {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  #view-fitness .metric-row .metric {
+    padding: 10px 9px !important;
+    border-radius: 16px !important;
+    min-width: 0 !important;
+  }
+  #view-fitness .metric-row .metric span {
+    font-size: 10.5px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 3px !important;
+    align-items: center !important;
+  }
+  #view-fitness .metric-row .metric strong {
+    font-size: 17px !important;
+  }
+  .energy-balance-panel {
+    padding: 14px 14px !important;
+    border-radius: 20px !important;
+  }
+  .energy-balance-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .energy-stat-card {
+    padding: 10px 11px !important;
+    border-radius: 14px !important;
+    min-width: 0 !important;
+  }
+  .energy-stat-card strong {
+    font-size: 16.5px !important;
+  }
+  .fitness-dual-columns:not(.atom-fit-pane-hidden) {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  .atom-fit-pane-hidden,
+  .fitness-dual-columns.atom-fit-pane-hidden {
+    display: none !important;
+  }
+  /* 手机端缩紧饮食/运动空状态占位高度，尽量一屏看完不拉长 */
+  #view-fitness .empty-state,
+  #view-fitness .day-empty-state {
+    padding: 16px 12px !important;
+  }
+  #view-fitness .empty-state > div:first-child,
+  #view-fitness .empty-state > span:first-child {
+    margin-bottom: 4px !important;
+  }
+  .workout-week-board {
+    display: flex !important;
+    overflow-x: auto !important;
+    gap: 8px !important;
+    padding-bottom: 6px !important;
+    scroll-snap-type: x mandatory;
+  }
+  .workout-week-day-col {
+    flex: 0 0 138px !important;
+    scroll-snap-align: start;
+  }
+
+  /* 10. 第 5 站：日程统筹页 (#view-planner) 协调布局 */
+  #view-planner .calendar-head,
+  #view-planner .planner-toolbar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  #view-planner .calendar-grid {
+    gap: 4px !important;
+  }
+  #view-planner .cal-cell,
+  #view-planner .calendar-day {
+    min-height: 54px !important;
+    padding: 5px 4px !important;
+    border-radius: 11px !important;
+  }
+  #view-planner .day-split-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+  #view-planner .day-mini-cal-col {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #view-planner .planner-filter-pills,
+  #view-planner .status-filter-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+  }
+
+  /* 11. 第 6~7 站：待买清单 / 书影音 / 时光档案 协调布局 */
+  #view-media .media-grid,
+  #view-media .media-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  #view-home .shopping-list,
+  #view-archive .timeline,
+  #view-archive .record-list {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+  #view-archive .archive-filters,
+  #view-home .home-filters {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  #voiceModal .voice-sheet {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  #voiceModal .voice-sheet-body {
+    flex: 0 0 auto !important;
+  }
+  #view-media .media-card {
+    padding: 10px !important;
+    border-radius: 16px !important;
+  }
+  #view-media .media-cover,
+  #view-media .media-poster {
+    height: 118px !important;
+    aspect-ratio: 4 / 3 !important;
+  }
+  #view-media .media-card h3 {
+    font-size: 13px !important;
+    margin-top: 6px !important;
+  }
+  #view-media .media-card p,
+  #view-media .media-card small {
+    font-size: 11px !important;
+  }
+  .atom-more-sheet .atom-theme-btn.active {
+    color: var(--atom-accent-ink) !important;
+    text-shadow: none !important;
+  }
+  html[data-atom-theme="silver"] .atom-more-sheet .atom-theme-btn.active,
+  html[data-atom-theme="silver"] .atom-theme-btn.active {
+    color: #ffffff !important;
+    background: #18181b !important;
+  }
+
+  /* 12. 日程页「90 分钟运动快排」：手机端收为 1 行胶囊，点开触发扇形放射菜单 */
+  #view-planner .planner-workout-dock {
+    padding: 10px 13px !important;
+    border-radius: 18px !important;
+  }
+  #view-planner .planner-dock-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin-bottom: 0 !important;
+  }
+  #view-planner .planner-dock-hint,
+  #view-planner #plannerWorkoutSliderRow {
+    display: none !important;
+  }
+}
+
+/* =========================================================================
+   11. 扇形放射运动选单 (Radial Fan Workout Picker)
+   ========================================================================= */
+.atom-fan-trigger {
+  border: none;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.28);
+  transition: transform 0.32s var(--spring-bounce);
+  white-space: nowrap;
+}
+.atom-fan-trigger:active { transform: scale(0.92); }
+
+.atom-fan-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(10, 14, 24, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+.atom-fan-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.atom-fan-backdrop.dragging {
+  opacity: 0.14 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  pointer-events: none !important;
+}
+.atom-fan-stage.dragging .atom-fan-hub,
+.atom-fan-stage.dragging .atom-fan-petal {
+  opacity: 0.18 !important;
+  pointer-events: none !important;
+}
+.atom-fan-stage.dragging .atom-fan-caption {
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  padding: 5px 12px;
+  border-radius: 999px;
+  top: -10px;
+  text-shadow: none;
+}
+.atom-fan-drag-ghost {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  transform: translate(-50%, -120%) scale(1.08);
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.34);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.cal-cell.is-drop-target {
+  outline: 2.5px solid var(--atom-accent) !important;
+  outline-offset: -2px;
+  background: var(--atom-accent-soft) !important;
+  transform: scale(1.04);
+  transition: transform 0.18s var(--spring-bounce), background 0.15s ease;
+}
+.atom-fan-stage {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  width: 0;
+  height: 0;
+  z-index: 145;
+  pointer-events: none;
+}
+.atom-fan-backdrop.open + .atom-fan-stage {
+  pointer-events: auto;
+}
+.atom-fan-hub {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 56px;
+  margin-left: -28px;
+  margin-top: -28px;
+  border-radius: 50%;
+  border: 1px solid var(--atom-border-strong);
+  background: var(--atom-accent);
+  color: var(--atom-accent-ink);
+  font-size: 22px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
+  transform: scale(0.4) rotate(-90deg);
+  opacity: 0;
+  transition: transform 0.46s var(--spring-bounce), opacity 0.26s ease;
+}
+.atom-fan-stage.open .atom-fan-hub {
+  transform: scale(1) rotate(0deg);
+  opacity: 1;
+}
+.atom-fan-caption {
+  position: absolute;
+  left: 0;
+  top: 40px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.28s ease 0.12s;
+}
+.atom-fan-stage.open .atom-fan-caption {
+  opacity: 0.92;
+}
+.atom-fan-petal {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 96px;
+  padding: 9px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--atom-border-strong);
+  background: var(--atom-glass-strong);
+  color: var(--atom-ink);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--atom-specular), 0 14px 28px -8px rgba(0, 0, 0, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, -50%) translate3d(0px, 0px, 0) scale(0.28) rotate(-18deg);
+  transition:
+    transform 0.52s var(--spring-bounce) var(--fan-delay, 0ms),
+    opacity 0.28s ease var(--fan-delay, 0ms),
+    border-color 0.2s ease;
+}
+.atom-fan-stage.open .atom-fan-petal {
+  opacity: 1;
+  transform: translate(-50%, -50%) translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(1) rotate(0deg);
+}
+.atom-fan-stage.open .atom-fan-petal.is-hovered,
+.atom-fan-petal:hover {
+  transform: translate(-50%, -50%) translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(1.12) !important;
+  border-color: var(--atom-accent) !important;
+  box-shadow: var(--atom-specular), 0 18px 34px -8px rgba(0, 0, 0, 0.36) !important;
+}
+.atom-fan-petal:active {
+  transform: translate(-50%, -50%) translate3d(var(--tx, 0px), var(--ty, 0px), 0) scale(0.9) !important;
+}
+.atom-fan-petal small {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--atom-accent);
+  background: var(--atom-accent-soft);
+  padding: 1.5px 5px;
+  border-radius: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {

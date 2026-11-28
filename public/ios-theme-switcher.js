@@ -380,6 +380,76 @@
     if (drawerBackdrop) drawerBackdrop.classList.remove('open');
   }
 
+  function setupFinanceDrawerInPlace() {
+    const wb = document.getElementById('financeWorkbench');
+    if (!wb) return;
+
+    const attach = () => {
+      const drawerEl = wb.querySelector('.finance-entry-panel');
+      const mainEl = wb.querySelector('.finance-main');
+      if (!drawerEl || !mainEl || drawerEl.dataset.drawerReady === '1') return;
+
+      drawerEl.dataset.drawerReady = '1';
+      drawerEl.classList.add('atom-form-drawer');
+      drawerByView['view-money'] = drawerEl;
+      ensureDrawerBackdrop();
+
+      if (!drawerEl.querySelector('.atom-drawer-close-btn')) {
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'atom-drawer-close-btn';
+        closeBtn.setAttribute('aria-label', '收起记账抽屉');
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', closeDrawer);
+        drawerEl.prepend(closeBtn);
+      }
+
+      if (!wb.querySelector('.atom-view-actionbar')) {
+        const bar = document.createElement('div');
+        bar.className = 'atom-view-actionbar';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'atom-drawer-trigger';
+        trigger.textContent = '＋ 记一笔收支';
+        trigger.addEventListener('click', () => openDrawer('view-money'));
+        const hint = document.createElement('span');
+        hint.className = 'mini-note';
+        hint.textContent = '全宽收支视野 · 点此展开记账卡片';
+        bar.appendChild(trigger);
+        bar.appendChild(hint);
+        wb.prepend(bar);
+      }
+
+      drawerEl.querySelectorAll('form').forEach(form => {
+        form.addEventListener('submit', () => setTimeout(closeDrawer, 160));
+      });
+    };
+
+    attach();
+    if (typeof MutationObserver === 'function' && !wb.dataset.drawerObserved) {
+      wb.dataset.drawerObserved = '1';
+      new MutationObserver(attach).observe(wb, { childList: true });
+    }
+  }
+
+  function setupAutoGrowTextareas() {
+    const resize = el => {
+      if (!el || el.tagName !== 'TEXTAREA') return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(el.scrollHeight, 48)}px`;
+    };
+    document.querySelectorAll('textarea').forEach(resize);
+    if (!document.body.dataset.autoGrowBound) {
+      document.body.dataset.autoGrowBound = '1';
+      document.addEventListener('input', e => {
+        if (e.target && e.target.tagName === 'TEXTAREA') resize(e.target);
+      });
+      document.addEventListener('focusin', e => {
+        if (e.target && e.target.tagName === 'TEXTAREA') resize(e.target);
+      });
+    }
+  }
+
   function setupFormDrawers() {
     const configs = [
       { viewId: 'view-planner', selector: '.module-layout > .form-panel', btnLabel: '＋ 新建日程 / 纪念日', hint: '全宽日历视野 · 点此展开录入抽屉' },
@@ -430,12 +500,15 @@
       });
     });
 
+    setupFinanceDrawerInPlace();
+    setupAutoGrowTextareas();
+
     document.addEventListener('click', e => {
       const quickBtn = e.target.closest('[data-quick]');
       if (quickBtn) {
         const q = quickBtn.dataset.quick;
-        if (q === 'planner' || q === 'fitness' || q === 'home') {
-          setTimeout(() => openDrawer(`view-${q}`), 90);
+        if (q === 'money' || q === 'planner' || q === 'fitness' || q === 'home') {
+          setTimeout(() => openDrawer(`view-${q}`), 110);
         }
         return;
       }
@@ -443,6 +516,8 @@
         setTimeout(() => openDrawer('view-fitness'), 60);
       } else if (e.target.closest('[data-action="edit-anniv"]')) {
         setTimeout(() => openDrawer('view-planner'), 60);
+      } else if (e.target.closest('[data-finance="edit"]')) {
+        setTimeout(() => openDrawer('view-money'), 60);
       } else if (e.target.closest('#fitnessCancelEditBtn') || e.target.closest('#annivCancelEditBtn')) {
         closeDrawer();
       }
@@ -537,11 +612,15 @@
   function closeMoreSheet() {
     if (moreBackdrop) moreBackdrop.classList.remove('open');
     if (moreSheet) moreSheet.classList.remove('open');
+    const mb = document.getElementById('mobileMoreBtn');
+    if (mb) mb.classList.remove('is-chain-open');
   }
 
   function openMoreSheet() {
     if (moreBackdrop) moreBackdrop.classList.add('open');
     if (moreSheet) moreSheet.classList.add('open');
+    const mb = document.getElementById('mobileMoreBtn');
+    if (mb) mb.classList.add('is-chain-open');
   }
 
   function upgradeMobileNav() {
@@ -554,7 +633,7 @@
       <button data-nav="planner"><svg><use href="#i-calendar"/></svg><span>日程</span></button>
       <button data-nav="money"><svg><use href="#i-wallet"/></svg><span>记账</span></button>
       <button data-nav="fitness"><svg><use href="#i-fitness"/></svg><span>减脂</span></button>
-      <button type="button" id="mobileMoreBtn"><svg><use href="#i-more"/></svg><span>更多</span></button>
+      <button type="button" id="mobileMoreBtn"><span class="more-dots-placeholder" aria-hidden="true">×</span><span>更多</span></button>
     `;
 
     moreBackdrop = document.createElement('div');
@@ -562,37 +641,116 @@
     moreBackdrop.addEventListener('click', closeMoreSheet);
 
     moreSheet = document.createElement('div');
-    moreSheet.className = 'atom-more-sheet';
+    moreSheet.className = 'atom-more-sheet atom-chain-dock';
+    // 4 颗真实珠点：收起时精准落在「更多」按钮里的 2×2 四个小点上；展开时像鞭子一样甩飞到弧线目标位置
+    const chainItems = [
+      { nav: 'habits', ico: '🌱', label: '习惯健康', cy: 196, dx: -5, dy: 5, delay: 0 },
+      { nav: 'home', ico: '🛒', label: '待买清单', cy: 140, dx: 5, dy: 5, delay: 45 },
+      { nav: 'media', ico: '🎬', label: '书影音', cy: 84, dx: -5, dy: -5, delay: 90 },
+      { nav: 'archive', ico: '🗂️', label: '时光档案', cy: 30, dx: 5, dy: -5, delay: 135 }
+    ];
     moreSheet.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <strong style="font-size:15px;">更多模块与配色</strong>
-        <button type="button" class="atom-auto-btn" id="mobileAutoBtn" style="display:inline-flex;align-items:center;">18:30 自动切换</button>
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;">
-        ${ORDER.map(id => `<button type="button" class="atom-theme-btn" data-theme-id="${id}" style="justify-content:center;padding:0 6px;font-size:11.5px;border:1px solid var(--atom-border);"><span class="atom-theme-swatch ${THEMES[id].swatchClass}"></span>${THEMES[id].label}</button>`).join('')}
-      </div>
-      <div class="atom-more-grid">
-        <button type="button" class="atom-more-tile" data-more-nav="habits"><span class="ico">🌱</span><span>习惯健康</span></button>
-        <button type="button" class="atom-more-tile" data-more-nav="home"><span class="ico">🛒</span><span>待买清单</span></button>
-        <button type="button" class="atom-more-tile" data-more-nav="media"><span class="ico">🎬</span><span>书影音</span></button>
-        <button type="button" class="atom-more-tile" data-more-nav="archive"><span class="ico">🗂️</span><span>时光档案</span></button>
-        <button type="button" class="atom-more-tile" data-more-action="trash"><span class="ico">🗑️</span><span>回收站</span></button>
-        <a class="atom-more-tile" href="/widget_preview.html"><span class="ico">📱</span><span>iOS 组件</span></a>
+      <div class="atom-chain-rail">
+        <svg class="atom-chain-svg" viewBox="0 0 240 238" aria-hidden="true">
+          <path class="atom-chain-path" d="M 212,262 L 212,30" />
+        </svg>
+        ${chainItems.map((item, idx) => `
+          <div class="atom-chain-item" data-chain-idx="${idx}" data-dx="${item.dx}" data-dy="${item.dy}" style="--cx:212px;--cy:${item.cy}px;--dot-x:${212 + item.dx}px;--dot-y:${262 + item.dy}px;--chain-delay:${item.delay}ms">
+            <button type="button" class="atom-chain-pill" data-more-nav="${item.nav}">
+              <span class="ico">${item.ico}</span>
+              <span>${item.label}</span>
+            </button>
+            <span class="atom-chain-bead" aria-hidden="true"></span>
+          </div>
+        `).join('')}
       </div>
     `;
 
     document.body.appendChild(moreBackdrop);
     document.body.appendChild(moreSheet);
 
-    document.getElementById('mobileMoreBtn').addEventListener('click', () => {
+    // 实时校准 4 颗圆点与垂直直线在收起/展开态下的精确坐标，确保 4 颗点 100% 严丝合缝串在直线上
+    const syncOriginDots = () => {
+      const ph = document.querySelector('#mobileMoreBtn .more-dots-placeholder');
+      const dockRect = moreSheet.getBoundingClientRect();
+      if (!ph || !dockRect.width) return;
+      const phRect = ph.getBoundingClientRect();
+      const ox = (phRect.left + phRect.width / 2) - dockRect.left;
+      const oy = (phRect.top + phRect.height / 2) - dockRect.top;
+      moreSheet.querySelectorAll('.atom-chain-item').forEach(el => {
+        const dx = Number(el.dataset.dx || 0);
+        const dy = Number(el.dataset.dy || 0);
+        el.style.setProperty('--cx', `${ox.toFixed(1)}px`);
+        el.style.setProperty('--dot-x', `${(ox + dx).toFixed(1)}px`);
+        el.style.setProperty('--dot-y', `${(oy + dy).toFixed(1)}px`);
+      });
+      const path = moreSheet.querySelector('.atom-chain-path');
+      if (path) {
+        path.setAttribute('d', `M ${ox.toFixed(1)},${oy.toFixed(1)} L ${ox.toFixed(1)},30`);
+        path.style.transformOrigin = `${ox.toFixed(1)}px ${oy.toFixed(1)}px`;
+      }
+    };
+    requestAnimationFrame(syncOriginDots);
+    window.addEventListener('resize', syncOriginDots);
+
+    const moreBtn = document.getElementById('mobileMoreBtn');
+    moreBtn.addEventListener('click', () => {
       if (moreSheet.classList.contains('open')) closeMoreSheet();
       else openMoreSheet();
     });
 
+    // 支持按住「更多」按钮直直往上拉出链条并滑选页面
+    let pullingChain = false;
+    let pullStartY = 0;
+    let pullMoved = false;
+    let hoveredChainItem = null;
+
+    const hitChainItem = (x, y) => {
+      const items = Array.from(moreSheet.querySelectorAll('.atom-chain-item'));
+      let found = null;
+      for (const it of items) {
+        const r = it.getBoundingClientRect();
+        if (y >= r.top - 6 && y <= r.bottom + 6 && x >= r.left - 24 && x <= r.right + 20) {
+          found = it;
+          break;
+        }
+      }
+      items.forEach(it => it.classList.toggle('is-hovered', it === found));
+      hoveredChainItem = found;
+    };
+
+    moreBtn.addEventListener('touchstart', e => {
+      if (!e.touches[0]) return;
+      pullingChain = true;
+      pullMoved = false;
+      pullStartY = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (!pullingChain || !e.touches[0]) return;
+      const t = e.touches[0];
+      if (!pullMoved && pullStartY - t.clientY > 14) {
+        pullMoved = true;
+        openMoreSheet();
+      }
+      if (pullMoved) {
+        hitChainItem(t.clientX, t.clientY);
+      }
+    }, { passive: true });
+    document.addEventListener('touchend', () => {
+      if (!pullingChain) return;
+      pullingChain = false;
+      if (pullMoved && hoveredChainItem) {
+        const pill = hoveredChainItem.querySelector('[data-more-nav]');
+        hoveredChainItem.classList.remove('is-hovered');
+        hoveredChainItem = null;
+        if (pill) pill.click();
+      } else {
+        moreSheet.querySelectorAll('.atom-chain-item.is-hovered').forEach(it => it.classList.remove('is-hovered'));
+        hoveredChainItem = null;
+      }
+    });
+
     moreSheet.addEventListener('click', e => {
-      const tBtn = e.target.closest('.atom-theme-btn[data-theme-id]');
-      if (tBtn) { setThemeManual(tBtn.dataset.themeId); return; }
-      if (e.target.closest('#mobileAutoBtn')) { toggleAutoMode(); return; }
       const navTile = e.target.closest('[data-more-nav]');
       if (navTile) {
         const target = navTile.dataset.moreNav;
@@ -600,10 +758,6 @@
         if (sideBtn) sideBtn.click();
         closeMoreSheet();
         return;
-      }
-      if (e.target.closest('[data-more-action="trash"]')) {
-        closeMoreSheet();
-        if (typeof window.openTrashModal === 'function') window.openTrashModal();
       }
     });
   }
@@ -634,6 +788,255 @@
     }, 30 * 1000);
   }
 
+  function setupPlannerWorkoutFan() {
+    const dock = document.querySelector('#view-planner .planner-workout-dock');
+    const head = dock && dock.querySelector('.planner-dock-head');
+    if (!dock || !head || dock.dataset.fanReady === '1') return;
+    dock.dataset.fanReady = '1';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'atom-fan-trigger';
+    btn.id = 'atomPlannerFanBtn';
+    btn.innerHTML = '<span>＋ 扇形选运动</span>';
+    head.appendChild(btn);
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'atom-fan-backdrop';
+    const stage = document.createElement('div');
+    stage.className = 'atom-fan-stage';
+    stage.innerHTML = '<button type="button" class="atom-fan-hub" aria-label="收起">×</button><div class="atom-fan-caption">轻点直接排入，或按住花瓣拖到日历任意一天</div>';
+    document.body.appendChild(backdrop);
+    document.body.appendChild(stage);
+
+    const captionEl = stage.querySelector('.atom-fan-caption');
+    const defaultCaption = '轻点直接排入，或按住花瓣拖到日历任意一天';
+
+    const clearDropHighlights = () => {
+      document.querySelectorAll('.cal-cell.is-drop-target').forEach(c => c.classList.remove('is-drop-target'));
+    };
+
+    const closeFan = () => {
+      backdrop.classList.remove('open', 'dragging');
+      stage.classList.remove('open', 'dragging');
+      clearDropHighlights();
+      if (captionEl) captionEl.textContent = defaultCaption;
+    };
+
+    const findCalCellAt = (x, y) => {
+      const els = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [];
+      for (const el of els) {
+        const cell = el.closest && el.closest('.cal-cell[data-date]');
+        if (cell) return cell;
+      }
+      return null;
+    };
+
+    const openFan = () => {
+      stage.querySelectorAll('.atom-fan-petal').forEach(el => el.remove());
+      const chips = Array.from(document.querySelectorAll('#plannerWorkoutSliderRow .planner-workout-chip'));
+      const total = chips.length;
+      if (!total) return;
+
+      // 6 片花瓣按对称折扇弧线排布，保证 390px 竖屏与电脑端均零重叠
+      const slots = total <= 6 ? [
+        { tx: -98, ty: -56 },
+        { tx: -106, ty: -128 },
+        { tx: -76, ty: -198 },
+        { tx: 76, ty: -198 },
+        { tx: 106, ty: -128 },
+        { tx: 98, ty: -56 }
+      ] : null;
+
+      chips.forEach((chip, i) => {
+        let tx, ty;
+        if (slots && slots[i]) {
+          tx = slots[i].tx;
+          ty = slots[i].ty;
+        } else {
+          const radius = Math.min(168, Math.max(132, window.innerWidth * 0.4));
+          const angleDeg = total === 1 ? -90 : -162 + (144 * i) / (total - 1);
+          const rad = (angleDeg * Math.PI) / 180;
+          tx = Math.round(Math.cos(rad) * radius);
+          ty = Math.round(Math.sin(rad) * radius * 1.15);
+        }
+
+        const spans = chip.querySelectorAll('span');
+        const icon = spans[0] ? spans[0].textContent.trim() : '⚡';
+        const label = spans[1] ? spans[1].textContent.trim() : '运动';
+        const workoutId = chip.dataset.workoutId || '';
+
+        const petal = document.createElement('button');
+        petal.type = 'button';
+        petal.className = 'atom-fan-petal';
+        petal.style.setProperty('--tx', `${tx}px`);
+        petal.style.setProperty('--ty', `${ty}px`);
+        petal.style.setProperty('--fan-delay', `${i * 36}ms`);
+        petal.innerHTML = `<span>${icon}</span><span>${label}</span><small>+90m</small>`;
+
+        // 统一支持手机触控 & 电脑鼠标：轻点直接排入，按住拖到日历任意一天格子松手即排入该天！
+        let dragState = null;
+        const beginPetalDrag = (x, y) => {
+          dragState = { startX: x, startY: y, dragging: false, ghost: null, targetCell: null };
+        };
+        const movePetalDrag = (x, y) => {
+          if (!dragState) return;
+          const dist = Math.hypot(x - dragState.startX, y - dragState.startY);
+          if (!dragState.dragging && dist >= 9) {
+            dragState.dragging = true;
+            backdrop.classList.add('dragging');
+            stage.classList.add('dragging');
+            const ghost = document.createElement('div');
+            ghost.className = 'atom-fan-drag-ghost';
+            ghost.innerHTML = `<span>${icon}</span><span>${label} · 90m</span>`;
+            document.body.appendChild(ghost);
+            dragState.ghost = ghost;
+          }
+          if (dragState.dragging && dragState.ghost) {
+            dragState.ghost.style.left = `${x}px`;
+            dragState.ghost.style.top = `${y}px`;
+            const cell = findCalCellAt(x, y);
+            clearDropHighlights();
+            dragState.targetCell = cell;
+            if (cell) {
+              cell.classList.add('is-drop-target');
+              if (captionEl) captionEl.textContent = `松手排入 ${cell.dataset.date}`;
+            } else if (captionEl) {
+              captionEl.textContent = '拖到任意日历格子上松手';
+            }
+          }
+        };
+        const endPetalDrag = (x, y) => {
+          if (!dragState) return;
+          const stateSnap = dragState;
+          dragState = null;
+          if (stateSnap.ghost) stateSnap.ghost.remove();
+          if (stateSnap.dragging) {
+            const cell = stateSnap.targetCell || findCalCellAt(x, y);
+            if (cell && cell.dataset.date && workoutId && typeof window.scheduleWorkoutToDay === 'function') {
+              window.scheduleWorkoutToDay(workoutId, cell.dataset.date);
+              spawnMicroSparks(x, y);
+            }
+            closeFan();
+            return;
+          }
+          // 轻点（未拖动）
+          spawnMicroSparks(x, y);
+          chip.click();
+          closeFan();
+        };
+
+        petal.addEventListener('mousedown', e => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          beginPetalDrag(e.clientX, e.clientY);
+          const onMove = ev => movePetalDrag(ev.clientX, ev.clientY);
+          const onUp = ev => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            endPetalDrag(ev.clientX, ev.clientY);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        });
+
+        petal.addEventListener('touchstart', e => {
+          if (!e.touches[0]) return;
+          e.stopPropagation();
+          beginPetalDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        petal.addEventListener('touchmove', e => {
+          if (!dragState || !e.touches[0]) return;
+          if (e.cancelable) e.preventDefault();
+          movePetalDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        petal.addEventListener('touchend', e => {
+          if (!dragState) return;
+          const t = (e.changedTouches && e.changedTouches[0]) || { clientX: dragState.startX, clientY: dragState.startY };
+          endPetalDrag(t.clientX, t.clientY);
+        });
+
+        stage.appendChild(petal);
+      });
+
+      backdrop.classList.add('open');
+      requestAnimationFrame(() => stage.classList.add('open'));
+    };
+
+    btn.addEventListener('click', openFan);
+    backdrop.addEventListener('click', closeFan);
+    stage.querySelector('.atom-fan-hub').addEventListener('click', closeFan);
+
+    // 支持手指/鼠标按住扇形滑选：从按钮或中心圆钮按住划向花瓣，划过放大高亮，松手直接排入
+    let swipingFan = false;
+    let hoveredPetal = null;
+    const hitPetal = (x, y) => {
+      const petals = Array.from(stage.querySelectorAll('.atom-fan-petal'));
+      let found = null;
+      for (const p of petals) {
+        const r = p.getBoundingClientRect();
+        if (x >= r.left - 14 && x <= r.right + 14 && y >= r.top - 14 && y <= r.bottom + 14) {
+          found = p;
+          break;
+        }
+      }
+      petals.forEach(p => p.classList.toggle('is-hovered', p === found));
+      hoveredPetal = found;
+    };
+
+    const startFanSwipe = (x, y) => {
+      swipingFan = true;
+      if (!stage.classList.contains('open')) openFan();
+      hitPetal(x, y);
+    };
+    const moveFanSwipe = (x, y) => {
+      if (!swipingFan) return;
+      hitPetal(x, y);
+    };
+    const endFanSwipe = () => {
+      if (!swipingFan) return;
+      swipingFan = false;
+      if (hoveredPetal) {
+        const target = hoveredPetal;
+        hoveredPetal = null;
+        target.classList.remove('is-hovered');
+        target.click();
+      }
+    };
+
+    btn.addEventListener('touchstart', e => {
+      if (e.touches[0]) startFanSwipe(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (swipingFan && e.touches[0]) moveFanSwipe(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    document.addEventListener('touchend', endFanSwipe);
+
+    stage.querySelector('.atom-fan-hub').addEventListener('mousedown', e => startFanSwipe(e.clientX, e.clientY));
+    document.addEventListener('mousemove', e => {
+      if (swipingFan) moveFanSwipe(e.clientX, e.clientY);
+    });
+    document.addEventListener('mouseup', endFanSwipe);
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeFan();
+    });
+  }
+
+  function setupMobileBriefToggle() {
+    const card = document.getElementById('dashboardAiBriefCard');
+    if (!card || card.dataset.mobileToggleBound) return;
+    card.dataset.mobileToggleBound = '1';
+    const head = card.querySelector('.panel-head');
+    if (!head) return;
+    head.addEventListener('click', (e) => {
+      if (e.target.closest('button, a')) return;
+      if (window.innerWidth <= 860) {
+        card.classList.toggle('is-expanded');
+      }
+    });
+  }
+
   function init() {
     applyTheme(currentTheme, { mode: currentMode, notify: false });
     dockLanguageSwitchInSidebar();
@@ -644,6 +1047,8 @@
     setupFormDrawers();
     setupFitnessTabs();
     upgradeMobileNav();
+    setupMobileBriefToggle();
+    setupPlannerWorkoutFan();
     syncThemeUI();
     setTimeout(moveThemeSlider, 80);
     startAutoScheduleWatcher();
