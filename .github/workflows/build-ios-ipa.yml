@@ -1,0 +1,111 @@
+name: Build AtomicLife iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      theme_preference:
+        description: "桌面小组件外观主题（auto=跟随系统深浅色 / light=始终温润陶瓷白 / dark=始终深空黑）"
+        required: true
+        default: "light"
+        type: choice
+        options:
+          - light
+          - auto
+          - dark
+      server_url:
+        description: "日常集服务器地址"
+        required: true
+        default: "https://your-atom-server.example.com"
+        type: string
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate WIDGET_INGEST_TOKEN secret
+        env:
+          TOKEN: ${{ secrets.WIDGET_INGEST_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "❌ 缺少 GitHub Secret：WIDGET_INGEST_TOKEN"
+            echo "请先在仓库 Settings -> Secrets and variables -> Actions -> New repository secret 中添加："
+            echo "  Name: WIDGET_INGEST_TOKEN"
+            echo "  Secret: 你的 FINANCE_INGEST_TOKEN"
+            exit 1
+          fi
+          echo "✅ 已检测到 WIDGET_INGEST_TOKEN（长度 ${#TOKEN}）"
+
+      - name: Inject runtime config into WidgetConfig.swift
+        env:
+          TOKEN: ${{ secrets.WIDGET_INGEST_TOKEN }}
+          THEME_PREF: ${{ inputs.theme_preference }}
+          SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+
+          cfg_path = pathlib.Path("ios_app/Shared/WidgetConfig.swift")
+          text = cfg_path.read_text(encoding="utf-8")
+          token = os.environ["TOKEN"].strip()
+          theme = os.environ["THEME_PREF"].strip()
+          server = os.environ["SERVER_URL"].strip().rstrip("/")
+
+          text = text.replace('static let serverURL = "https://your-atom-server.example.com"', f'static let serverURL = "{server}"')
+          text = text.replace('static let ingestToken = "请填入你的FINANCE_INGEST_TOKEN"', f'static let ingestToken = "{token}"')
+          text = text.replace('static let themePreference = "auto"', f'static let themePreference = "{theme}"')
+
+          cfg_path.write_text(text, encoding="utf-8")
+          print(f"✅ 已注入配置：server={server}, theme={theme}")
+          PY
+
+      - name: Install XcodeGen and generate Xcode project
+        working-directory: ios_app
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+
+      - name: Build unsigned Release iOS App + WidgetKit Extension
+        working-directory: ios_app
+        run: |
+          xcodebuild \
+            -project AtomicLife.xcodeproj \
+            -scheme AtomicLife \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package AtomicLife.ipa
+        working-directory: ios_app
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/AtomicLife.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "❌ 未找到编译产物 $APP_PATH"
+            exit 1
+          fi
+          if [ ! -d "$APP_PATH/PlugIns/AtomicLifeWidget.appex" ]; then
+            echo "❌ 未找到小组件扩展 AtomicLifeWidget.appex"
+            ls -la "$APP_PATH" || true
+            exit 1
+          fi
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          (cd dist && zip -qr AtomicLife.ipa Payload)
+          ls -lh dist/AtomicLife.ipa
+
+      - name: Upload AtomicLife.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AtomicLife-iOS-IPA
+          path: ios_app/dist/AtomicLife.ipa
+          retention-days: 30
