@@ -70,8 +70,8 @@
         </form>
       </article>
       <div class="finance-main">
-        <article class="panel finance-ledger-panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><div id="financeIncomeSummary" class="finance-income-strip"></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
-        <article class="panel finance-categories-panel"><div class="panel-head"><h2>消费占比 · 哪里花得多</h2><span class="mini-note">全币种折算饼图</span></div><div id="financeCategoriesChart"></div></article>
+        <article class="panel finance-ledger-panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
+        <article class="panel finance-categories-panel"><div class="panel-head"><h2>收支占比</h2><div class="finance-chart-tabs" id="financeChartTabs"></div></div><div id="financeCategoriesChart"></div></article>
         <details class="panel finance-details finance-backfill-panel"><summary>📥 付款补录与账单导入（微信 / 支付宝 / 截图）</summary><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
           <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
             <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
@@ -280,6 +280,7 @@
     entry.elements.refund_of.innerHTML = '<option value="">不关联，仅记录退款</option>' + data.transactions.filter(t => t.flow === 'expense' && t.status === 'confirmed' && t.currency === entry.elements.currency.value && (t.account_id || '') === entry.elements.account_id.value).map(t => `<option value="${esc(t.id)}">${esc(t.date)} · ${esc(t.merchant || t.note || t.category)} · ${format(t.amount_minor, t.currency)}</option>`).join('');
     entry.elements.refund_of.value = refundValue;
   }
+  let chartMode = 'expense';
   let selectedCategory = '';
   let selectedCategoryColor = '#f26444';
   let otherCategoryNames = new Set();
@@ -370,34 +371,58 @@
     root.querySelector('#financeReviewButton').textContent = `待确认 ${data.transactions.filter(t => t.status === 'needs_review').length}`;
 
     const grouped = {};
-    for (const t of monthly.filter(t => ['expense', 'refund'].includes(t.flow))) {
-      const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
-      const conv = convert(raw, t.currency, displayCurrency);
-      const sign = t.flow === 'refund' ? -1 : 1;
-      grouped[t.category] = (grouped[t.category] || 0) + sign * conv;
+    const incomeBucketLabels = { redpacket: '转账红包', refund: '消费退款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
+    if (chartMode === 'income') {
+      for (const t of monthly.filter(t => ['income', 'refund'].includes(t.flow))) {
+        const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
+        const conv = convert(raw, t.currency, displayCurrency);
+        const bk = incomeBucketOf(t);
+        if (bk) grouped[bk] = (grouped[bk] || 0) + conv;
+      }
+    } else {
+      for (const t of monthly.filter(t => ['expense', 'refund'].includes(t.flow))) {
+        const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
+        const conv = convert(raw, t.currency, displayCurrency);
+        const sign = t.flow === 'refund' ? -1 : 1;
+        grouped[t.category] = (grouped[t.category] || 0) + sign * conv;
+      }
     }
 
     const entries = Object.entries(grouped).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const max = Math.max(1, ...entries.map(e => e[1]));
     const totalCat = entries.reduce((s, e) => s + e[1], 0);
-    const pieColors = ['#f26444', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
+    const pieColors = chartMode === 'income'
+      ? ['#16a34a', '#0ea5e9', '#6366f1', '#f59e0b', '#8b5cf6', '#14b8a6']
+      : ['#f26444', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
 
-    const topSlices = entries.slice(0, 6).map(([cat, amt]) => ({ key: cat, label: cat, amt }));
-    otherCategoryNames = new Set(entries.slice(6).map(e => e[0]));
+    const labelOf = key => (chartMode === 'income' ? (incomeBucketLabels[key] || key) : key);
+    const topSlices = entries.slice(0, 6).map(([cat, amt]) => ({ key: cat, label: labelOf(cat), amt }));
+    otherCategoryNames = chartMode === 'expense' ? new Set(entries.slice(6).map(e => e[0])) : new Set();
     const restSum = entries.slice(6).reduce((s, e) => s + e[1], 0);
     if (restSum > 0) topSlices.push({ key: '__other__', label: '其他', amt: restSum });
 
-    // 如果切换月份后原选中分类已不存在，自动复位
-    if (selectedCategory && !entries.some(([c]) => (selectedCategory === '__other__' ? otherCategoryNames.has(c) : c === selectedCategory))) {
+    // 如果切换月份或模式后原选中分类已不存在，自动复位
+    if (chartMode === 'expense' && selectedCategory && !entries.some(([c]) => (selectedCategory === '__other__' ? otherCategoryNames.has(c) : c === selectedCategory))) {
       selectedCategory = '';
     }
+    if (chartMode === 'income' && selectedIncomeBucket && !entries.some(([c]) => c === selectedIncomeBucket)) {
+      selectedIncomeBucket = '';
+    }
 
+    const tabsEl = root.querySelector('#financeChartTabs');
+    if (tabsEl) {
+      tabsEl.innerHTML = `
+        <button type="button" class="finance-chart-tab${chartMode === 'expense' ? ' active' : ''}" data-finance-chart-mode="expense">💸 支出</button>
+        <button type="button" class="finance-chart-tab${chartMode === 'income' ? ' active' : ''}" data-finance-chart-mode="income">💰 收入与回款</button>
+      `;
+    }
+
+    const activeKey = chartMode === 'income' ? selectedIncomeBucket : selectedCategory;
     const records = filtered();
-    const incomeBucketLabels = { redpacket: '转账红包', refund: '消费退款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
     const catPillHtml = selectedCategory
       ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(selectedCategory === '__other__' ? '其他' : selectedCategory)}（${records.length} 笔）</span><b>×</b></button>`
       : selectedIncomeBucket
-        ? `<button type="button" class="finance-cat-pill" data-finance-income-clear="1" style="--cat-hl-color:#16a34a"><i style="background:#16a34a"></i><span>正在看：${esc(incomeBucketLabels[selectedIncomeBucket] || '入账')}（${records.length} 笔）</span><b>×</b></button>`
+        ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor || '#16a34a')}"><i style="background:${esc(selectedCategoryColor || '#16a34a')}"></i><span>正在看：${esc(incomeBucketLabels[selectedIncomeBucket] || '入账')}（${records.length} 笔）</span><b>×</b></button>`
         : '';
     root.querySelector('#financeListHint').innerHTML = catPillHtml + (root.querySelector('#financeStatus').value === 'needs_review' ? '显示全部待确认记录；确认前不计入收支。' : `包含多币种流水，已统一折算为 ${esc(displayCurrency)} 展示；${monthly.filter(t => t.flow === 'transfer').length} 笔账户转账未计入消费。`);
     root.querySelector('#financeList').innerHTML = records.length ? records.map(rowHTML).join('') : '<p class="empty-state">这里还没有符合筛选条件的流水。</p>';
@@ -417,8 +442,8 @@
         const popY = (Math.sin(midAngle) * 10).toFixed(1);
         const hoverX = (Math.cos(midAngle) * 4).toFixed(1);
         const hoverY = (Math.sin(midAngle) * 4).toFixed(1);
-        const isSelected = selectedCategory === item.key;
-        const isDimmed = Boolean(selectedCategory) && !isSelected;
+        const isSelected = activeKey === item.key;
+        const isDimmed = Boolean(activeKey) && !isSelected;
         offsetRatio += ratio;
 
         const seg = `<g class="finance-donut-slice-wrap${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(item.key)}" data-cat-label="${esc(item.label)}" data-cat-amt="${esc(formatAmount(item.amt, displayCurrency))}" data-cat-pct="${Math.round(ratio * 100)}" data-cat-color="${color}" style="--pop-x:${popX}px;--pop-y:${popY}px;--hover-x:${hoverX}px;--hover-y:${hoverY}px;--slice-color:${color}"><circle class="finance-donut-slice" cx="106" cy="106" r="${r}" fill="none" stroke="${color}" stroke-width="28" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-(offsetRatio - ratio) * circ).toFixed(2)}" transform="rotate(-90 106 106)" /></g>`;
@@ -456,52 +481,13 @@
       ? donutHtml + entries.map(([category, amount], idx) => {
           const color = pieColors[idx % pieColors.length];
           const pct = totalCat > 0 ? Math.round((amount / totalCat) * 100) : 0;
-          const isSel = selectedCategory === category || (selectedCategory === '__other__' && otherCategoryNames.has(category));
-          return `<button type="button" class="finance-category finance-cat-btn${isSel ? ' is-selected' : ''}" data-finance-cat="${esc(category)}" data-cat-label="${esc(category)}" data-cat-amt="${esc(formatAmount(amount, displayCurrency))}" data-cat-pct="${pct}" data-cat-color="${color}" style="--slice-color:${color}"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${color}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></button>`;
+          const label = labelOf(category);
+          const isSel = activeKey === category || (chartMode === 'expense' && activeKey === '__other__' && otherCategoryNames.has(category));
+          return `<button type="button" class="finance-category finance-cat-btn${isSel ? ' is-selected' : ''}" data-finance-cat="${esc(category)}" data-cat-label="${esc(label)}" data-cat-amt="${esc(formatAmount(amount, displayCurrency))}" data-cat-pct="${pct}" data-cat-color="${color}" style="--slice-color:${color}"><span>${esc(label)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${color}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></button>`;
         }).join('')
-      : '<p class="mini-note">有已确认消费后会显示饼图与分类占比。</p>';
-
-    const inflowRecords = monthly.filter(t => ['income', 'refund'].includes(t.flow));
-    const bucketDefs = [
-      { key: 'redpacket', title: '🧧 转账红包', color: '#16a34a' },
-      { key: 'refund', title: '↩️ 退款', color: '#0ea5e9' },
-      { key: 'salary', title: '💼 工资', color: '#6366f1' },
-      { key: 'wealth', title: '📈 理财', color: '#f59e0b' },
-      { key: 'other_income', title: '✨ 其他收入', color: '#8b5cf6' }
-    ];
-    const bucketMap = Object.fromEntries(bucketDefs.map(b => [b.key, { ...b, amount: 0, count: 0 }]));
-    let totalInflow = 0;
-    for (const t of inflowRecords) {
-      const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
-      const conv = convert(raw, t.currency, displayCurrency);
-      const bk = incomeBucketOf(t);
-      if (bucketMap[bk]) {
-        bucketMap[bk].amount += conv;
-        bucketMap[bk].count += 1;
-      }
-      totalInflow += conv;
-    }
-    const incomeEl = root.querySelector('#financeIncomeSummary');
-    if (incomeEl) {
-      incomeEl.innerHTML = `
-        <div class="finance-income-strip-head">
-          <span>💰 收入与回款 <strong>+ ${esc(formatAmount(totalInflow, displayCurrency))}</strong><small>（${inflowRecords.length} 笔）</small></span>
-          ${selectedIncomeBucket ? '<button type="button" class="btn ghost compact" data-finance-income-clear="1">看全部流水</button>' : ''}
-        </div>
-        <div class="finance-income-pills">
-          ${bucketDefs.map(b => {
-            const item = bucketMap[b.key];
-            const isSel = selectedIncomeBucket === b.key;
-            const isEmpty = item.count === 0;
-            return `<button type="button" class="finance-income-pill${isSel ? ' is-selected' : ''}${isEmpty ? ' is-empty' : ''}" data-finance-income="${esc(b.key)}" style="--inc-color:${b.color}">
-              <span>${b.title}</span>
-              <strong>+ ${esc(formatAmount(item.amount, displayCurrency))}</strong>
-              <small>${item.count}笔</small>
-            </button>`;
-          }).join('')}
-        </div>
-      `;
-    }
+      : (chartMode === 'income'
+        ? '<p class="mini-note">本月还没有朋友转账、红包、退款或其他入账记录。</p>'
+        : '<p class="mini-note">有已确认消费后会显示饼图与分类占比。</p>');
 
     root.querySelector('#financeAccounts').innerHTML = data.accounts.map(a => {
       const balanceStr = a.balance_minor == null ? `已记录净变动 ${esc(format(a.recorded_change_minor, a.currency))}` : `估算余额 ${esc(format(a.balance_minor, a.currency))}`;
@@ -673,14 +659,21 @@
   });
   // 原地无闪烁更新选中态与联动流水（保证鼠标悬浮切换时 SVG 弹簧弹出动效 60fps 流畅不断）
   function applyCategorySelectionInPlace(cat, color, pctText, amtText) {
-    selectedCategory = cat || '';
-    selectedCategoryColor = color || '#f26444';
+    if (chartMode === 'income') {
+      selectedCategory = '';
+      selectedIncomeBucket = cat || '';
+    } else {
+      selectedIncomeBucket = '';
+      selectedCategory = cat || '';
+    }
+    const activeKey = chartMode === 'income' ? selectedIncomeBucket : selectedCategory;
+    selectedCategoryColor = color || (chartMode === 'income' ? '#16a34a' : '#f26444');
 
     const wrap = root.querySelector('.finance-donut-wrap');
     const valEl = root.querySelector('#financeDonutCenterVal');
     const subEl = root.querySelector('#financeDonutCenterSub');
     if (valEl && subEl) {
-      if (selectedCategory) {
+      if (activeKey) {
         valEl.textContent = pctText || '';
         subEl.textContent = amtText || '';
       } else if (wrap) {
@@ -690,13 +683,13 @@
     }
 
     root.querySelectorAll('.finance-donut-slice-wrap[data-finance-cat], .finance-donut-leg-row[data-finance-cat]').forEach(el => {
-      const match = selectedCategory && el.dataset.financeCat === selectedCategory;
+      const match = activeKey && el.dataset.financeCat === activeKey;
       el.classList.toggle('is-selected', Boolean(match));
-      el.classList.toggle('is-dimmed', Boolean(selectedCategory) && !match);
+      el.classList.toggle('is-dimmed', Boolean(activeKey) && !match);
     });
     root.querySelectorAll('.finance-cat-btn[data-finance-cat]').forEach(el => {
       const c = el.dataset.financeCat;
-      const match = selectedCategory && (selectedCategory === '__other__' ? otherCategoryNames.has(c) : c === selectedCategory);
+      const match = activeKey && (chartMode === 'expense' && activeKey === '__other__' ? otherCategoryNames.has(c) : c === activeKey);
       el.classList.toggle('is-selected', Boolean(match));
     });
 
@@ -705,8 +698,10 @@
     const month = root.querySelector('#financeMonth').value;
     const account = root.querySelector('#financeAccountFilter').value;
     const monthly = data.transactions.filter(t => (!month || t.date.startsWith(month)) && t.status === 'confirmed' && (!account || t.account_id === account || t.transfer_account_id === account));
-    const catPillHtml = selectedCategory
-      ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(selectedCategory === '__other__' ? '其他' : selectedCategory)}（${records.length} 笔）</span><b>×</b></button>`
+    const incomeBucketLabels = { redpacket: '转账红包', refund: '消费退款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
+    const pillLabel = chartMode === 'income' ? (incomeBucketLabels[activeKey] || activeKey) : (activeKey === '__other__' ? '其他' : activeKey);
+    const catPillHtml = activeKey
+      ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(pillLabel)}（${records.length} 笔）</span><b>×</b></button>`
       : '';
     root.querySelector('#financeListHint').innerHTML = catPillHtml + (root.querySelector('#financeStatus').value === 'needs_review' ? '显示全部待确认记录；确认前不计入收支。' : `包含多币种流水，已统一折算为 ${esc(displayCurrency)} 展示；${monthly.filter(t => t.flow === 'transfer').length} 笔账户转账未计入消费。`);
     root.querySelector('#financeList').innerHTML = records.length ? records.map(rowHTML).join('') : '<p class="empty-state">这里还没有符合筛选条件的流水。</p>';
@@ -715,37 +710,31 @@
   let activePendingZip = null;
   root.addEventListener('mouseover', e => {
     const clearHover = e.target.closest('[data-finance-cat-clear]');
-    if (clearHover && selectedCategory) {
+    if (clearHover && (selectedCategory || selectedIncomeBucket)) {
       applyCategorySelectionInPlace('');
       return;
     }
     const target = e.target.closest('[data-finance-cat]');
     if (!target) return;
     const cat = target.dataset.financeCat;
-    if (cat === selectedCategory) return;
+    const activeKey = chartMode === 'income' ? selectedIncomeBucket : selectedCategory;
+    if (cat === activeKey) return;
     applyCategorySelectionInPlace(
       cat,
-      target.dataset.catColor || '#f26444',
+      target.dataset.catColor || (chartMode === 'income' ? '#16a34a' : '#f26444'),
       target.dataset.catPct ? `${target.dataset.catPct}%` : '',
       target.dataset.catAmt || ''
     );
   });
   root.addEventListener('click', async e => {
-    const incClear = e.target.closest('[data-finance-income-clear]');
-    if (incClear) {
-      selectedIncomeBucket = '';
-      render();
-      return;
-    }
-    const incBtn = e.target.closest('[data-finance-income]');
-    if (incBtn) {
-      const bk = incBtn.dataset.financeIncome;
-      selectedCategory = '';
-      selectedIncomeBucket = selectedIncomeBucket === bk ? '' : bk;
-      render();
-      if (selectedIncomeBucket && window.innerWidth <= 960) {
-        const ledger = root.querySelector('.finance-ledger-panel');
-        if (ledger) ledger.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const modeBtn = e.target.closest('[data-finance-chart-mode]');
+    if (modeBtn) {
+      const nextMode = modeBtn.dataset.financeChartMode;
+      if (nextMode && nextMode !== chartMode) {
+        chartMode = nextMode;
+        selectedCategory = '';
+        selectedIncomeBucket = '';
+        render();
       }
       return;
     }
@@ -756,19 +745,19 @@
     }
     const catTarget = e.target.closest('[data-finance-cat]');
     if (catTarget) {
-      selectedIncomeBucket = '';
       const cat = catTarget.dataset.financeCat;
-      if (selectedCategory === cat) {
+      const activeKey = chartMode === 'income' ? selectedIncomeBucket : selectedCategory;
+      if (activeKey === cat) {
         applyCategorySelectionInPlace('');
       } else {
         applyCategorySelectionInPlace(
           cat,
-          catTarget.dataset.catColor || '#f26444',
+          catTarget.dataset.catColor || (chartMode === 'income' ? '#16a34a' : '#f26444'),
           catTarget.dataset.catPct ? `${catTarget.dataset.catPct}%` : '',
           catTarget.dataset.catAmt || ''
         );
       }
-      if (selectedCategory && window.innerWidth <= 960) {
+      if ((selectedCategory || selectedIncomeBucket) && window.innerWidth <= 960) {
         const ledger = root.querySelector('.finance-ledger-panel');
         if (ledger) ledger.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }

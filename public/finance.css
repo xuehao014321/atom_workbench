@@ -66,14 +66,7 @@
 .currency-pills .pill-btn.active { background:var(--surface,#fff); opacity:1; box-shadow:0 1px 3px rgba(0,0,0,0.12); color:var(--text,#1c1917); }
 .finance-rates-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin:12px 0; }
 .finance-rates-grid label { display:grid; gap:4px; font-size:12px; }
-.finance-income-strip { margin:8px 0 10px; padding:10px 12px; border-radius:12px; background:rgba(22,163,74,.05); border:1px solid rgba(22,163,74,.16); display:grid; gap:8px; }
-.finance-income-strip-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; flex-wrap:wrap; }
-.finance-income-strip-head strong { color:#16a34a; font-variant-numeric:tabular-nums; margin-left:4px; }
-.finance-income-strip-head small { opacity:.7; margin-left:2px; }
-.finance-income-pills { display:flex; flex-wrap:wrap; gap:6px; }
-.finance-income-pill { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line,#e4ddd5); background:var(--surface,#fff); color:inherit; border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease,opacity .14s ease; }
-.finance-income-pill:hover { transform:translateY(-1px); border-color:var(--inc-color,#16a34a); }
-.finance-income-pill.is-selected { border-color:var(--inc-color,#16a34a); box-shadow:0 0 0 2px color-mix(in srgb, var(--inc-color,#16a34a) 22%, transparent); font-weight:600; }
-.finance-income-pill.is-empty { opacity:.55; }
-.finance-income-pill strong { color:var(--inc-color,#16a34a); font-variant-numeric:tabular-nums; }
-.finance-income-pill small { opacity:.65; }
+.finance-chart-tabs { display:inline-flex; background:rgba(128,128,128,.12); border-radius:999px; padding:3px; gap:2px; }
+.finance-chart-tab { border:none; background:transparent; color:inherit; font-size:12px; font-weight:600; padding:5px 12px; border-radius:999px; cursor:pointer; opacity:.65; transition:all .16s ease; }
+.finance-chart-tab:hover { opacity:.95; }
+.finance-chart-tab.active { background:var(--surface,#fff); opacity:1; box-shadow:0 1px 4px rgba(0,0,0,.1); }
