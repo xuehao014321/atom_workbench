@@ -1048,6 +1048,99 @@ button[type="submit"].btn.primary {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+/* 记账理财 · 全宽布局（释放记一笔抽屉留出的左侧列，电脑端左右黄金双栏：流水 + 饼图） */
+#financeWorkbench .finance-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+}
+#financeWorkbench .finance-main {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+  width: 100% !important;
+}
+#financeWorkbench .finance-ledger-panel {
+  grid-column: 1 !important;
+}
+#financeWorkbench .finance-categories-panel {
+  grid-column: 2 !important;
+}
+#financeWorkbench .finance-backfill-panel,
+#financeWorkbench .email-sync-panel {
+  grid-column: 1 / -1 !important;
+}
+@media (max-width: 960px) {
+  #financeWorkbench .finance-main {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  #financeWorkbench .finance-ledger-panel,
+  #financeWorkbench .finance-categories-panel {
+    grid-column: 1 !important;
+  }
+  #financeWorkbench .finance-categories-panel {
+    order: -1 !important;
+  }
+}
+
+/* 消费占比环形饼图 */
+.finance-donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 6px 0 14px;
+  margin-bottom: 12px;
+  border-bottom: 1px dashed var(--atom-border);
+  flex-wrap: wrap;
+}
+.finance-donut-svg {
+  width: 148px;
+  height: 148px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.finance-donut-center-val {
+  font-size: 13px;
+  font-weight: 800;
+  fill: var(--atom-ink);
+}
+.finance-donut-center-sub {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--atom-ink-sub);
+}
+.finance-donut-legend {
+  flex: 1;
+  min-width: 140px;
+  display: grid;
+  gap: 7px;
+}
+.finance-donut-leg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.finance-donut-leg-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.finance-donut-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.finance-donut-pct {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--atom-ink);
+}
+
 /* 记账理财 · 月度环比对比条 */
 .finance-mom-panel {
   margin: 0 0 14px !important;

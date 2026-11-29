@@ -72,7 +72,7 @@
       </article>
       <div class="finance-main">
         <article class="panel finance-ledger-panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
-        <article class="panel finance-categories-panel"><div class="panel-head"><h2>消费分类</h2><span class="mini-note">全币种折算统计</span></div><div id="financeCategoriesChart"></div></article>
+        <article class="panel finance-categories-panel"><div class="panel-head"><h2>消费占比 · 哪里花得多</h2><span class="mini-note">全币种折算饼图</span></div><div id="financeCategoriesChart"></div></article>
         <details class="panel finance-details finance-backfill-panel"><summary>📥 付款补录与账单导入（微信 / 支付宝 / 截图）</summary><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
           <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
             <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
@@ -399,8 +399,54 @@
       const sign = t.flow === 'refund' ? -1 : 1;
       grouped[t.category] = (grouped[t.category] || 0) + sign * conv;
     }
-    const entries = Object.entries(grouped).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...entries.map(e => e[1]));
-    root.querySelector('#financeCategoriesChart').innerHTML = entries.length ? entries.map(([category, amount]) => `<div class="finance-category"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></div>`).join('') : '<p class="mini-note">有已确认消费后会显示分类。</p>';
+    const entries = Object.entries(grouped).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...entries.map(e => e[1]));
+    const totalCat = entries.reduce((s, e) => s + e[1], 0);
+    const pieColors = ['#f26444', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
+
+    let donutHtml = '';
+    if (entries.length && totalCat > 0) {
+      const r = 52;
+      const circ = 2 * Math.PI * r;
+      let offset = 0;
+      const topSlices = entries.slice(0, 6);
+      const restSum = entries.slice(6).reduce((s, e) => s + e[1], 0);
+      if (restSum > 0) topSlices.push(['其他', restSum]);
+
+      const segments = topSlices.map(([cat, amt], idx) => {
+        const ratio = amt / totalCat;
+        const segLen = Math.max(2, ratio * circ);
+        const color = pieColors[idx % pieColors.length];
+        const seg = `<circle cx="74" cy="74" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 74 74)" />`;
+        offset += ratio * circ;
+        return { cat, amt, ratio, color, seg };
+      });
+
+      const topName = topSlices[0][0];
+      const topPct = Math.round((topSlices[0][1] / totalCat) * 100);
+      donutHtml = `
+        <div class="finance-donut-wrap">
+          <svg class="finance-donut-svg" viewBox="0 0 148 148" aria-label="消费占比饼图">
+            <circle cx="74" cy="74" r="${r}" fill="none" stroke="rgba(128,128,128,0.12)" stroke-width="22" />
+            ${segments.map(s => s.seg).join('')}
+            <text x="74" y="70" text-anchor="middle" class="finance-donut-center-val">${esc(topName)}</text>
+            <text x="74" y="88" text-anchor="middle" class="finance-donut-center-sub">最高 ${topPct}%</text>
+          </svg>
+          <div class="finance-donut-legend">
+            ${segments.map(s => `
+              <div class="finance-donut-leg-row">
+                <span class="finance-donut-leg-left"><i class="finance-donut-dot" style="background:${s.color}"></i><span>${esc(s.cat)}</span></span>
+                <span class="finance-donut-pct">${Math.round(s.ratio * 100)}%</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    root.querySelector('#financeCategoriesChart').innerHTML = entries.length
+      ? donutHtml + entries.map(([category, amount], idx) => `<div class="finance-category"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${pieColors[idx % pieColors.length]}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></div>`).join('')
+      : '<p class="mini-note">有已确认消费后会显示饼图与分类占比。</p>';
 
     root.querySelector('#financeAccounts').innerHTML = data.accounts.map(a => {
       const balanceStr = a.balance_minor == null ? `已记录净变动 ${esc(format(a.recorded_change_minor, a.currency))}` : `估算余额 ${esc(format(a.balance_minor, a.currency))}`;
