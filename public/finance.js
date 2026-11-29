@@ -384,7 +384,7 @@
 
     let donutHtml = '';
     if (entries.length && totalCat > 0) {
-      const r = 52;
+      const r = 72;
       const circ = 2 * Math.PI * r;
       let offsetRatio = 0;
 
@@ -393,38 +393,36 @@
         const segLen = Math.max(2, ratio * circ);
         const color = pieColors[idx % pieColors.length];
         const midAngle = (offsetRatio + ratio / 2) * Math.PI * 2 - Math.PI / 2;
-        const popX = (Math.cos(midAngle) * 8).toFixed(1);
-        const popY = (Math.sin(midAngle) * 8).toFixed(1);
-        const hoverX = (Math.cos(midAngle) * 3.5).toFixed(1);
-        const hoverY = (Math.sin(midAngle) * 3.5).toFixed(1);
+        const popX = (Math.cos(midAngle) * 10).toFixed(1);
+        const popY = (Math.sin(midAngle) * 10).toFixed(1);
+        const hoverX = (Math.cos(midAngle) * 4).toFixed(1);
+        const hoverY = (Math.sin(midAngle) * 4).toFixed(1);
         const isSelected = selectedCategory === item.key;
         const isDimmed = Boolean(selectedCategory) && !isSelected;
         offsetRatio += ratio;
 
-        const seg = `<g class="finance-donut-slice-wrap${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(item.key)}" data-cat-label="${esc(item.label)}" data-cat-amt="${esc(formatAmount(item.amt, displayCurrency))}" data-cat-pct="${Math.round(ratio * 100)}" data-cat-color="${color}" style="--pop-x:${popX}px;--pop-y:${popY}px;--hover-x:${hoverX}px;--hover-y:${hoverY}px;--slice-color:${color}"><circle class="finance-donut-slice" cx="78" cy="78" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-(offsetRatio - ratio) * circ).toFixed(2)}" transform="rotate(-90 78 78)" /></g>`;
+        const seg = `<g class="finance-donut-slice-wrap${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(item.key)}" data-cat-label="${esc(item.label)}" data-cat-amt="${esc(formatAmount(item.amt, displayCurrency))}" data-cat-pct="${Math.round(ratio * 100)}" data-cat-color="${color}" style="--pop-x:${popX}px;--pop-y:${popY}px;--hover-x:${hoverX}px;--hover-y:${hoverY}px;--slice-color:${color}"><circle class="finance-donut-slice" cx="106" cy="106" r="${r}" fill="none" stroke="${color}" stroke-width="28" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-(offsetRatio - ratio) * circ).toFixed(2)}" transform="rotate(-90 106 106)" /></g>`;
         return { ...item, ratio, color, seg, isSelected, isDimmed };
       });
 
-      const activeSlice = segments.find(s => s.isSelected) || segments[0];
-      const centerTitle = activeSlice.label;
-      const centerSub = selectedCategory
-        ? `${formatAmount(activeSlice.amt, displayCurrency)} · ${Math.round(activeSlice.ratio * 100)}%`
-        : `最高 ${Math.round(activeSlice.ratio * 100)}% · 点选联动`;
+      const activeSlice = segments.find(s => s.isSelected);
+      const centerPct = activeSlice ? `${Math.round(activeSlice.ratio * 100)}%` : `${Math.round(segments[0].ratio * 100)}%`;
+      const centerAmt = activeSlice ? formatAmount(activeSlice.amt, displayCurrency) : formatAmount(totalCat, displayCurrency);
 
       donutHtml = `
-        <div class="finance-donut-wrap">
-          <svg class="finance-donut-svg" viewBox="0 0 156 156" aria-label="消费占比饼图">
-            <circle cx="78" cy="78" r="${r}" fill="none" stroke="rgba(128,128,128,0.14)" stroke-width="22" />
+        <div class="finance-donut-wrap" data-total-amt="${esc(formatAmount(totalCat, displayCurrency))}" data-top-pct="${Math.round(segments[0].ratio * 100)}%">
+          <svg class="finance-donut-svg" viewBox="0 0 212 212" aria-label="消费占比饼图">
+            <circle cx="106" cy="106" r="${r}" fill="none" stroke="rgba(128,128,128,0.14)" stroke-width="28" />
             ${segments.map(s => s.seg).join('')}
             <g class="finance-donut-center" data-finance-cat-clear="1" style="cursor:pointer;">
-              <circle cx="78" cy="78" r="37" fill="transparent" stroke="none" />
-              <text x="78" y="74" text-anchor="middle" stroke="none" class="finance-donut-center-val" id="financeDonutCenterVal">${esc(centerTitle)}</text>
-              <text x="78" y="92" text-anchor="middle" stroke="none" class="finance-donut-center-sub" id="financeDonutCenterSub">${esc(centerSub)}</text>
+              <circle cx="106" cy="106" r="50" fill="transparent" stroke="none" />
+              <text x="106" y="102" text-anchor="middle" stroke="none" class="finance-donut-center-val" id="financeDonutCenterVal">${esc(centerPct)}</text>
+              <text x="106" y="122" text-anchor="middle" stroke="none" class="finance-donut-center-sub" id="financeDonutCenterSub">${esc(centerAmt)}</text>
             </g>
           </svg>
           <div class="finance-donut-legend">
             ${segments.map(s => `
-              <button type="button" class="finance-donut-leg-row${s.isSelected ? ' is-selected' : ''}${s.isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(s.key)}" data-cat-color="${s.color}" style="--slice-color:${s.color}">
+              <button type="button" class="finance-donut-leg-row${s.isSelected ? ' is-selected' : ''}${s.isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(s.key)}" data-cat-label="${esc(s.label)}" data-cat-amt="${esc(formatAmount(s.amt, displayCurrency))}" data-cat-pct="${Math.round(s.ratio * 100)}" data-cat-color="${s.color}" style="--slice-color:${s.color}">
                 <span class="finance-donut-leg-left"><i class="finance-donut-dot" style="background:${s.color}"></i><span>${esc(s.label)}</span></span>
                 <span class="finance-donut-pct">${Math.round(s.ratio * 100)}%</span>
               </button>
@@ -437,8 +435,9 @@
     root.querySelector('#financeCategoriesChart').innerHTML = entries.length
       ? donutHtml + entries.map(([category, amount], idx) => {
           const color = pieColors[idx % pieColors.length];
+          const pct = totalCat > 0 ? Math.round((amount / totalCat) * 100) : 0;
           const isSel = selectedCategory === category || (selectedCategory === '__other__' && otherCategoryNames.has(category));
-          return `<button type="button" class="finance-category finance-cat-btn${isSel ? ' is-selected' : ''}" data-finance-cat="${esc(category)}" data-cat-color="${color}" style="--slice-color:${color}"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${color}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></button>`;
+          return `<button type="button" class="finance-category finance-cat-btn${isSel ? ' is-selected' : ''}" data-finance-cat="${esc(category)}" data-cat-label="${esc(category)}" data-cat-amt="${esc(formatAmount(amount, displayCurrency))}" data-cat-pct="${pct}" data-cat-color="${color}" style="--slice-color:${color}"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${color}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></button>`;
         }).join('')
       : '<p class="mini-note">有已确认消费后会显示饼图与分类占比。</p>';
 
@@ -608,49 +607,84 @@
       btn.disabled = false; btn.textContent = '🔄 检查新账单';
     }
   });
-  let activePendingZip = null;
-  root.addEventListener('mouseover', e => {
-    const slice = e.target.closest('.finance-donut-slice-wrap[data-finance-cat]');
-    if (!slice) return;
+  // 原地无闪烁更新选中态与联动流水（保证鼠标悬浮切换时 SVG 弹簧弹出动效 60fps 流畅不断）
+  function applyCategorySelectionInPlace(cat, color, pctText, amtText) {
+    selectedCategory = cat || '';
+    selectedCategoryColor = color || '#f26444';
+
+    const wrap = root.querySelector('.finance-donut-wrap');
     const valEl = root.querySelector('#financeDonutCenterVal');
     const subEl = root.querySelector('#financeDonutCenterSub');
     if (valEl && subEl) {
-      valEl.textContent = slice.dataset.catLabel || '';
-      subEl.textContent = `${slice.dataset.catAmt || ''} · ${slice.dataset.catPct || '0'}%`;
+      if (selectedCategory) {
+        valEl.textContent = pctText || '';
+        subEl.textContent = amtText || '';
+      } else if (wrap) {
+        valEl.textContent = wrap.dataset.topPct || '';
+        subEl.textContent = wrap.dataset.totalAmt || '';
+      }
     }
-  });
-  root.addEventListener('mouseout', e => {
-    const slice = e.target.closest('.finance-donut-slice-wrap[data-finance-cat]');
-    if (!slice) return;
-    const valEl = root.querySelector('#financeDonutCenterVal');
-    const subEl = root.querySelector('#financeDonutCenterSub');
-    if (!valEl || !subEl) return;
-    const active = root.querySelector('.finance-donut-slice-wrap.is-selected') || root.querySelector('.finance-donut-slice-wrap');
-    if (active) {
-      valEl.textContent = active.dataset.catLabel || '';
-      subEl.textContent = selectedCategory
-        ? `${active.dataset.catAmt || ''} · ${active.dataset.catPct || '0'}%`
-        : `最高 ${active.dataset.catPct || '0'}% · 点选联动`;
+
+    root.querySelectorAll('.finance-donut-slice-wrap[data-finance-cat], .finance-donut-leg-row[data-finance-cat]').forEach(el => {
+      const match = selectedCategory && el.dataset.financeCat === selectedCategory;
+      el.classList.toggle('is-selected', Boolean(match));
+      el.classList.toggle('is-dimmed', Boolean(selectedCategory) && !match);
+    });
+    root.querySelectorAll('.finance-cat-btn[data-finance-cat]').forEach(el => {
+      const c = el.dataset.financeCat;
+      const match = selectedCategory && (selectedCategory === '__other__' ? otherCategoryNames.has(c) : c === selectedCategory);
+      el.classList.toggle('is-selected', Boolean(match));
+    });
+
+    const records = filtered();
+    const displayCurrency = getDisplayCurrency();
+    const month = root.querySelector('#financeMonth').value;
+    const account = root.querySelector('#financeAccountFilter').value;
+    const monthly = data.transactions.filter(t => (!month || t.date.startsWith(month)) && t.status === 'confirmed' && (!account || t.account_id === account || t.transfer_account_id === account));
+    const catPillHtml = selectedCategory
+      ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(selectedCategory === '__other__' ? '其他' : selectedCategory)}（${records.length} 笔）</span><b>×</b></button>`
+      : '';
+    root.querySelector('#financeListHint').innerHTML = catPillHtml + (root.querySelector('#financeStatus').value === 'needs_review' ? '显示全部待确认记录；确认前不计入收支。' : `包含多币种流水，已统一折算为 ${esc(displayCurrency)} 展示；${monthly.filter(t => t.flow === 'transfer').length} 笔账户转账未计入消费。`);
+    root.querySelector('#financeList').innerHTML = records.length ? records.map(rowHTML).join('') : '<p class="empty-state">这里还没有符合筛选条件的流水。</p>';
+  }
+
+  let activePendingZip = null;
+  root.addEventListener('mouseover', e => {
+    const clearHover = e.target.closest('[data-finance-cat-clear]');
+    if (clearHover && selectedCategory) {
+      applyCategorySelectionInPlace('');
+      return;
     }
+    const target = e.target.closest('[data-finance-cat]');
+    if (!target) return;
+    const cat = target.dataset.financeCat;
+    if (cat === selectedCategory) return;
+    applyCategorySelectionInPlace(
+      cat,
+      target.dataset.catColor || '#f26444',
+      target.dataset.catPct ? `${target.dataset.catPct}%` : '',
+      target.dataset.catAmt || ''
+    );
   });
   root.addEventListener('click', async e => {
     const catClear = e.target.closest('[data-finance-cat-clear]');
     if (catClear) {
-      selectedCategory = '';
-      render();
+      applyCategorySelectionInPlace('');
       return;
     }
     const catTarget = e.target.closest('[data-finance-cat]');
     if (catTarget) {
       const cat = catTarget.dataset.financeCat;
-      const color = catTarget.dataset.catColor || '#f26444';
       if (selectedCategory === cat) {
-        selectedCategory = '';
+        applyCategorySelectionInPlace('');
       } else {
-        selectedCategory = cat;
-        selectedCategoryColor = color;
+        applyCategorySelectionInPlace(
+          cat,
+          catTarget.dataset.catColor || '#f26444',
+          catTarget.dataset.catPct ? `${catTarget.dataset.catPct}%` : '',
+          catTarget.dataset.catAmt || ''
+        );
       }
-      render();
       if (selectedCategory && window.innerWidth <= 960) {
         const ledger = root.querySelector('.finance-ledger-panel');
         if (ledger) ledger.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
