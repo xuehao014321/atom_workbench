@@ -51,7 +51,6 @@
       <button class="btn ghost" type="button" data-finance="review" id="financeReviewButton">待确认 0</button>
     </div>
     <div class="metric-row finance-metrics" id="financeMetrics"></div>
-    <div class="finance-mom-panel" id="financeMomPanel"></div>
     <div class="finance-budget" id="financeBudget"></div>
     <div class="finance-layout">
       <article class="panel finance-entry-panel"><div class="panel-head"><h2 id="financeEntryTitle">记一笔</h2><button type="button" class="btn ghost compact" data-finance="reset">清空</button></div>
@@ -345,55 +344,6 @@
       ['折合结余', income - net]
     ].map(([label, value]) => `<article class="metric"><span>${label}</span><strong>${esc(formatAmount(value, displayCurrency))}</strong></article>`).join('');
 
-    // 计算月度环比（本月 vs 上月）
-    const activeMonth = month || localDay().slice(0, 7);
-    const [mYear, mMon] = activeMonth.split('-').map(Number);
-    const prevDate = (mYear && mMon) ? new Date(mYear, mMon - 2, 1) : new Date();
-    const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
-    const prevRows = data.transactions.filter(t => t.date.startsWith(prevMonth) && t.status === 'confirmed' && (!account || t.account_id === account || t.transfer_account_id === account));
-    const sumPrev = flow => prevRows.filter(t => t.flow === flow).reduce((s, t) => {
-      const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
-      return s + convert(raw, t.currency, displayCurrency);
-    }, 0);
-    const prevNet = sumPrev('expense') - sumPrev('refund');
-    const prevIncome = sumPrev('income');
-    const prevBalance = prevIncome - prevNet;
-    const curBalance = income - net;
-
-    const momCard = (title, curVal, prevVal, lowerIsBetter) => {
-      const diff = curVal - prevVal;
-      const absDiff = formatAmount(Math.abs(diff), displayCurrency);
-      if (Math.abs(prevVal) < 0.005 && Math.abs(curVal) < 0.005) {
-        return `<div class="finance-mom-item"><span>${title}</span><div class="finance-mom-delta is-flat"><strong>持平</strong><small>无变动</small></div></div>`;
-      }
-      if (Math.abs(prevVal) < 0.005) {
-        return `<div class="finance-mom-item"><span>${title}</span><div class="finance-mom-delta is-flat"><strong>上月 0</strong><small>${diff >= 0 ? '+' : '-'}${esc(absDiff)}</small></div></div>`;
-      }
-      const pct = ((diff / Math.abs(prevVal)) * 100).toFixed(1);
-      const arrow = diff > 0.005 ? '↑' : (diff < -0.005 ? '↓' : '→');
-      const signPct = diff > 0 ? `+${pct}%` : `${pct}%`;
-      let cls = 'is-flat';
-      if (Math.abs(diff) >= 0.01) {
-        cls = lowerIsBetter ? (diff < 0 ? 'is-good' : 'is-warn') : (diff > 0 ? 'is-good' : 'is-warn');
-      }
-      return `<div class="finance-mom-item"><span>${title}</span><div class="finance-mom-delta ${cls}"><strong>${arrow} ${signPct}</strong><small>${diff >= 0 ? '+' : '-'}${esc(absDiff)}</small></div></div>`;
-    };
-
-    const momEl = root.querySelector('#financeMomPanel');
-    if (momEl) {
-      momEl.innerHTML = `
-        <div class="finance-mom-head">
-          <strong>📊 月度环比</strong>
-          <span>${esc(activeMonth)} 对比 ${esc(prevMonth)}（上月支出 ${esc(formatAmount(prevNet, displayCurrency))}）</span>
-        </div>
-        <div class="finance-mom-grid">
-          ${momCard('净支出环比', net, prevNet, true)}
-          ${momCard('收入环比', income, prevIncome, false)}
-          ${momCard('结余环比', curBalance, prevBalance, false)}
-        </div>
-      `;
-    }
-
     const budgetMinor = data.preferences?.budgets?.[displayCurrency] || 0;
     const budget = budgetMinor ? budgetMinor / 10 ** (currencies[displayCurrency] ?? 2) : 0;
     root.querySelector('#financeBudget').innerHTML = budget ? 
@@ -401,7 +351,14 @@
       `<span>${displayCurrency} 尚未设置月预算，可在下方设置（当前全币种折合净支出 ${esc(formatAmount(net, displayCurrency))}）。</span>`;
 
     root.querySelector('#financeReviewButton').textContent = `待确认 ${data.transactions.filter(t => t.status === 'needs_review').length}`;
-    root.querySelector('#financeListHint').textContent = root.querySelector('#financeStatus').value === 'needs_review' ? '显示全部待确认记录；确认前不计入收支。' : `包含多币种流水，已统一折算为 ${displayCurrency} 展示；${monthly.filter(t => t.flow === 'transfer').length} 笔账户转账未计入消费。`;
+
+    const grouped = {};
+    for (const t of monthly.filter(t => ['expense', 'refund'].includes(t.flow))) {
+      const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
+      const conv = convert(raw, t.currency, displayCurrency);
+      const sign = t.flow === 'refund' ? -1 : 1;
+      grouped[t.category] = (grouped[t.category] || 0) + sign * conv;
+    }
 
     const entries = Object.entries(grouped).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const max = Math.max(1, ...entries.map(e => e[1]));
