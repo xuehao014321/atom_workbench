@@ -401,7 +401,7 @@
         const isDimmed = Boolean(selectedCategory) && !isSelected;
         offsetRatio += ratio;
 
-        const seg = `<circle class="finance-donut-slice${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(item.key)}" data-cat-label="${esc(item.label)}" data-cat-amt="${esc(formatAmount(item.amt, displayCurrency))}" data-cat-pct="${Math.round(ratio * 100)}" data-cat-color="${color}" style="--pop-x:${popX}px;--pop-y:${popY}px;--hover-x:${hoverX}px;--hover-y:${hoverY}px;--slice-color:${color}" cx="78" cy="78" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-(offsetRatio - ratio) * circ).toFixed(2)}" transform="rotate(-90 78 78)" />`;
+        const seg = `<g class="finance-donut-slice-wrap${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(item.key)}" data-cat-label="${esc(item.label)}" data-cat-amt="${esc(formatAmount(item.amt, displayCurrency))}" data-cat-pct="${Math.round(ratio * 100)}" data-cat-color="${color}" style="--pop-x:${popX}px;--pop-y:${popY}px;--hover-x:${hoverX}px;--hover-y:${hoverY}px;--slice-color:${color}"><circle class="finance-donut-slice" cx="78" cy="78" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-(offsetRatio - ratio) * circ).toFixed(2)}" transform="rotate(-90 78 78)" /></g>`;
         return { ...item, ratio, color, seg, isSelected, isDimmed };
       });
 
@@ -414,12 +414,12 @@
       donutHtml = `
         <div class="finance-donut-wrap">
           <svg class="finance-donut-svg" viewBox="0 0 156 156" aria-label="消费占比饼图">
-            <circle cx="78" cy="78" r="${r}" fill="none" stroke="rgba(128,128,128,0.12)" stroke-width="22" />
+            <circle cx="78" cy="78" r="${r}" fill="none" stroke="rgba(128,128,128,0.14)" stroke-width="22" />
             ${segments.map(s => s.seg).join('')}
             <g class="finance-donut-center" data-finance-cat-clear="1" style="cursor:pointer;">
-              <circle cx="78" cy="78" r="37" fill="transparent" />
-              <text x="78" y="74" text-anchor="middle" class="finance-donut-center-val" id="financeDonutCenterVal">${esc(centerTitle)}</text>
-              <text x="78" y="92" text-anchor="middle" class="finance-donut-center-sub" id="financeDonutCenterSub">${esc(centerSub)}</text>
+              <circle cx="78" cy="78" r="37" fill="transparent" stroke="none" />
+              <text x="78" y="74" text-anchor="middle" stroke="none" class="finance-donut-center-val" id="financeDonutCenterVal">${esc(centerTitle)}</text>
+              <text x="78" y="92" text-anchor="middle" stroke="none" class="finance-donut-center-sub" id="financeDonutCenterSub">${esc(centerSub)}</text>
             </g>
           </svg>
           <div class="finance-donut-legend">
@@ -610,7 +610,7 @@
   });
   let activePendingZip = null;
   root.addEventListener('mouseover', e => {
-    const slice = e.target.closest('.finance-donut-slice[data-finance-cat]');
+    const slice = e.target.closest('.finance-donut-slice-wrap[data-finance-cat]');
     if (!slice) return;
     const valEl = root.querySelector('#financeDonutCenterVal');
     const subEl = root.querySelector('#financeDonutCenterSub');
@@ -620,12 +620,12 @@
     }
   });
   root.addEventListener('mouseout', e => {
-    const slice = e.target.closest('.finance-donut-slice[data-finance-cat]');
+    const slice = e.target.closest('.finance-donut-slice-wrap[data-finance-cat]');
     if (!slice) return;
     const valEl = root.querySelector('#financeDonutCenterVal');
     const subEl = root.querySelector('#financeDonutCenterSub');
     if (!valEl || !subEl) return;
-    const active = root.querySelector('.finance-donut-slice.is-selected') || root.querySelector('.finance-donut-slice');
+    const active = root.querySelector('.finance-donut-slice-wrap.is-selected') || root.querySelector('.finance-donut-slice-wrap');
     if (active) {
       valEl.textContent = active.dataset.catLabel || '';
       subEl.textContent = selectedCategory

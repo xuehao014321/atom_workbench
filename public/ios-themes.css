@@ -1100,38 +1100,49 @@ button[type="submit"].btn.primary {
   flex-shrink: 0;
   overflow: visible;
 }
-.finance-donut-slice {
+.finance-donut-slice-wrap {
   cursor: pointer;
-  transform-box: fill-box;
-  transform-origin: center;
+  transform-origin: 78px 78px;
   transition:
     transform 0.48s var(--spring-bounce),
-    stroke-width 0.34s var(--spring-bounce),
     opacity 0.28s ease,
     filter 0.3s ease;
 }
-.finance-donut-slice:hover:not(.is-selected) {
+.finance-donut-slice {
+  transition: stroke-width 0.34s var(--spring-bounce);
+}
+.finance-donut-slice-wrap:hover:not(.is-selected) {
   transform: translate(var(--hover-x, 0px), var(--hover-y, 0px));
+}
+.finance-donut-slice-wrap:hover:not(.is-selected) .finance-donut-slice {
   stroke-width: 24.5;
 }
-.finance-donut-slice.is-selected {
-  transform: translate(var(--pop-x, 0px), var(--pop-y, 0px)) scale(1.03);
-  stroke-width: 27;
+.finance-donut-slice-wrap.is-selected {
+  transform: translate(var(--pop-x, 0px), var(--pop-y, 0px));
   filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--slice-color, #f26444) 48%, transparent));
 }
-.finance-donut-slice.is-dimmed {
+.finance-donut-slice-wrap.is-selected .finance-donut-slice {
+  stroke-width: 26.5;
+}
+.finance-donut-slice-wrap.is-dimmed {
   opacity: 0.30;
+}
+.finance-donut-center circle {
+  stroke: none !important;
+  fill: transparent !important;
 }
 .finance-donut-center-val {
   font-size: 13.5px;
   font-weight: 800;
-  fill: var(--atom-ink);
+  fill: var(--atom-ink) !important;
+  stroke: none !important;
   transition: opacity 0.22s ease;
 }
 .finance-donut-center-sub {
   font-size: 10px;
   font-weight: 700;
-  fill: var(--atom-ink-sub);
+  fill: var(--atom-ink-sub) !important;
+  stroke: none !important;
 }
 .finance-donut-legend {
   flex: 1;
