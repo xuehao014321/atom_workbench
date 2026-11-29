@@ -74,11 +74,12 @@ function guessCategorySmart(options = {}) {
 
     const text = `${merchant} ${product_desc} ${note}`.normalize('NFKC').toLowerCase();
 
-    if (/微信转账|转账备注|好友转账|收到转账|转账支出|转账给|发给|红包提现/.test(text)) {
-        return flow === 'income' ? '其他收入' : '账户转账';
+    if (/微信转账|转账备注|好友转账|收到转账|转账支出|转账给|发给|红包提现|微信红包|支付宝红包|群收款|转账收款|朋友转账/.test(text)) {
+        return flow === 'income' ? '转账红包' : '账户转账';
     }
 
     if (flow === 'income') {
+        if (/红包|转账|群收款|收款/.test(text)) return '转账红包';
         if (/salary|payroll|工资|薪水|劳务|奖金/.test(text)) return '工资';
         if (/wealth|fund|stock|interest|dividend|invest|收益|利息|分红|基金|理财|余额宝|零钱通|薪金宝|理财通/.test(text)) return '理财';
         return '其他收入';
