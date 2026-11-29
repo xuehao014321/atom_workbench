@@ -51,6 +51,7 @@
       <button class="btn ghost" type="button" data-finance="review" id="financeReviewButton">待确认 0</button>
     </div>
     <div class="metric-row finance-metrics" id="financeMetrics"></div>
+    <div class="finance-mom-panel" id="financeMomPanel"></div>
     <div class="finance-budget" id="financeBudget"></div>
     <div class="finance-layout">
       <article class="panel finance-entry-panel"><div class="panel-head"><h2 id="financeEntryTitle">记一笔</h2><button type="button" class="btn ghost compact" data-finance="reset">清空</button></div>
@@ -70,8 +71,18 @@
         </form>
       </article>
       <div class="finance-main">
-        <article class="panel email-sync-panel" id="financeEmailSyncPanel">
-          <div class="panel-head">
+        <article class="panel finance-ledger-panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
+        <article class="panel finance-categories-panel"><div class="panel-head"><h2>消费分类</h2><span class="mini-note">全币种折算统计</span></div><div id="financeCategoriesChart"></div></article>
+        <details class="panel finance-details finance-backfill-panel"><summary>📥 付款补录与账单导入（微信 / 支付宝 / 截图）</summary><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
+          <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
+            <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
+            <details class="finance-details"><summary>导入账单文件 (微信/支付宝/银行 CSV & XLSX)</summary><label class="field"><span>文件编码 (仅 CSV)</span><select name="encoding"><option value="utf-8">UTF-8（常见英文/微信）</option><option value="gb18030">GB18030（支付宝/部分中文）</option></select></label><label class="field"><span>选择文件（支持 .csv / .xlsx / .xls，最大 10MB）</span><input type="file" name="file" accept=".csv,.tsv,.xlsx,.xls,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label><div class="form-row"><label class="field"><span>日期格式</span><select name="date_format"><option value="DMY">日/月/年（新加坡常见）</option><option value="MDY">月/日/年</option></select></label><label class="field"><span>无收支列时，正数表示</span><select name="positive_flow"><option value="">待确认</option><option value="expense">支出</option><option value="income">收入</option></select></label></div><div id="financeMapping"></div><p class="mini-note">原生支持微信支付生成的 .xlsx 流水文件及支付宝 .csv 账单文件，自动识别列名与表头信息。</p></details>
+            <button class="btn ghost" type="submit">识别并预览</button>
+          </form><div id="financePreview"></div>
+        </details>
+        <details class="panel finance-details email-sync-panel" id="financeEmailSyncPanel">
+          <summary>📧 邮箱账单自动同步（每 2 小时检查一次）</summary>
+          <div class="panel-head" style="margin-top:8px;">
             <div>
               <p class="eyebrow">自动同步</p>
               <h2>邮箱账单自动同步</h2>
@@ -82,16 +93,7 @@
           <div id="emailSyncStatusMsg" class="mini-note" style="color:#64748b;">
             已绑定邮箱：user@example.com · 后台每 2 小时自动检查一次
           </div>
-        </article>
-        <article class="panel"><div class="panel-head"><h2>付款补录</h2><span class="mini-note">通知自动收集 · 截图补漏</span></div><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
-          <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
-            <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
-            <details class="finance-details"><summary>导入账单文件 (微信/支付宝/银行 CSV & XLSX)</summary><label class="field"><span>文件编码 (仅 CSV)</span><select name="encoding"><option value="utf-8">UTF-8（常见英文/微信）</option><option value="gb18030">GB18030（支付宝/部分中文）</option></select></label><label class="field"><span>选择文件（支持 .csv / .xlsx / .xls，最大 10MB）</span><input type="file" name="file" accept=".csv,.tsv,.xlsx,.xls,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"></label><div class="form-row"><label class="field"><span>日期格式</span><select name="date_format"><option value="DMY">日/月/年（新加坡常见）</option><option value="MDY">月/日/年</option></select></label><label class="field"><span>无收支列时，正数表示</span><select name="positive_flow"><option value="">待确认</option><option value="expense">支出</option><option value="income">收入</option></select></label></div><div id="financeMapping"></div><p class="mini-note">原生支持微信支付生成的 .xlsx 流水文件及支付宝 .csv 账单文件，自动识别列名与表头信息。</p></details>
-            <button class="btn ghost" type="submit">识别并预览</button>
-          </form><div id="financePreview"></div>
-        </article>
-        <article class="panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
-        <article class="panel"><div class="panel-head"><h2>消费分类</h2><span class="mini-note">全币种折算统计</span></div><div id="financeCategoriesChart"></div></article>
+        </details>
       </div>
     </div>
     <details class="panel finance-details"><summary>账户与预算设置</summary><p class="mini-note">余额依据你录入的期初余额和已确认流水估算，不是银行实时余额。信用卡欠款的期初余额填负数。</p><div id="financeAccounts" class="finance-account-grid"></div>
@@ -328,6 +330,55 @@
       ['折合收入', income],
       ['折合结余', income - net]
     ].map(([label, value]) => `<article class="metric"><span>${label}</span><strong>${esc(formatAmount(value, displayCurrency))}</strong></article>`).join('');
+
+    // 计算月度环比（本月 vs 上月）
+    const activeMonth = month || localDay().slice(0, 7);
+    const [mYear, mMon] = activeMonth.split('-').map(Number);
+    const prevDate = (mYear && mMon) ? new Date(mYear, mMon - 2, 1) : new Date();
+    const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+    const prevRows = data.transactions.filter(t => t.date.startsWith(prevMonth) && t.status === 'confirmed' && (!account || t.account_id === account || t.transfer_account_id === account));
+    const sumPrev = flow => prevRows.filter(t => t.flow === flow).reduce((s, t) => {
+      const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
+      return s + convert(raw, t.currency, displayCurrency);
+    }, 0);
+    const prevNet = sumPrev('expense') - sumPrev('refund');
+    const prevIncome = sumPrev('income');
+    const prevBalance = prevIncome - prevNet;
+    const curBalance = income - net;
+
+    const momCard = (title, curVal, prevVal, lowerIsBetter) => {
+      const diff = curVal - prevVal;
+      const absDiff = formatAmount(Math.abs(diff), displayCurrency);
+      if (Math.abs(prevVal) < 0.005 && Math.abs(curVal) < 0.005) {
+        return `<div class="finance-mom-item"><span>${title}</span><div class="finance-mom-delta is-flat"><strong>持平</strong><small>无变动</small></div></div>`;
+      }
+      if (Math.abs(prevVal) < 0.005) {
+        return `<div class="finance-mom-item"><span>${title}</span><div class="finance-mom-delta is-flat"><strong>上月 0</strong><small>${diff >= 0 ? '+' : '-'}${esc(absDiff)}</small></div></div>`;
+      }
+      const pct = ((diff / Math.abs(prevVal)) * 100).toFixed(1);
+      const arrow = diff > 0.005 ? '↑' : (diff < -0.005 ? '↓' : '→');
+      const signPct = diff > 0 ? `+${pct}%` : `${pct}%`;
+      let cls = 'is-flat';
+      if (Math.abs(diff) >= 0.01) {
+        cls = lowerIsBetter ? (diff < 0 ? 'is-good' : 'is-warn') : (diff > 0 ? 'is-good' : 'is-warn');
+      }
+      return `<div class="finance-mom-item"><span>${title}</span><div class="finance-mom-delta ${cls}"><strong>${arrow} ${signPct}</strong><small>${diff >= 0 ? '+' : '-'}${esc(absDiff)}</small></div></div>`;
+    };
+
+    const momEl = root.querySelector('#financeMomPanel');
+    if (momEl) {
+      momEl.innerHTML = `
+        <div class="finance-mom-head">
+          <strong>📊 月度环比</strong>
+          <span>${esc(activeMonth)} 对比 ${esc(prevMonth)}（上月支出 ${esc(formatAmount(prevNet, displayCurrency))}）</span>
+        </div>
+        <div class="finance-mom-grid">
+          ${momCard('净支出环比', net, prevNet, true)}
+          ${momCard('收入环比', income, prevIncome, false)}
+          ${momCard('结余环比', curBalance, prevBalance, false)}
+        </div>
+      `;
+    }
 
     const budgetMinor = data.preferences?.budgets?.[displayCurrency] || 0;
     const budget = budgetMinor ? budgetMinor / 10 ** (currencies[displayCurrency] ?? 2) : 0;
