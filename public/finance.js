@@ -131,7 +131,8 @@
       </div>
     </div>`;
 
-  const entry = root.querySelector('#financeEntry'), importForm = root.querySelector('#financeImport');
+  const entryPanel = root.querySelector('.finance-entry-panel') || root;
+  const entry = entryPanel.querySelector('#financeEntry'), importForm = root.querySelector('#financeImport');
   function message(text, error = false) { const el = root.querySelector('#financeMessage'); el.hidden = false; el.className = `finance-message ${error ? 'error' : ''}`; el.textContent = text; }
   async function api(path, body, method = 'POST') {
     const timeoutMs = path.includes('/email/sync') ? 60000 : 25000;
@@ -265,10 +266,13 @@
     updateEntryMode();
   }
   function updateEntryMode() {
-    root.querySelector('#financeTransferFields').hidden = entry.elements.flow.value !== 'transfer';
-    root.querySelector('#financeRefundFields').hidden = entry.elements.flow.value !== 'refund';
+    const transferFields = entry.querySelector('#financeTransferFields');
+    const refundFields = entry.querySelector('#financeRefundFields');
+    const destLabel = entry.querySelector('#financeDestinationLabel');
+    if (transferFields) transferFields.hidden = entry.elements.flow.value !== 'transfer';
+    if (refundFields) refundFields.hidden = entry.elements.flow.value !== 'refund';
     const target = data.accounts.find(a => a.id === entry.elements.transfer_account_id.value);
-    root.querySelector('#financeDestinationLabel').textContent = `实际到账金额${target ? `（${target.currency}）` : ''}`;
+    if (destLabel) destLabel.textContent = `实际到账金额${target ? `（${target.currency}）` : ''}`;
     entry.elements.destination_amount.step = target?.currency === 'JPY' ? '1' : '0.01';
     entry.elements.amount.step = entry.elements.currency.value === 'JPY' ? '1' : '0.01';
     entry.elements.amount.min = entry.elements.currency.value === 'JPY' ? '1' : '0.01';
@@ -469,7 +473,7 @@
     const el = root.querySelector('#financeOutbox'); el.hidden = !outbox.length;
     el.innerHTML = outbox.length ? `<div class="finance-message">有 ${outbox.length} 笔记录保存在本机，尚未上传，不计入云端统计。<button type="button" class="btn ghost compact" data-finance="retry">重试上传</button></div>${outbox.map(r => `<div class="finance-outbox-row">${esc(r.date)} · ${esc(r.merchant || r.note)} · ${esc(r.currency)} ${esc(r.amount)} <button type="button" class="btn ghost compact" data-finance="edit-outbox" data-id="${esc(r.id)}">修改</button></div>`).join('')}` : '';
   }
-  function resetEntry() { entry.reset(); entry.elements.id.value = ''; entry.elements.duplicate_of.value = ''; entry.elements.currency.value = data.preferences.default_currency; entry.elements.date.value = localDay(); root.querySelector('#financeEntryTitle').textContent = '记一笔'; root.querySelector('#financeEntryWarnings').textContent = ''; updateAccountSelects(); saveDraft(); }
+  function resetEntry() { entry.reset(); entry.elements.id.value = ''; entry.elements.duplicate_of.value = ''; entry.elements.currency.value = data.preferences.default_currency; entry.elements.date.value = localDay(); const titleEl = entryPanel.querySelector('#financeEntryTitle'); if (titleEl) titleEl.textContent = '记一笔'; const warnEl = entryPanel.querySelector('#financeEntryWarnings'); if (warnEl) warnEl.textContent = ''; updateAccountSelects(); saveDraft(); }
   function edit(row, refund = false) {
     resetEntry();
     for (const [key, value] of Object.entries(row)) if (entry.elements[key] && key !== 'amount') entry.elements[key].value = value ?? '';
@@ -480,8 +484,10 @@
     entry.elements.destination_amount.value = target ? decimal(row.destination_amount_minor, target.currency) : '';
     if (refund) { entry.elements.id.value = ''; entry.elements.flow.value = 'refund'; entry.elements.status.value = 'confirmed'; entry.elements.refund_of.value = row.id; entry.elements.external_id.value = ''; entry.elements.source.value = 'manual'; entry.elements.amount.value = ''; entry.elements.original_currency.value = ''; entry.elements.original_amount.value = ''; updateEntryMode(); entry.elements.refund_of.value = row.id; }
     else if (row.status === 'needs_review') entry.elements.status.value = 'confirmed';
-    root.querySelector('#financeEntryTitle').textContent = refund ? '记录退款' : '编辑 / 核对这笔';
-    root.querySelector('#financeEntryWarnings').textContent = (row.warnings || []).join('；');
+    const titleEl = entryPanel.querySelector('#financeEntryTitle');
+    if (titleEl) titleEl.textContent = refund ? '记录退款' : '编辑 / 核对这笔';
+    const warnEl = entryPanel.querySelector('#financeEntryWarnings');
+    if (warnEl) warnEl.textContent = (row.warnings || []).join('；');
     entry.scrollIntoView({ behavior: 'smooth', block: 'center' }); entry.elements.amount.focus(); saveDraft();
   }
   function saveDraft() { try { localStorage.setItem('finance-entry-draft-v1', JSON.stringify(Object.fromEntries(new FormData(entry)))); } catch { message('本机存储已满，请保持页面打开并尽快保存', true); } }
