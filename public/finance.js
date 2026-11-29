@@ -70,9 +70,8 @@
         </form>
       </article>
       <div class="finance-main">
-        <article class="panel finance-ledger-panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
+        <article class="panel finance-ledger-panel"><div class="panel-head"><h2>流水</h2><div style="display:flex;gap:6px;"><button class="btn ghost compact" type="button" data-finance="reclean" title="根据商户与商品说明，智能重析提取真实商家与分类">✨ 智能整理</button><button class="btn ghost compact" type="button" data-finance="export">导出当前筛选</button></div></div><div class="finance-list-filters"><input id="financeSearch" type="search" placeholder="搜索商户、商品、备注、编号" aria-label="搜索流水"><select id="financeStatus" aria-label="流水状态"><option value="">全部状态</option>${options(statusNames, '')}</select></div><div id="financeIncomeSummary" class="finance-income-strip"></div><p class="mini-note" id="financeListHint"></p><div id="financeList" class="finance-list"></div></article>
         <article class="panel finance-categories-panel"><div class="panel-head"><h2>消费占比 · 哪里花得多</h2><span class="mini-note">全币种折算饼图</span></div><div id="financeCategoriesChart"></div></article>
-        <article class="panel finance-income-panel"><div class="panel-head"><h2>收入与回款汇总</h2><span class="mini-note">朋友转账、红包、退款与入账</span></div><div id="financeIncomeSummary"></div></article>
         <details class="panel finance-details finance-backfill-panel"><summary>📥 付款补录与账单导入（微信 / 支付宝 / 截图）</summary><p class="mini-note">接好手机自动化后，明确的付款通知自动入账。这里只补通知漏掉的消费，或导入账单对账。</p>
           <form id="financeImport"><label class="field"><span>粘贴截图识别文字、银行短信或邮件正文</span><textarea name="text" rows="3" maxlength="20000" placeholder="例如 DBS: You paid SGD 12.50 to FairPrice on 15/10/2026. Ref: ABC12345"></textarea></label>
             <div class="form-row"><label class="field"><span>所属账户</span><select name="account_id"></select></label><label class="field"><span>币种（可不指定）</span><select name="currency"><option value="">从内容 / 账户识别</option>${currencyOptions('')}</select></label></div>
@@ -291,6 +290,8 @@
     if (t.flow !== 'income') return '';
     const text = `${t.category || ''} ${t.merchant || ''} ${t.product_desc || ''} ${t.note || ''}`;
     if (t.category === '转账红包' || /红包|好友转账|微信转账|收到转账|转账备注|群收款|转账收款|朋友转账/.test(text)) return 'redpacket';
+    if (t.category === '工资' || /salary|payroll|工资|薪水|劳务|奖金/i.test(text)) return 'salary';
+    if (t.category === '理财' || /wealth|fund|stock|interest|dividend|invest|收益|利息|分红|基金|理财|余额宝|零钱通|薪金宝|理财通/i.test(text)) return 'wealth';
     return 'other_income';
   }
 
@@ -392,7 +393,7 @@
     }
 
     const records = filtered();
-    const incomeBucketLabels = { redpacket: '朋友转账 / 红包', refund: '消费退款', other_income: '工资 / 理财 / 其他收入' };
+    const incomeBucketLabels = { redpacket: '转账红包', refund: '消费退款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
     const catPillHtml = selectedCategory
       ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(selectedCategory === '__other__' ? '其他' : selectedCategory)}（${records.length} 笔）</span><b>×</b></button>`
       : selectedIncomeBucket
@@ -460,11 +461,13 @@
         }).join('')
       : '<p class="mini-note">有已确认消费后会显示饼图与分类占比。</p>';
 
-    const inflowRecords = monthly.filter(t => ['income', 'refund'].includes(t.flow)).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    const inflowRecords = monthly.filter(t => ['income', 'refund'].includes(t.flow));
     const bucketDefs = [
-      { key: 'redpacket', title: '🧧 朋友转账 / 红包', color: '#16a34a' },
-      { key: 'refund', title: '↩️ 消费退款', color: '#0ea5e9' },
-      { key: 'other_income', title: '💼 工资 / 理财 / 其他收入', color: '#8b5cf6' }
+      { key: 'redpacket', title: '🧧 转账红包', color: '#16a34a' },
+      { key: 'refund', title: '↩️ 退款', color: '#0ea5e9' },
+      { key: 'salary', title: '💼 工资', color: '#6366f1' },
+      { key: 'wealth', title: '📈 理财', color: '#f59e0b' },
+      { key: 'other_income', title: '✨ 其他收入', color: '#8b5cf6' }
     ];
     const bucketMap = Object.fromEntries(bucketDefs.map(b => [b.key, { ...b, amount: 0, count: 0 }]));
     let totalInflow = 0;
@@ -481,29 +484,22 @@
     const incomeEl = root.querySelector('#financeIncomeSummary');
     if (incomeEl) {
       incomeEl.innerHTML = `
-        <div class="finance-income-head">
-          <div><span class="mini-note">本月总入账（含退款）</span><strong class="finance-income-total">+ ${esc(formatAmount(totalInflow, displayCurrency))}</strong></div>
-          <span class="mini-note">共 ${inflowRecords.length} 笔</span>
+        <div class="finance-income-strip-head">
+          <span>💰 收入与回款 <strong>+ ${esc(formatAmount(totalInflow, displayCurrency))}</strong><small>（${inflowRecords.length} 笔）</small></span>
+          ${selectedIncomeBucket ? '<button type="button" class="btn ghost compact" data-finance-income-clear="1">看全部流水</button>' : ''}
         </div>
-        <div class="finance-income-buckets">
+        <div class="finance-income-pills">
           ${bucketDefs.map(b => {
             const item = bucketMap[b.key];
-            const pct = totalInflow > 0 ? Math.round((item.amount / totalInflow) * 100) : 0;
             const isSel = selectedIncomeBucket === b.key;
-            return `<button type="button" class="finance-income-card${isSel ? ' is-selected' : ''}" data-finance-income="${esc(b.key)}" style="--inc-color:${b.color}">
-              <div class="finance-income-card-top"><span>${b.title}</span><small>${item.count} 笔 · ${pct}%</small></div>
+            const isEmpty = item.count === 0;
+            return `<button type="button" class="finance-income-pill${isSel ? ' is-selected' : ''}${isEmpty ? ' is-empty' : ''}" data-finance-income="${esc(b.key)}" style="--inc-color:${b.color}">
+              <span>${b.title}</span>
               <strong>+ ${esc(formatAmount(item.amount, displayCurrency))}</strong>
+              <small>${item.count}笔</small>
             </button>`;
           }).join('')}
         </div>
-        ${inflowRecords.length ? `<div class="finance-income-list">${inflowRecords.slice(0, 8).map(t => {
-          const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
-          const conv = convert(raw, t.currency, displayCurrency);
-          return `<div class="finance-income-row">
-            <div class="finance-income-row-main"><strong>${esc(t.merchant || t.note || t.category || '入账')}</strong><span class="mini-note">${esc(t.date)} · ${esc(t.flow === 'refund' ? '退款' : (t.category || '其他收入'))}${t.product_desc && t.product_desc !== t.merchant ? ` · ${esc(t.product_desc)}` : ''}</span></div>
-            <span class="finance-amount income">+ ${esc(formatAmount(conv, displayCurrency))}</span>
-          </div>`;
-        }).join('')}</div>` : '<p class="empty-state">本月还没有朋友转账、红包、退款或其他入账记录。</p>'}
       `;
     }
 
