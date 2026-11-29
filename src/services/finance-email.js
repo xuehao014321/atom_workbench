@@ -269,7 +269,16 @@ function createFinanceEmailService(db, financeService) {
 
     async function deletePendingZip(id) {
         await ready;
+        const pendingItem = await get('SELECT id, subject, sender, received_at FROM finance_pending_zips WHERE id = ?', [id]);
         await run('DELETE FROM finance_pending_zips WHERE id = ?', [id]);
+        const parts = String(id || '').split('_');
+        const emailUid = parts.length >= 2 && parts[1] !== 'legacy' ? parts[1] : null;
+        if (emailUid) {
+            await run(`INSERT INTO finance_synced_emails (message_id, subject, sender, received_at, status, items_count, synced_at)
+                VALUES (?, ?, ?, ?, 'ignored', 0, CURRENT_TIMESTAMP)
+                ON CONFLICT(message_id) DO UPDATE SET status = 'ignored', synced_at = CURRENT_TIMESTAMP`,
+                [String(emailUid), pendingItem?.subject || '', pendingItem?.sender || '', pendingItem?.received_at || '']);
+        }
         const remaining = await all('SELECT id FROM finance_pending_zips');
         if (remaining.length === 0) {
             await run(`UPDATE finance_email_config SET pending_zip_buffer = NULL, pending_zip_info = NULL WHERE id = 1`);
@@ -388,12 +397,11 @@ function createFinanceEmailService(db, financeService) {
 
                 // Newest bills first
                 billsToProcess.sort((a, b) => b - a);
-                results.emails_scanned = billsToProcess.length;
 
                 for (const uid of billsToProcess) {
-                    // Check if already fully imported
-                    const isImported = await get("SELECT message_id FROM finance_synced_emails WHERE message_id = ? AND status = 'imported' AND items_count > 0", [String(uid)]);
-                    if (isImported && !options.force) continue;
+                    // Check if already imported or explicitly ignored
+                    const isSynced = await get("SELECT message_id FROM finance_synced_emails WHERE message_id = ? AND status IN ('imported', 'ignored')", [String(uid)]);
+                    if (isSynced && !options.force) continue;
 
                     // Check if already in pending_zips table waiting for password
                     const isPending = await get('SELECT id FROM finance_pending_zips WHERE id LIKE ?', [`%_${uid}_%`]);
@@ -402,6 +410,8 @@ function createFinanceEmailService(db, financeService) {
                         results.pending_password = true;
                         continue;
                     }
+
+                    results.emails_scanned++;
 
                     let parsed;
                     try {
@@ -452,6 +462,8 @@ function createFinanceEmailService(db, financeService) {
                         }
                     }
 
+                    let emailDirectCount = 0;
+                    let hasPendingZipInEmail = false;
                     for (let attIdx = 0; attIdx < billAttachments.length; attIdx++) {
                         const att = billAttachments[attIdx];
                         results.bills_found++;
@@ -467,6 +479,7 @@ function createFinanceEmailService(db, financeService) {
                                 results.inserted += ingestStats.inserted;
                                 results.duplicates += ingestStats.duplicates;
                                 results.updated += ingestStats.updated;
+                                emailDirectCount += (ingestStats.inserted || 0) + (ingestStats.duplicates || 0) + (ingestStats.updated || 0);
                                 processed = true;
                                 break;
                             } catch (err) {
@@ -476,6 +489,7 @@ function createFinanceEmailService(db, financeService) {
                         }
 
                         if (!processed && lastErr?.message === 'ZIP_PASSWORD_REQUIRED') {
+                            hasPendingZipInEmail = true;
                             const pendingId = `${channel}_${uid}_${attIdx}`;
                             const pendingInfo = {
                                 id: pendingId,
@@ -494,12 +508,11 @@ function createFinanceEmailService(db, financeService) {
                         }
                     }
 
-                    const directImportCount = (results.inserted || 0) + (results.duplicates || 0) + (results.updated || 0);
-                    const emailStatus = directImportCount > 0 ? 'imported' : 'processed';
+                    const emailStatus = hasPendingZipInEmail ? 'pending_password' : (emailDirectCount > 0 || billAttachments.length > 0) ? 'imported' : 'processed';
                     await run(`INSERT INTO finance_synced_emails (message_id, subject, sender, received_at, status, items_count, synced_at)
                         VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                         ON CONFLICT(message_id) DO UPDATE SET status = excluded.status, items_count = excluded.items_count, synced_at = CURRENT_TIMESTAMP`,
-                        [String(uid), parsed.subject || '', parsed.from?.text || '', parsed.date?.toISOString() || '', emailStatus, directImportCount]);
+                        [String(uid), parsed.subject || '', parsed.from?.text || '', parsed.date?.toISOString() || '', emailStatus, emailDirectCount]);
                 }
 
                 lock.release();
