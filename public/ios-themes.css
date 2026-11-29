@@ -1084,71 +1084,84 @@ button[type="submit"].btn.primary {
   }
 }
 
-/* 消费占比环形饼图 */
+/* 消费占比环形饼图（大号饼图 + 紧凑右侧图例） */
 .finance-donut-wrap {
   display: flex;
   align-items: center;
-  gap: 18px;
+  justify-content: space-between;
+  gap: 14px;
   padding: 6px 0 14px;
   margin-bottom: 12px;
   border-bottom: 1px dashed var(--atom-border);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .finance-donut-svg {
-  width: 156px;
-  height: 156px;
+  width: 212px;
+  height: 212px;
   flex-shrink: 0;
   overflow: visible;
 }
+@media (max-width: 520px) {
+  .finance-donut-wrap {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .finance-donut-svg {
+    width: 192px;
+    height: 192px;
+  }
+}
 .finance-donut-slice-wrap {
   cursor: pointer;
-  transform-origin: 78px 78px;
+  transform-origin: 106px 106px;
   transition:
-    transform 0.48s var(--spring-bounce),
-    opacity 0.28s ease,
-    filter 0.3s ease;
+    transform 0.44s var(--spring-bounce),
+    opacity 0.24s ease,
+    filter 0.28s ease;
 }
 .finance-donut-slice {
-  transition: stroke-width 0.34s var(--spring-bounce);
+  transition: stroke-width 0.32s var(--spring-bounce);
 }
 .finance-donut-slice-wrap:hover:not(.is-selected) {
   transform: translate(var(--hover-x, 0px), var(--hover-y, 0px));
 }
 .finance-donut-slice-wrap:hover:not(.is-selected) .finance-donut-slice {
-  stroke-width: 24.5;
+  stroke-width: 31;
 }
 .finance-donut-slice-wrap.is-selected {
   transform: translate(var(--pop-x, 0px), var(--pop-y, 0px));
-  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--slice-color, #f26444) 48%, transparent));
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, var(--slice-color, #f26444) 48%, transparent));
 }
 .finance-donut-slice-wrap.is-selected .finance-donut-slice {
-  stroke-width: 26.5;
+  stroke-width: 34;
 }
 .finance-donut-slice-wrap.is-dimmed {
-  opacity: 0.30;
+  opacity: 0.28;
 }
 .finance-donut-center circle {
   stroke: none !important;
   fill: transparent !important;
 }
 .finance-donut-center-val {
-  font-size: 13.5px;
+  font-size: 24px;
   font-weight: 800;
   fill: var(--atom-ink) !important;
   stroke: none !important;
-  transition: opacity 0.22s ease;
+  font-variant-numeric: tabular-nums;
 }
 .finance-donut-center-sub {
-  font-size: 10px;
+  font-size: 11.5px;
   font-weight: 700;
   fill: var(--atom-ink-sub) !important;
   stroke: none !important;
+  font-variant-numeric: tabular-nums;
 }
 .finance-donut-legend {
-  flex: 1;
-  min-width: 140px;
+  flex: 1 1 112px;
+  min-width: 108px;
+  max-width: 164px;
   display: grid;
-  gap: 5px;
+  gap: 3px;
 }
 .finance-donut-leg-row {
   width: 100%;
@@ -1156,28 +1169,50 @@ button[type="submit"].btn.primary {
   background: transparent;
   color: inherit;
   font: inherit;
-  padding: 5px 8px;
-  border-radius: 10px;
+  padding: 3.5px 6px;
+  border-radius: 8px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 12.5px;
-  transition: transform 0.28s var(--spring-bounce), background 0.2s ease, border-color 0.2s ease, opacity 0.24s ease;
+  gap: 6px;
+  font-size: 11.5px;
+  transition: transform 0.26s var(--spring-bounce), background 0.18s ease, border-color 0.18s ease, opacity 0.22s ease;
 }
 .finance-donut-leg-row:hover {
   background: var(--atom-glass-soft);
-  transform: translateX(3px);
+  transform: translateX(2px);
 }
 .finance-donut-leg-row.is-selected {
   background: var(--atom-glass-strong);
   border-color: var(--slice-color, var(--atom-accent));
-  transform: translateX(4px) scale(1.02);
+  transform: translateX(3px) scale(1.02);
   box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.14);
 }
 .finance-donut-leg-row.is-dimmed {
-  opacity: 0.45;
+  opacity: 0.42;
+}
+.finance-donut-leg-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.finance-donut-dot {
+  width: 7.5px;
+  height: 7.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.finance-donut-pct {
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--atom-ink);
+  flex-shrink: 0;
 }
 .finance-cat-btn {
   width: 100%;
