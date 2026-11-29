@@ -7,7 +7,7 @@ const COLUMNS = {
     warnings: "TEXT DEFAULT '[]'", raw_text: "TEXT DEFAULT ''", refund_of: 'TEXT', duplicate_of: 'TEXT', deleted_at: 'TEXT', updated_at: 'TEXT', original_currency: 'TEXT', original_amount_minor: 'INTEGER',
     source_app: "TEXT DEFAULT ''", captured_at: 'TEXT', parse_method: "TEXT DEFAULT ''",
     payment_method: "TEXT DEFAULT ''", order_status: "TEXT DEFAULT ''", merchant_order_id: "TEXT DEFAULT ''",
-    product_desc: "TEXT DEFAULT ''", discount_info: "TEXT DEFAULT ''"
+    product_desc: "TEXT DEFAULT ''", discount_info: "TEXT DEFAULT ''", manual_edited: 'INTEGER DEFAULT 0'
 };
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -169,7 +169,8 @@ function createFinanceService(db) {
             order_status: String(data.order_status || existing?.order_status || '').trim().slice(0, 50),
             merchant_order_id: String(data.merchant_order_id || existing?.merchant_order_id || '').trim().slice(0, 120),
             product_desc: product_desc.slice(0, 200),
-            discount_info: String(data.discount_info || existing?.discount_info || '').trim().slice(0, 200)
+            discount_info: String(data.discount_info || existing?.discount_info || '').trim().slice(0, 200),
+            manual_edited: input.manual_edited !== undefined ? (input.manual_edited ? 1 : 0) : (existing?.manual_edited ? 1 : 0)
         };
     }
     function importKey(input) {
@@ -209,7 +210,7 @@ function createFinanceService(db) {
                         settlement.status = 'needs_review';
                         settlement.warnings = [...(input.warnings || []), `正式入账金额与待入账不同（原 ${previous.currency} ${previous.amount}），请核对`];
                     }
-                    const updated = await saveInternal(settlement, false);
+                    const updated = await saveInternal({ ...settlement, _fromImport: true }, false);
                     return { ...updated, updated: true };
                 }
                 return { duplicate: true, record: decorate(previous) };
@@ -217,7 +218,8 @@ function createFinanceService(db) {
         }
         const existing = input.id ? await get('SELECT * FROM money_records WHERE id = ?', [input.id]) : null;
         if (existing?.deleted_at) throw fail('该记录已删除，请新建记录', 409);
-        const row = await normalize(input, existing);
+        const isManualEdit = !imported && Boolean(existing) && !input._fromImport;
+        const row = await normalize(isManualEdit && input.manual_edited === undefined ? { ...input, manual_edited: 1 } : input, existing);
         if (imported && row.parse_method === 'deepseek' && row.merchant) {
             const rule = await get('SELECT category FROM finance_merchant_rules WHERE merchant_key = ?', [merchantKey(row.merchant)]);
             if (rule) row.category = rule.category;
@@ -368,7 +370,8 @@ function createFinanceService(db) {
         return preferences();
     });
     const recleanTransactions = () => serial(async () => {
-        const records = await all("SELECT * FROM money_records WHERE deleted_at IS NULL");
+        const skippedRow = await get("SELECT COUNT(*) AS count FROM money_records WHERE deleted_at IS NULL AND COALESCE(manual_edited, 0) = 1");
+        const records = await all("SELECT * FROM money_records WHERE deleted_at IS NULL AND COALESCE(manual_edited, 0) = 0");
         const candidates = records.map(r => {
             const rawFields = extractRawRecordFields(r);
             const deconstructed = deconstructTransaction(rawFields);
@@ -405,7 +408,7 @@ function createFinanceService(db) {
                 }
             }
             await run('COMMIT');
-            return { total: records.length, updated: updatedCount };
+            return { total: records.length, updated: updatedCount, skipped_manual: skippedRow?.count || 0 };
         } catch (e) {
             await run('ROLLBACK');
             throw e;

@@ -107,3 +107,39 @@ test('recleanTransactions: retroactively cleans historical ledger records', asyn
     assert.equal(hotel.category, '住宿');
     assert.equal(hotel.product_desc, '528房 (预授权押金)');
 });
+
+test('recleanTransactions: skips records that were manually edited by the user', async () => {
+    const db = new sqlite3.Database(':memory:');
+    const finance = createFinanceService(db);
+    await finance.ready;
+
+    await new Promise((resolve, reject) => {
+        db.run(
+            "INSERT INTO money_records (id, amount, amount_minor, currency, date, flow, merchant, product_desc, category, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ['manual-edit-1', 50, 5000, 'CNY', '2026-10-27', 'expense', '美团平台商户', '胖哥俩肉蟹煲-大众点评App', '未分类', 'confirmed'],
+            err => err ? reject(err) : resolve()
+        );
+    });
+
+    // User manually edits this record via save()
+    await finance.save({
+        id: 'manual-edit-1',
+        amount: 50,
+        currency: 'CNY',
+        date: '2026-10-27',
+        flow: 'expense',
+        merchant: '朋友聚餐AA',
+        category: '娱乐',
+        status: 'confirmed'
+    });
+
+    const recleanRes = await finance.recleanTransactions();
+    assert.equal(recleanRes.total, 0);
+    assert.equal(recleanRes.updated, 0);
+    assert.equal(recleanRes.skipped_manual, 1);
+
+    const records = await finance.transactions();
+    const row = records.find(r => r.id === 'manual-edit-1');
+    assert.equal(row.merchant, '朋友聚餐AA');
+    assert.equal(row.category, '娱乐');
+});

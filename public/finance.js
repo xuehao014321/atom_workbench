@@ -796,7 +796,8 @@
         try {
           const res = await api('/finance/transactions/reclean', { method: 'POST' });
           await refresh();
-          message(res.updated > 0 ? `✨ 智能整理完成：已识别并优化 ${res.updated} 笔交易的商户与分类！` : `✨ 已检查全部 ${res.total} 笔流水，当前商户与分类均已是最优状态！`);
+          const skipText = res.skipped_manual > 0 ? `（已跳过 ${res.skipped_manual} 笔手动编辑记录）` : '';
+          message((res.updated > 0 ? `✨ 智能整理完成：已识别并优化 ${res.updated} 笔交易的商户与分类！` : `✨ 已检查 ${res.total} 笔自动采集流水，当前商户与分类均已是最优状态！`) + skipText);
         } catch (err) {
           message(err.message || '整理失败', true);
         } finally {
