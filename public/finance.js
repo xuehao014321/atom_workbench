@@ -277,12 +277,24 @@
     entry.elements.refund_of.innerHTML = '<option value="">不关联，仅记录退款</option>' + data.transactions.filter(t => t.flow === 'expense' && t.status === 'confirmed' && t.currency === entry.elements.currency.value && (t.account_id || '') === entry.elements.account_id.value).map(t => `<option value="${esc(t.id)}">${esc(t.date)} · ${esc(t.merchant || t.note || t.category)} · ${format(t.amount_minor, t.currency)}</option>`).join('');
     entry.elements.refund_of.value = refundValue;
   }
+  let selectedCategory = '';
+  let selectedCategoryColor = '#f26444';
+  let otherCategoryNames = new Set();
+
   function filtered() {
     const month = root.querySelector('#financeMonth').value;
     const account = root.querySelector('#financeAccountFilter').value;
     const status = root.querySelector('#financeStatus').value;
     const query = root.querySelector('#financeSearch').value.toLowerCase();
-    return data.transactions.filter(t => (status === 'needs_review' || (!month || t.date.startsWith(month))) && (!account || t.account_id === account || t.transfer_account_id === account) && (!status || t.status === status) && `${t.merchant} ${t.product_desc || ''} ${t.note} ${t.external_id} ${t.category}`.toLowerCase().includes(query));
+    return data.transactions.filter(t => {
+      const catOk = !selectedCategory
+        || (selectedCategory === '__other__' ? otherCategoryNames.has(t.category) : t.category === selectedCategory);
+      return catOk
+        && (status === 'needs_review' || (!month || t.date.startsWith(month)))
+        && (!account || t.account_id === account || t.transfer_account_id === account)
+        && (!status || t.status === status)
+        && `${t.merchant} ${t.product_desc || ''} ${t.note} ${t.external_id} ${t.category}`.toLowerCase().includes(query);
+    });
   }
   function rowHTML(t) {
     const displayCurrency = getDisplayCurrency();
@@ -305,7 +317,9 @@
     }
     const discountTag = t.discount_info ? `<span class="finance-badge" style="background:#fee2e2;color:#b91c1c;margin-left:6px;" title="优惠金额">省 ¥${esc(t.discount_info)}</span>` : '';
     const productLine = t.product_desc && t.product_desc !== t.merchant ? `<p class="finance-item-desc">📦 ${esc(t.product_desc)}${discountTag}</p>` : (discountTag ? `<p class="mini-note">${discountTag}</p>` : '');
-    return `<div class="finance-row"><div class="finance-row-head"><strong>${esc(t.merchant || t.note || t.category || '交易对象待补')}</strong><span class="finance-amount ${esc(t.flow)}">${amountHtml}</span></div>${productLine}<p class="mini-note">${esc(t.date)} · ${esc(flowNames[t.flow])} · ${esc(t.category)} · ${esc(accountName(t.account_id))}<span class="finance-badge ${esc(t.status)}">${esc(statusNames[t.status])}</span></p>${target ? `<p class="mini-note">→ ${esc(target.name)} · ${esc(format(t.destination_amount_minor, target.currency))}</p>` : ''}${t.note && t.merchant && t.note !== t.product_desc ? `<p class="mini-note">${esc(t.note)}</p>` : ''}${warning}<div class="finance-row-actions"><button type="button" class="btn ghost compact" data-finance="edit" data-id="${esc(t.id)}">${t.status === 'needs_review' ? '核对并确认' : '编辑'}</button>${t.flow === 'expense' && t.status === 'confirmed' ? `<button type="button" class="btn ghost compact" data-finance="refund" data-id="${esc(t.id)}">记退款</button>` : ''}${t.duplicate_of && t.status === 'needs_review' ? `<button type="button" class="btn ghost compact" data-finance="merge" data-id="${esc(t.id)}">合并到已有记录</button>` : ''}<button type="button" class="btn ghost compact" data-finance="delete" data-id="${esc(t.id)}">删除</button><span class="mini-note">${esc(sourceNames[t.source] || t.source || '手动')}${t.source_app ? ` · ${esc(t.source_app)}` : ''}${t.parse_method ? ` · ${esc(parserNames[t.parse_method] || t.parse_method)}` : ''}</span></div></div>`;
+    const hlClass = selectedCategory ? ' is-cat-highlighted' : '';
+    const hlStyle = selectedCategory ? ` style="--cat-hl-color:${esc(selectedCategoryColor)}"` : '';
+    return `<div class="finance-row${hlClass}"${hlStyle}><div class="finance-row-head"><strong>${esc(t.merchant || t.note || t.category || '交易对象待补')}</strong><span class="finance-amount ${esc(t.flow)}">${amountHtml}</span></div>${productLine}<p class="mini-note">${esc(t.date)} · ${esc(flowNames[t.flow])} · ${esc(t.category)} · ${esc(accountName(t.account_id))}<span class="finance-badge ${esc(t.status)}">${esc(statusNames[t.status])}</span></p>${target ? `<p class="mini-note">→ ${esc(target.name)} · ${esc(format(t.destination_amount_minor, target.currency))}</p>` : ''}${t.note && t.merchant && t.note !== t.product_desc ? `<p class="mini-note">${esc(t.note)}</p>` : ''}${warning}<div class="finance-row-actions"><button type="button" class="btn ghost compact" data-finance="edit" data-id="${esc(t.id)}">${t.status === 'needs_review' ? '核对并确认' : '编辑'}</button>${t.flow === 'expense' && t.status === 'confirmed' ? `<button type="button" class="btn ghost compact" data-finance="refund" data-id="${esc(t.id)}">记退款</button>` : ''}${t.duplicate_of && t.status === 'needs_review' ? `<button type="button" class="btn ghost compact" data-finance="merge" data-id="${esc(t.id)}">合并到已有记录</button>` : ''}<button type="button" class="btn ghost compact" data-finance="delete" data-id="${esc(t.id)}">删除</button><span class="mini-note">${esc(sourceNames[t.source] || t.source || '手动')}${t.source_app ? ` · ${esc(t.source_app)}` : ''}${t.parse_method ? ` · ${esc(parserNames[t.parse_method] || t.parse_method)}` : ''}</span></div></div>`;
   }
   function render() {
     const displayCurrency = getDisplayCurrency();
@@ -389,55 +403,74 @@
     root.querySelector('#financeReviewButton').textContent = `待确认 ${data.transactions.filter(t => t.status === 'needs_review').length}`;
     root.querySelector('#financeListHint').textContent = root.querySelector('#financeStatus').value === 'needs_review' ? '显示全部待确认记录；确认前不计入收支。' : `包含多币种流水，已统一折算为 ${displayCurrency} 展示；${monthly.filter(t => t.flow === 'transfer').length} 笔账户转账未计入消费。`;
 
-    const records = filtered();
-    root.querySelector('#financeList').innerHTML = records.length ? records.map(rowHTML).join('') : '<p class="empty-state">这里还没有符合筛选条件的流水。</p>';
-
-    const grouped = {};
-    for (const t of monthly.filter(t => ['expense', 'refund'].includes(t.flow))) {
-      const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
-      const conv = convert(raw, t.currency, displayCurrency);
-      const sign = t.flow === 'refund' ? -1 : 1;
-      grouped[t.category] = (grouped[t.category] || 0) + sign * conv;
-    }
     const entries = Object.entries(grouped).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const max = Math.max(1, ...entries.map(e => e[1]));
     const totalCat = entries.reduce((s, e) => s + e[1], 0);
     const pieColors = ['#f26444', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#64748b'];
 
+    const topSlices = entries.slice(0, 6).map(([cat, amt]) => ({ key: cat, label: cat, amt }));
+    otherCategoryNames = new Set(entries.slice(6).map(e => e[0]));
+    const restSum = entries.slice(6).reduce((s, e) => s + e[1], 0);
+    if (restSum > 0) topSlices.push({ key: '__other__', label: '其他', amt: restSum });
+
+    // 如果切换月份后原选中分类已不存在，自动复位
+    if (selectedCategory && !entries.some(([c]) => (selectedCategory === '__other__' ? otherCategoryNames.has(c) : c === selectedCategory))) {
+      selectedCategory = '';
+    }
+
+    const records = filtered();
+    const catPillHtml = selectedCategory
+      ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(selectedCategory === '__other__' ? '其他' : selectedCategory)}（${records.length} 笔）</span><b>×</b></button>`
+      : '';
+    root.querySelector('#financeListHint').innerHTML = catPillHtml + (root.querySelector('#financeStatus').value === 'needs_review' ? '显示全部待确认记录；确认前不计入收支。' : `包含多币种流水，已统一折算为 ${esc(displayCurrency)} 展示；${monthly.filter(t => t.flow === 'transfer').length} 笔账户转账未计入消费。`);
+    root.querySelector('#financeList').innerHTML = records.length ? records.map(rowHTML).join('') : '<p class="empty-state">这里还没有符合筛选条件的流水。</p>';
+
     let donutHtml = '';
     if (entries.length && totalCat > 0) {
       const r = 52;
       const circ = 2 * Math.PI * r;
-      let offset = 0;
-      const topSlices = entries.slice(0, 6);
-      const restSum = entries.slice(6).reduce((s, e) => s + e[1], 0);
-      if (restSum > 0) topSlices.push(['其他', restSum]);
+      let offsetRatio = 0;
 
-      const segments = topSlices.map(([cat, amt], idx) => {
-        const ratio = amt / totalCat;
+      const segments = topSlices.map((item, idx) => {
+        const ratio = item.amt / totalCat;
         const segLen = Math.max(2, ratio * circ);
         const color = pieColors[idx % pieColors.length];
-        const seg = `<circle cx="74" cy="74" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 74 74)" />`;
-        offset += ratio * circ;
-        return { cat, amt, ratio, color, seg };
+        const midAngle = (offsetRatio + ratio / 2) * Math.PI * 2 - Math.PI / 2;
+        const popX = (Math.cos(midAngle) * 8).toFixed(1);
+        const popY = (Math.sin(midAngle) * 8).toFixed(1);
+        const hoverX = (Math.cos(midAngle) * 3.5).toFixed(1);
+        const hoverY = (Math.sin(midAngle) * 3.5).toFixed(1);
+        const isSelected = selectedCategory === item.key;
+        const isDimmed = Boolean(selectedCategory) && !isSelected;
+        offsetRatio += ratio;
+
+        const seg = `<circle class="finance-donut-slice${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(item.key)}" data-cat-label="${esc(item.label)}" data-cat-amt="${esc(formatAmount(item.amt, displayCurrency))}" data-cat-pct="${Math.round(ratio * 100)}" data-cat-color="${color}" style="--pop-x:${popX}px;--pop-y:${popY}px;--hover-x:${hoverX}px;--hover-y:${hoverY}px;--slice-color:${color}" cx="78" cy="78" r="${r}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}" stroke-dashoffset="${(-(offsetRatio - ratio) * circ).toFixed(2)}" transform="rotate(-90 78 78)" />`;
+        return { ...item, ratio, color, seg, isSelected, isDimmed };
       });
 
-      const topName = topSlices[0][0];
-      const topPct = Math.round((topSlices[0][1] / totalCat) * 100);
+      const activeSlice = segments.find(s => s.isSelected) || segments[0];
+      const centerTitle = activeSlice.label;
+      const centerSub = selectedCategory
+        ? `${formatAmount(activeSlice.amt, displayCurrency)} · ${Math.round(activeSlice.ratio * 100)}%`
+        : `最高 ${Math.round(activeSlice.ratio * 100)}% · 点选联动`;
+
       donutHtml = `
         <div class="finance-donut-wrap">
-          <svg class="finance-donut-svg" viewBox="0 0 148 148" aria-label="消费占比饼图">
-            <circle cx="74" cy="74" r="${r}" fill="none" stroke="rgba(128,128,128,0.12)" stroke-width="22" />
+          <svg class="finance-donut-svg" viewBox="0 0 156 156" aria-label="消费占比饼图">
+            <circle cx="78" cy="78" r="${r}" fill="none" stroke="rgba(128,128,128,0.12)" stroke-width="22" />
             ${segments.map(s => s.seg).join('')}
-            <text x="74" y="70" text-anchor="middle" class="finance-donut-center-val">${esc(topName)}</text>
-            <text x="74" y="88" text-anchor="middle" class="finance-donut-center-sub">最高 ${topPct}%</text>
+            <g class="finance-donut-center" data-finance-cat-clear="1" style="cursor:pointer;">
+              <circle cx="78" cy="78" r="37" fill="transparent" />
+              <text x="78" y="74" text-anchor="middle" class="finance-donut-center-val" id="financeDonutCenterVal">${esc(centerTitle)}</text>
+              <text x="78" y="92" text-anchor="middle" class="finance-donut-center-sub" id="financeDonutCenterSub">${esc(centerSub)}</text>
+            </g>
           </svg>
           <div class="finance-donut-legend">
             ${segments.map(s => `
-              <div class="finance-donut-leg-row">
-                <span class="finance-donut-leg-left"><i class="finance-donut-dot" style="background:${s.color}"></i><span>${esc(s.cat)}</span></span>
+              <button type="button" class="finance-donut-leg-row${s.isSelected ? ' is-selected' : ''}${s.isDimmed ? ' is-dimmed' : ''}" data-finance-cat="${esc(s.key)}" data-cat-color="${s.color}" style="--slice-color:${s.color}">
+                <span class="finance-donut-leg-left"><i class="finance-donut-dot" style="background:${s.color}"></i><span>${esc(s.label)}</span></span>
                 <span class="finance-donut-pct">${Math.round(s.ratio * 100)}%</span>
-              </div>
+              </button>
             `).join('')}
           </div>
         </div>
@@ -445,7 +478,11 @@
     }
 
     root.querySelector('#financeCategoriesChart').innerHTML = entries.length
-      ? donutHtml + entries.map(([category, amount], idx) => `<div class="finance-category"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${pieColors[idx % pieColors.length]}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></div>`).join('')
+      ? donutHtml + entries.map(([category, amount], idx) => {
+          const color = pieColors[idx % pieColors.length];
+          const isSel = selectedCategory === category || (selectedCategory === '__other__' && otherCategoryNames.has(category));
+          return `<button type="button" class="finance-category finance-cat-btn${isSel ? ' is-selected' : ''}" data-finance-cat="${esc(category)}" data-cat-color="${color}" style="--slice-color:${color}"><span>${esc(category)}</span><div><i style="width:${Math.max(0, amount / max * 100)}%;background:${color}"></i></div><strong>${esc(formatAmount(amount, displayCurrency))}</strong></button>`;
+        }).join('')
       : '<p class="mini-note">有已确认消费后会显示饼图与分类占比。</p>';
 
     root.querySelector('#financeAccounts').innerHTML = data.accounts.map(a => {
@@ -615,7 +652,54 @@
     }
   });
   let activePendingZip = null;
+  root.addEventListener('mouseover', e => {
+    const slice = e.target.closest('.finance-donut-slice[data-finance-cat]');
+    if (!slice) return;
+    const valEl = root.querySelector('#financeDonutCenterVal');
+    const subEl = root.querySelector('#financeDonutCenterSub');
+    if (valEl && subEl) {
+      valEl.textContent = slice.dataset.catLabel || '';
+      subEl.textContent = `${slice.dataset.catAmt || ''} · ${slice.dataset.catPct || '0'}%`;
+    }
+  });
+  root.addEventListener('mouseout', e => {
+    const slice = e.target.closest('.finance-donut-slice[data-finance-cat]');
+    if (!slice) return;
+    const valEl = root.querySelector('#financeDonutCenterVal');
+    const subEl = root.querySelector('#financeDonutCenterSub');
+    if (!valEl || !subEl) return;
+    const active = root.querySelector('.finance-donut-slice.is-selected') || root.querySelector('.finance-donut-slice');
+    if (active) {
+      valEl.textContent = active.dataset.catLabel || '';
+      subEl.textContent = selectedCategory
+        ? `${active.dataset.catAmt || ''} · ${active.dataset.catPct || '0'}%`
+        : `最高 ${active.dataset.catPct || '0'}% · 点选联动`;
+    }
+  });
   root.addEventListener('click', async e => {
+    const catClear = e.target.closest('[data-finance-cat-clear]');
+    if (catClear) {
+      selectedCategory = '';
+      render();
+      return;
+    }
+    const catTarget = e.target.closest('[data-finance-cat]');
+    if (catTarget) {
+      const cat = catTarget.dataset.financeCat;
+      const color = catTarget.dataset.catColor || '#f26444';
+      if (selectedCategory === cat) {
+        selectedCategory = '';
+      } else {
+        selectedCategory = cat;
+        selectedCategoryColor = color;
+      }
+      render();
+      if (selectedCategory && window.innerWidth <= 960) {
+        const ledger = root.querySelector('.finance-ledger-panel');
+        if (ledger) ledger.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      return;
+    }
     const unlockBtn = e.target.closest('.btn-pending-unlock');
     if (unlockBtn) {
       const id = unlockBtn.dataset.id;
