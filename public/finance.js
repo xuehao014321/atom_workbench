@@ -59,9 +59,21 @@
           <label class="field"><span>金额</span><input name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" required placeholder="0.00"></label>
           <label class="field"><span>付款 / 入账账户</span><select name="account_id"></select></label>
           <div id="financeTransferFields" hidden><label class="field"><span>转入账户</span><select name="transfer_account_id"></select></label><label class="field"><span id="financeDestinationLabel">实际到账金额</span><input name="destination_amount" inputmode="decimal" type="number" min="0.01" step="0.01" placeholder="跨币种时必填"></label><p class="mini-note">充值、还款和本人账户间转账都不计为消费。手续费另记支出。</p></div>
-          <div id="financeRefundFields" hidden><label class="field"><span>关联原消费</span><select name="refund_of"></select></label><p class="mini-note">退款冲减消费，不计为工资等收入。</p></div>
+          <div id="financeRefundFields" hidden><label class="field"><span>关联原消费（退款 / 别人A钱可关联垫付那笔）</span><select name="refund_of"></select></label><p class="mini-note">退款或别人A钱会冲减对应分类消费，不虚增工资等收入。</p></div>
           <label class="field"><span>商户 / 交易对象</span><input name="merchant" maxlength="100" placeholder="例如 FairPrice、食堂、房东"></label>
           <div class="form-row"><label class="field"><span>分类</span><input name="category" list="financeCategories" value="未分类" maxlength="60"></label><label class="field"><span>交易日期</span><input name="date" type="date" required value="${localDay()}"></label></div>
+          <div class="finance-aa-box" id="financeAABox">
+            <div class="finance-aa-head"><span>⚡ 转账 / 红包快捷归类（AA分摊）</span></div>
+            <div class="finance-aa-actions">
+              <button type="button" class="finance-aa-btn" data-aa-mode="aa_out">💸 我A给别人</button>
+              <button type="button" class="finance-aa-btn" data-aa-mode="aa_in">🤝 别人给我A钱</button>
+              <button type="button" class="finance-aa-btn" data-aa-mode="redpacket_in">🧧 纯收红包/转账</button>
+            </div>
+            <div class="finance-aa-cats" id="financeAACats">
+              <span class="mini-note">归属分类：</span>
+              ${['吃饭', '娱乐', '交通', '住宿', '日用', '购物', '看病', '旅行'].map(c => `<button type="button" class="finance-aa-cat" data-aa-cat="${c}">${c}</button>`).join('')}
+            </div>
+          </div>
           <datalist id="financeCategories">${categories.map(c => `<option value="${c}">`).join('')}</datalist>
           <details class="finance-details"><summary>备注与状态</summary><label class="field"><span>备注</span><textarea name="note" rows="2" maxlength="1000"></textarea></label><label class="field"><span>状态</span><select name="status">${options(statusNames, 'confirmed')}</select></label><label class="field"><span>交易编号（可选）</span><input name="external_id" maxlength="120"></label></details>
           <details class="finance-details"><summary>境外消费原币信息（可选）</summary><p class="mini-note">上方金额填写银行实际扣款币种与金额；这里保留商户原价，不自动推算汇率。</p><div class="form-row"><label class="field"><span>原始币种</span><select name="original_currency"><option value="">无</option>${currencyOptions('')}</select></label><label class="field"><span>原始金额</span><input name="original_amount" type="number" inputmode="decimal" step="0.01" min="0.01"></label></div></details>
@@ -371,7 +383,7 @@
     root.querySelector('#financeReviewButton').textContent = `待确认 ${data.transactions.filter(t => t.status === 'needs_review').length}`;
 
     const grouped = {};
-    const incomeBucketLabels = { redpacket: '转账红包', refund: '消费退款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
+    const incomeBucketLabels = { redpacket: '转账红包', refund: '退款 / AA回款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
     if (chartMode === 'income') {
       for (const t of monthly.filter(t => ['income', 'refund'].includes(t.flow))) {
         const raw = t.amount_minor != null ? (t.amount_minor / 10 ** (currencies[t.currency] ?? 2)) : (Number(t.amount) || 0);
@@ -517,7 +529,7 @@
     const el = root.querySelector('#financeOutbox'); el.hidden = !outbox.length;
     el.innerHTML = outbox.length ? `<div class="finance-message">有 ${outbox.length} 笔记录保存在本机，尚未上传，不计入云端统计。<button type="button" class="btn ghost compact" data-finance="retry">重试上传</button></div>${outbox.map(r => `<div class="finance-outbox-row">${esc(r.date)} · ${esc(r.merchant || r.note)} · ${esc(r.currency)} ${esc(r.amount)} <button type="button" class="btn ghost compact" data-finance="edit-outbox" data-id="${esc(r.id)}">修改</button></div>`).join('')}` : '';
   }
-  function resetEntry() { entry.reset(); entry.elements.id.value = ''; entry.elements.duplicate_of.value = ''; entry.elements.currency.value = data.preferences.default_currency; entry.elements.date.value = localDay(); const titleEl = entryPanel.querySelector('#financeEntryTitle'); if (titleEl) titleEl.textContent = '记一笔'; const warnEl = entryPanel.querySelector('#financeEntryWarnings'); if (warnEl) warnEl.textContent = ''; updateAccountSelects(); saveDraft(); }
+  function resetEntry() { entry.reset(); entry.elements.id.value = ''; entry.elements.duplicate_of.value = ''; entry.elements.currency.value = data.preferences.default_currency; entry.elements.date.value = localDay(); entry.querySelectorAll('.finance-aa-btn.active, .finance-aa-cat.active').forEach(b => b.classList.remove('active')); const titleEl = entryPanel.querySelector('#financeEntryTitle'); if (titleEl) titleEl.textContent = '记一笔'; const warnEl = entryPanel.querySelector('#financeEntryWarnings'); if (warnEl) warnEl.textContent = ''; updateAccountSelects(); saveDraft(); }
   function edit(row, refund = false) {
     resetEntry();
     for (const [key, value] of Object.entries(row)) if (entry.elements[key] && key !== 'amount') entry.elements[key].value = value ?? '';
@@ -532,6 +544,9 @@
     if (titleEl) titleEl.textContent = refund ? '记录退款' : '编辑 / 核对这笔';
     const warnEl = entryPanel.querySelector('#financeEntryWarnings');
     if (warnEl) warnEl.textContent = (row.warnings || []).join('；');
+    if (entryPanel.classList.contains('atom-form-drawer') && !entryPanel.classList.contains('open')) {
+      root.querySelector('.atom-drawer-trigger')?.click();
+    }
     entry.scrollIntoView({ behavior: 'smooth', block: 'center' }); entry.elements.amount.focus(); saveDraft();
   }
   function saveDraft() { try { localStorage.setItem('finance-entry-draft-v1', JSON.stringify(Object.fromEntries(new FormData(entry)))); } catch { message('本机存储已满，请保持页面打开并尽快保存', true); } }
@@ -561,6 +576,37 @@
     if (result.mapping_required) { root.querySelector('#financePreview').innerHTML = '<p class="finance-warning">请在上方指定日期和金额列，再点“识别并预览”。</p>'; return; }
     root.querySelector('#financePreview').innerHTML = `<div class="finance-preview-head"><strong>预览 ${preview.length} 条 · 已存在 ${preview.filter(r => r.existing_id && !r.updatable).length} 条 · 可更新入账 ${preview.filter(r => r.updatable).length} 条</strong><p class="mini-note">金额、币种或日期不明的记录保留为待确认，不计入统计。可取消勾选不需要的记录。</p></div><div class="finance-preview-list">${preview.map((r, i) => `<article class="finance-preview-row" data-preview-row="${i}"><label class="finance-check"><input type="checkbox" data-include="${i}" ${r.existing_id && !r.updatable ? 'disabled' : 'checked'}>${r.updatable ? '更新原待入账流水' : r.existing_id ? '已存在，将跳过' : `第 ${i + 1} 条`}</label><div class="form-row"><input data-preview="amount" data-index="${i}" aria-label="第 ${i + 1} 条金额" type="number" inputmode="decimal" step="0.01" value="${esc(r.amount)}" placeholder="金额待补"><select data-preview="currency" data-index="${i}" aria-label="第 ${i + 1} 条币种"><option value="">币种待确认</option>${currencyOptions(r.currency)}</select></div><div class="form-row"><input data-preview="merchant" data-index="${i}" aria-label="第 ${i + 1} 条商户" value="${esc(r.merchant)}" placeholder="商户"><input data-preview="date" data-index="${i}" aria-label="第 ${i + 1} 条日期" type="date" value="${esc(r.date)}"></div><div class="form-row"><select data-preview="flow" data-index="${i}" aria-label="第 ${i + 1} 条类型">${options(flowNames, r.flow)}</select><select data-preview="status" data-index="${i}" aria-label="第 ${i + 1} 条状态">${options(statusNames, r.status)}</select></div><input data-preview="category" data-index="${i}" aria-label="第 ${i + 1} 条分类" list="financeCategories" value="${esc(r.category)}"><p class="finance-warning">${esc((r.warnings || []).join('；'))}</p></article>`).join('')}</div><button class="btn primary" type="button" data-finance="commit">保存勾选记录</button>`;
   }
+  entry.addEventListener('click', e => {
+    const modeBtn = e.target.closest('[data-aa-mode]');
+    if (modeBtn) {
+      const mode = modeBtn.dataset.aaMode;
+      const curCat = entry.elements.category.value;
+      const isGeneric = !curCat || ['未分类', '账户转账', '转账红包', '退款', '其他收入'].includes(curCat);
+      const curNote = entry.elements.note.value || '';
+      if (mode === 'aa_out') {
+        entry.elements.flow.value = 'expense';
+        if (isGeneric) entry.elements.category.value = '吃饭';
+        if (!/\[AA分摊\]/.test(curNote)) entry.elements.note.value = curNote ? `${curNote} [AA分摊]` : '[AA分摊]';
+      } else if (mode === 'aa_in') {
+        entry.elements.flow.value = 'refund';
+        if (isGeneric) entry.elements.category.value = '吃饭';
+        if (!/\[别人A钱\]/.test(curNote)) entry.elements.note.value = curNote ? `${curNote} [别人A钱]` : '[别人A钱]';
+      } else if (mode === 'redpacket_in') {
+        entry.elements.flow.value = 'income';
+        entry.elements.category.value = '转账红包';
+      }
+      entry.querySelectorAll('[data-aa-mode]').forEach(b => b.classList.toggle('active', b === modeBtn));
+      updateEntryMode(); saveDraft();
+      return;
+    }
+    const catBtn = e.target.closest('[data-aa-cat]');
+    if (catBtn) {
+      if (entry.elements.flow.value === 'transfer') entry.elements.flow.value = 'expense';
+      entry.elements.category.value = catBtn.dataset.aaCat;
+      entry.querySelectorAll('[data-aa-cat]').forEach(b => b.classList.toggle('active', b === catBtn));
+      updateEntryMode(); saveDraft();
+    }
+  });
   entry.addEventListener('input', saveDraft);
   entry.addEventListener('change', e => {
     if (e.target.name === 'account_id') { const a = data.accounts.find(a => a.id === e.target.value); if (a) entry.elements.currency.value = a.currency; }
@@ -698,7 +744,7 @@
     const month = root.querySelector('#financeMonth').value;
     const account = root.querySelector('#financeAccountFilter').value;
     const monthly = data.transactions.filter(t => (!month || t.date.startsWith(month)) && t.status === 'confirmed' && (!account || t.account_id === account || t.transfer_account_id === account));
-    const incomeBucketLabels = { redpacket: '转账红包', refund: '消费退款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
+    const incomeBucketLabels = { redpacket: '转账红包', refund: '退款 / AA回款', salary: '工资劳务', wealth: '理财收益', other_income: '其他收入' };
     const pillLabel = chartMode === 'income' ? (incomeBucketLabels[activeKey] || activeKey) : (activeKey === '__other__' ? '其他' : activeKey);
     const catPillHtml = activeKey
       ? `<button type="button" class="finance-cat-pill" data-finance-cat-clear="1" style="--cat-hl-color:${esc(selectedCategoryColor)}"><i style="background:${esc(selectedCategoryColor)}"></i><span>正在看：${esc(pillLabel)}（${records.length} 笔）</span><b>×</b></button>`

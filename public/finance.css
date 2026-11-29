@@ -70,3 +70,10 @@
 .finance-chart-tab { border:none; background:transparent; color:inherit; font-size:12px; font-weight:600; padding:5px 12px; border-radius:999px; cursor:pointer; opacity:.65; transition:all .16s ease; }
 .finance-chart-tab:hover { opacity:.95; }
 .finance-chart-tab.active { background:var(--surface,#fff); opacity:1; box-shadow:0 1px 4px rgba(0,0,0,.1); }
+.finance-aa-box { padding:10px 12px; border-radius:12px; background:rgba(130,120,110,.07); border:1px dashed var(--line,#ddd4c8); display:grid; gap:8px; }
+.finance-aa-head { font-size:12px; font-weight:600; opacity:.85; }
+.finance-aa-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.finance-aa-btn,.finance-aa-cat { border:1px solid var(--line,#ddd4c8); background:var(--surface,#fff); color:inherit; border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; transition:all .14s ease; }
+.finance-aa-btn:hover,.finance-aa-cat:hover { border-color:#f26444; transform:translateY(-1px); }
+.finance-aa-btn.active,.finance-aa-cat.active { background:#f26444; color:#fff; border-color:#f26444; font-weight:600; }
+.finance-aa-cats { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
