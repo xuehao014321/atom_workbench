@@ -4,14 +4,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 
+process.env.ATOM_DB_PATH = ':memory:';
 const TEST_INGEST_TOKEN = 'test-recycle-ingest-token';
 process.env.FINANCE_INGEST_TOKEN = TEST_INGEST_TOKEN;
 
-const { db } = require('../src/config/db');
+const { db, initDb } = require('../src/config/db');
 const crudRouter = require('../src/routes/crud');
 const shortcutRouter = require('../src/routes/shortcut');
 
 async function startTestServer() {
+    initDb(db);
+    await new Promise((resolve, reject) => {
+        db.all("SELECT name FROM sqlite_master WHERE type='table'", [], (err) => (err ? reject(err) : resolve()));
+    });
     const app = express();
     app.use(express.json());
     app.use('/api', crudRouter);
@@ -30,8 +35,9 @@ async function startTestServer() {
 test('Recycle Bin & Soft Delete: full lifecycle for fitness_logs, planner_tasks, money_records', async (t) => {
     const { server, origin } = await startTestServer();
 
-    t.after(() => {
-        server.close();
+    t.after(async () => {
+        await new Promise(resolve => server.close(resolve));
+        await new Promise(resolve => db.close(resolve));
     });
 
     await t.test('1. Soft delete fitness_log, verify hidden from normal GET, visible with include_deleted=1', async () => {
