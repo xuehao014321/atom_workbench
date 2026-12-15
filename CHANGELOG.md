@@ -6,7 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-15
+
 ### Added
+- CodeQL static security analysis workflow (`.github/workflows/codeql.yml`) for JavaScript/TypeScript.
+- Docker container build & authenticated endpoint smoke-test CI workflow (`.github/workflows/docker.yml`).
+- Interface preview screenshots and community roadmap links in `README.md` and `README.zh-CN.md`.
+
+### Changed
+- Upgraded dependencies (`express` 5.3.0, `sqlite3` 6.0.1, `imapflow` 2.12.2, `mailparser` 3.15.4, `@zip.js/zip.js` 2.25.1) and transitive packages (`body-parser`, `qs`, `proxy-addr`) to resolve security advisories.
+- Updated `package.json` `test` script to `node --test` for cross-version Node.js 20 & 22 compatibility and disabled CI matrix `fail-fast`.
+
+### Fixed
+- Isolated `test/trash-recycle-bin.test.cjs` with `:memory:` SQLite and explicit `initDb` completion before HTTP assertions.
+
+### Previously Added (2.0.0 Open Source Prep)
 - Open-source governance files: MIT `LICENSE`, English/Chinese READMEs (`README.md`, `README.zh-CN.md`), `AGENTS.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, and issue/PR templates.
 - GitHub Actions CI workflow (`.github/workflows/ci.yml`) testing Node.js 20 and 22, plus Dependabot automation (`.github/dependabot.yml`).
 - Zero-dependency syntax & OSS hygiene checker (`npm run check` -> `scripts/check.js`).

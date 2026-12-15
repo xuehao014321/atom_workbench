@@ -3,11 +3,30 @@
 [English](README.md) | 简体中文
 
 [![CI](https://github.com/xuehao014321/atom_workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/xuehao014321/atom_workbench/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/xuehao014321/atom_workbench/actions/workflows/codeql.yml/badge.svg)](https://github.com/xuehao014321/atom_workbench/actions/workflows/codeql.yml)
+[![Docker](https://github.com/xuehao014321/atom_workbench/actions/workflows/docker.yml/badge.svg)](https://github.com/xuehao014321/atom_workbench/actions/workflows/docker.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >=20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](package.json)
 [![Tests](https://img.shields.io/badge/tests-148%20passing-brightgreen.svg)](test/)
 
 **日常集 (Atom Workbench)** 是一个支持多租户隔离、零外部数据库依赖的自托管个人生活操作系统（Personal Life OS），基于 Node.js + Express 5 + SQLite + 原生 PWA 构建，并配套 SwiftUI + WidgetKit 原生 iOS 客户端与桌面小组件。
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="artifacts/finance-mobile-2026-10-16.jpg" alt="多币种财务移动界面" width="260" /><br />
+      <sub><b>多币种财务与账单自动采集</b></sub>
+    </td>
+    <td align="center">
+      <img src="artifacts/voice-recurrence-2026-10-16.jpg" alt="语音解析与重复日程弹窗" width="260" /><br />
+      <sub><b>语音结构化解析与重复日程</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -53,6 +72,16 @@ npm run check      # 全量 JS 语法检查 + 开源隐私/密钥泄露扫描
 npm test           # 运行 148 项单元与集成测试
 npm run test:ci    # 依次执行 check 与 test
 ```
+
+---
+
+## 开源路线图
+
+欢迎社区认领与贡献：
+
+- [#9](https://github.com/xuehao014321/atom_workbench/issues/9) — 补全 OpenAPI 3.0 接口规范与 API 参考文档（`good first issue`）
+- [#10](https://github.com/xuehao014321/atom_workbench/issues/10) — 扩展财务与设置页完整英文国际化字典（`good first issue`）
+- [#11](https://github.com/xuehao014321/atom_workbench/issues/11) — 在保留默认 SQLite 的前提下支持可选 PostgreSQL / libSQL 存储适配层（`help wanted`）
 
 ---
 
