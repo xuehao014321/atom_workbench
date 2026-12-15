@@ -361,13 +361,18 @@
     const view = document.getElementById(viewId);
     const drawer = drawerByView[viewId] || (view && view.querySelector('.atom-form-drawer'));
     if (!drawer) return;
+    if (activeDrawer === drawer && drawer.classList.contains('open')) return;
     closeDrawer();
     ensureDrawerBackdrop().classList.add('open');
     if (drawer.parentElement !== document.body) {
       document.body.appendChild(drawer);
+      void drawer.offsetHeight;
     }
+    drawer.scrollTop = 0;
     drawer.classList.add('open');
+    document.documentElement.classList.add('atom-drawer-open');
     activeDrawer = drawer;
+    drawer.querySelectorAll('textarea').forEach(resizeTextareaEl);
     const firstInput = drawer.querySelector('input:not([type="hidden"]):not([type="checkbox"]), select');
     if (firstInput) setTimeout(() => { try { firstInput.focus({ preventScroll: true }); } catch {} }, 220);
   }
@@ -378,6 +383,7 @@
       activeDrawer = null;
     }
     if (drawerBackdrop) drawerBackdrop.classList.remove('open');
+    document.documentElement.classList.remove('atom-drawer-open');
   }
 
   function setupFinanceDrawerInPlace() {
@@ -388,11 +394,17 @@
       const drawerEl = wb.querySelector('.finance-entry-panel');
       const mainEl = wb.querySelector('.finance-main');
       if (!drawerEl || !mainEl || drawerEl.dataset.drawerReady === '1') return;
+      if (drawerByView['view-money'] && drawerByView['view-money'] !== drawerEl && document.body.contains(drawerByView['view-money'])) {
+        drawerByView['view-money'].remove();
+      }
 
       drawerEl.dataset.drawerReady = '1';
       drawerEl.classList.add('atom-form-drawer');
       drawerByView['view-money'] = drawerEl;
       ensureDrawerBackdrop();
+      if (drawerEl.parentElement !== document.body) {
+        document.body.appendChild(drawerEl);
+      }
 
       if (!drawerEl.querySelector('.atom-drawer-close-btn')) {
         const closeBtn = document.createElement('button');
@@ -432,20 +444,40 @@
     }
   }
 
+  function resizeTextareaEl(el) {
+    if (!el || el.tagName !== 'TEXTAREA') return;
+    el.style.height = 'auto';
+    const next = Math.min(Math.max(el.scrollHeight, 56), 240);
+    el.style.height = `${next}px`;
+    el.style.overflowY = el.scrollHeight > 240 ? 'auto' : 'hidden';
+  }
+
   function setupAutoGrowTextareas() {
-    const resize = el => {
-      if (!el || el.tagName !== 'TEXTAREA') return;
-      el.style.height = 'auto';
-      el.style.height = `${Math.max(el.scrollHeight, 48)}px`;
-    };
-    document.querySelectorAll('textarea').forEach(resize);
+    document.querySelectorAll('textarea').forEach(resizeTextareaEl);
     if (!document.body.dataset.autoGrowBound) {
       document.body.dataset.autoGrowBound = '1';
       document.addEventListener('input', e => {
-        if (e.target && e.target.tagName === 'TEXTAREA') resize(e.target);
+        if (e.target && e.target.tagName === 'TEXTAREA') resizeTextareaEl(e.target);
       });
       document.addEventListener('focusin', e => {
-        if (e.target && e.target.tagName === 'TEXTAREA') resize(e.target);
+        if (e.target && e.target.tagName === 'TEXTAREA') resizeTextareaEl(e.target);
+      });
+    }
+    if (!document.body.dataset.noteToggleBound) {
+      document.body.dataset.noteToggleBound = '1';
+      document.addEventListener('click', e => {
+        const noteToggle = e.target.closest('[data-note-toggle="1"]');
+        if (!noteToggle) return;
+        e.stopPropagation();
+        noteToggle.classList.toggle('is-expanded');
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const noteToggle = e.target.closest('[data-note-toggle="1"]');
+        if (!noteToggle) return;
+        e.preventDefault();
+        e.stopPropagation();
+        noteToggle.classList.toggle('is-expanded');
       });
     }
   }
@@ -1067,8 +1099,10 @@
     cycleTheme,
     openDrawer,
     closeDrawer,
+    resizeTextarea: resizeTextareaEl,
     getState: () => ({ mode: currentMode, theme: currentTheme })
   };
+  window.AtomTheme = window.AtomThemeStudio;
 
   document.documentElement.setAttribute('data-atom-theme', currentTheme);
 

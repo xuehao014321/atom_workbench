@@ -1100,6 +1100,12 @@
   function recordDetailHtml(record){if(record.type!=='home')return escapeHtml(detailFor(record));const d=record.data||{},quantity=record.sample?localizedHtml(d.quantity||'数量未填'):userHtml(d.quantity||t('数量未填'));return`${quantity} · ${localizedHtml(d.category||'未分类')} · ${t(d.bought?'已买':'待买')}`;}
   function recordTitleHtml(record){if(record.sample)return localizedHtml(titleFor(record));const raw=titleFor(record);const translated=translateText(raw);return translated!==raw?translated:userHtml(raw);}
   function empty(message){return`<div class="empty-state">${localizedHtml(message)}</div>`;}
+  function inlineNoteHtml(rawText, isSample = false) {
+    const text = String(rawText || '').trim();
+    if (!text) return '';
+    const html = isSample ? localizedHtml(text) : userHtml(text);
+    return `<div class="atom-note-preview" data-note-toggle="1" role="button" tabindex="0" title="点击展开/收起完整备注"><span class="atom-note-preview-text">${html}</span></div>`;
+  }
   function taskRow(record,deletable=false){
     const d=record.data||{};
     const isSkipped=!d.done&&d.status==='skipped';
@@ -1108,7 +1114,8 @@
     const title=record.sample?(LANG==='en'&&d.titleEn?d.titleEn:localizedHtml(d.title)):userHtml(d.title);
     const hasNote=Boolean(String(d.note||d.detail||'').trim());
     const noteFlagHtml=hasNote?'<span class="task-note-flag" title="有备注 · 点击查看详情" aria-label="有备注">📝</span>':'';
-    const rowCls=`task-row ${d.done?'done':''} ${isSkipped?`skipped ${isSubj?'skipped-subjective':'skipped-objective'}`:''} ${overdue?'overdue':''}`;
+    const inlineNote = inlineNoteHtml(d.note || d.detail, record.sample);
+    const rowCls=`task-row ${hasNote?'has-note':''} ${d.done?'done':''} ${isSkipped?`skipped ${isSubj?'skipped-subjective':'skipped-objective'}`:''} ${overdue?'overdue':''}`;
     const checkCls=`check-btn ${d.done?'checked':(isSkipped?'skipped-box':'')}`;
     const checkInner=d.done?icon('i-check'):(isSkipped?(isSubj?'🥀':'🍃'):'');
     let statusActionHtml='';
@@ -1121,7 +1128,7 @@
     }else{
       statusActionHtml=`<button type="button" class="task-status-chip chip-quick-skip" data-action="open-skip-popover" data-id="${record.id}" title="今日不便完成？一键记录原因或顺延">🍃 翻篇▾</button>`;
     }
-    return`<div class="${rowCls}" data-task-id="${record.id}"><button class="${checkCls}" data-action="toggle-task" data-id="${record.id}" aria-label="${t('切换完成状态')}" title="${d.done?'点击取消完成':'点击标记完成'}">${checkInner}</button><span class="task-title" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="${hasNote?'有备注 · 点击查看或编辑':'点击编辑日程'}">${title}${noteFlagHtml} <i class="list-tag">${localizedHtml(d.list||d.category||'生活')}</i><small>${escapeHtml(formatTaskTime(d))}${d.remind&&!d.done&&!isSkipped?` · ${t('到时提醒')}`:''}</small></span>${statusActionHtml}<button type="button" class="task-edit-trigger-btn" data-action="edit-task" data-id="${record.id}" title="编辑日程" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.6;display:inline-flex;align-items:center;">✏️</button><span class="priority-flag ${d.priority==='high'?'high':''}"></span>${deletable?`<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button>`:''}</div>`;
+    return`<div class="${rowCls}" data-task-id="${record.id}"><button class="${checkCls}" data-action="toggle-task" data-id="${record.id}" aria-label="${t('切换完成状态')}" title="${d.done?'点击取消完成':'点击标记完成'}">${checkInner}</button><span class="task-title" data-action="edit-task" data-id="${record.id}" style="cursor:pointer;" title="${hasNote?'有备注 · 点击查看或编辑':'点击编辑日程'}">${title}${noteFlagHtml} <i class="list-tag">${localizedHtml(d.list||d.category||'生活')}</i><small>${escapeHtml(formatTaskTime(d))}${d.remind&&!d.done&&!isSkipped?` · ${t('到时提醒')}`:''}</small></span>${statusActionHtml}<button type="button" class="task-edit-trigger-btn" data-action="edit-task" data-id="${record.id}" title="编辑日程" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.6;display:inline-flex;align-items:center;">✏️</button><span class="priority-flag ${d.priority==='high'?'high':''}"></span>${deletable?`<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button>`:''}${inlineNote}</div>`;
   }
   function recordRow(record){const meta=TYPE_META[record.type]||TYPE_META.home;const flowClass=record.type==='money'?record.data.flow:'';const editBtn=record.type==='fitness'?`<button type="button" class="task-edit-trigger-btn" data-action="edit-fitness" data-id="${record.id}" title="编辑记录" style="background:none;border:none;cursor:pointer;padding:4px 6px;font-size:13px;opacity:0.7;display:inline-flex;align-items:center;">✏️</button>`:'';return`<div class="record-row"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span class="record-main"><strong>${recordTitleHtml(record)}</strong><small>${escapeHtml(formatDateHeading(record.date))} · ${recordDetailHtml(record)}</small></span><span class="record-amount ${flowClass}">${escapeHtml(valueFor(record))}</span>${editBtn}<button class="delete-btn" data-action="delete" data-id="${record.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`;}
 
@@ -1193,7 +1200,8 @@
       const title = escapeHtml(r.data?.title || 'AI日报');
       const hasNote = Boolean(String(r.data?.note || r.data?.detail || '').trim());
       const noteFlag = hasNote ? '<span class="ai-brief-note-flag" title="有详细备注 · 点击查看">📝</span>' : '';
-      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="${hasNote ? '含详细备注 · 点击查看或编辑' : '点击编辑这条 AI 日报'}"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-meta-group">${noteFlag}<span class="ai-brief-item-tag">AI日报</span></span></div></div>`;
+      const notePreview = inlineNoteHtml(r.data?.note || r.data?.detail, r.sample);
+      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="${hasNote ? '含详细备注 · 点击查看或编辑' : '点击编辑这条 AI 日报'}"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-meta-group">${noteFlag}<span class="ai-brief-item-tag">AI日报</span></span></div>${notePreview}</div>`;
     }).join('');
   }
   window.renderDashboard = renderDashboard;
@@ -2173,7 +2181,7 @@
     const records=sortedRecords('home'),filter=state.settings.shoppingFilter,month=isoDate().slice(0,7),pending=records.filter(r=>!r.data.bought),bought=records.filter(r=>r.data.bought);
     document.getElementById('homeTotal').textContent=pending.length;document.getElementById('homeBudget').textContent=money(sum(pending,r=>r.data.price));document.getElementById('homeBought').textContent=bought.filter(r=>(r.data.boughtDate||r.date).startsWith(month)).length;
     document.querySelectorAll('[data-shopping-filter]').forEach(b=>b.classList.toggle('active',b.dataset.shoppingFilter===filter));const filtered=records.filter(r=>filter==='all'||(filter==='pending'&&!r.data.bought)||(filter==='bought'&&r.data.bought));
-    document.getElementById('homeList').innerHTML=filtered.length?filtered.map(r=>{const name=r.sample?localizedHtml(r.data.name):userHtml(r.data.name),quantity=r.sample?localizedHtml(r.data.quantity||'数量未填'):userHtml(r.data.quantity||t('数量未填')),note=r.data.note?(r.sample?` · ${localizedHtml(r.data.note)}`:` · ${userHtml(r.data.note)}`):'';return`<div class="shopping-row ${r.data.bought?'bought':''}"><button class="check-btn ${r.data.bought?'checked':''}" data-action="toggle-shopping" data-id="${r.id}">${r.data.bought?icon('i-check'):''}</button><span class="shopping-main"><strong>${r.data.priority==='high'?'<i class="urgent-dot"></i>':''}${name}</strong><small>${quantity} · ${localizedHtml(r.data.category||'其他')}${note}</small></span><span class="shopping-price"><strong>${r.data.price?money(r.data.price):t('待定')}</strong><small>${t(r.data.bought?'已买':'预计')}</small></span><button class="delete-btn" data-action="delete" data-id="${r.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`;}).join(''):empty(filter==='pending'?'待买清单已经清空':'这里还没有物品');
+    document.getElementById('homeList').innerHTML=filtered.length?filtered.map(r=>{const name=r.sample?localizedHtml(r.data.name):userHtml(r.data.name),quantity=r.sample?localizedHtml(r.data.quantity||'数量未填'):userHtml(r.data.quantity||t('数量未填')),noteHtml=inlineNoteHtml(r.data.note,r.sample);return`<div class="shopping-row ${r.data.bought?'bought':''}"><button class="check-btn ${r.data.bought?'checked':''}" data-action="toggle-shopping" data-id="${r.id}">${r.data.bought?icon('i-check'):''}</button><span class="shopping-main"><strong>${r.data.priority==='high'?'<i class="urgent-dot"></i>':''}${name}</strong><small>${quantity} · ${localizedHtml(r.data.category||'其他')}</small>${noteHtml}</span><span class="shopping-price"><strong>${r.data.price?money(r.data.price):t('待定')}</strong><small>${t(r.data.bought?'已买':'预计')}</small></span><button class="delete-btn" data-action="delete" data-id="${r.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`;}).join(''):empty(filter==='pending'?'待买清单已经清空':'这里还没有物品');
   }
 
   function renderMedia(){
@@ -2186,7 +2194,7 @@
     const collection=document.getElementById('mediaCollection');collection.className=state.settings.mediaView==='list'?'media-list':'media-wall';collection.innerHTML=filtered.length?filtered.map(item=>{const name=item.sample?localizedHtml(item.name):userHtml(item.name),plainName=item.sample?translateText(item.name):item.name,review=item.sample?localizedHtml(item.review):userHtml(item.review);
     const statusOptions = ['想看','在看','看完','弃了'].map(st=>`<option value="${st}" ${item.status===st?'selected':''}>${t(st)}</option>`).join('');
     const starsHtml = [1,2,3,4,5].map(st=>`<button type="button" class="star-btn ${item.rating>=st?'active':''}" data-action="set-media-rating" data-id="${item.id}" data-rating="${st}" title="${st} 星">★</button>`).join('');
-    return`<article class="media-card"><div class="media-cover">${item.cover?`<img src="${item.cover}" alt="${escapeHtml(plainName)}${t('封面')}">`:`<div class="media-placeholder">${name}</div>`}</div><div class="media-card-body"><h3 title="${escapeHtml(plainName)}" ${item.sample?'':'data-user-content'}>${name}</h3><div class="media-meta"><span class="media-type-tag">${t(item.type)}</span> · <select class="media-status-select" data-action="change-media-status" data-id="${item.id}">${statusOptions}</select><div class="stars-interactive">${starsHtml}</div></div>${item.review?`<p class="media-review">“${review}”</p>`:''}</div><button class="media-delete" data-action="delete-media" data-id="${item.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></article>`;}).join(''):empty('这个筛选条件下还没有作品');
+    return`<article class="media-card"><div class="media-cover">${item.cover?`<img src="${item.cover}" alt="${escapeHtml(plainName)}${t('封面')}">`:`<div class="media-placeholder">${name}</div>`}</div><div class="media-card-body"><h3 title="${escapeHtml(plainName)}" ${item.sample?'':'data-user-content'}>${name}</h3><div class="media-meta"><span class="media-type-tag">${t(item.type)}</span> · <select class="media-status-select" data-action="change-media-status" data-id="${item.id}">${statusOptions}</select><div class="stars-interactive">${starsHtml}</div></div>${item.review?`<p class="media-review" data-note-toggle="1" role="button" tabindex="0" title="点击展开/收起短评">“${review}”</p>`:''}</div><button class="media-delete" data-action="delete-media" data-id="${item.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></article>`;}).join(''):empty('这个筛选条件下还没有作品');
   }
 
   function renderArchive(){const filter=state.settings.archiveFilter||'all',records=sortedRecords().filter(r=>filter==='all'||r.type===filter),groups=groupByDate(records);document.querySelectorAll('#archiveFilters button').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));document.getElementById('archiveList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([date,items],i)=>`<details class="archive-day" ${i<3?'open':''}><summary><strong>${formatDateHeading(date)}</strong><span>${LANG==='en'?`${items.length} entries`:`${items.length} 条记录`}</span></summary><div class="group-body">${items.map(r=>{const meta=TYPE_META[r.type]||TYPE_META.home;return`<div class="archive-record"><span class="type-tag">${t(meta.label)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${recordDetailHtml(r)}</small></span><span>${escapeHtml(valueFor(r))}</span></div>`;}).join('')}</div></details>`).join(''):empty('这个范围还没有记录');}
@@ -2287,6 +2295,14 @@
       if (diff > 0) duration = diff;
     }
 
+    const noteVal = String(d.note || d.detail || '');
+    const noteInput = form.elements['note'];
+    const noteReader = document.getElementById('taskNoteReader');
+    const noteReaderBody = document.getElementById('taskNoteReaderBody');
+    const noteTools = document.getElementById('taskNoteTools');
+    const toggleBtn = document.getElementById('btnToggleTaskNoteEdit');
+    const copyBtn = document.getElementById('btnCopyTaskNote');
+
     form.elements['title'].value = d.title || '';
     form.elements['date'].value = task.date || isoDate();
     form.elements['startTime'].value = startTime;
@@ -2295,12 +2311,60 @@
     form.elements['list'].value = d.list || d.category || '生活';
     form.elements['priority'].value = d.priority || 'normal';
     form.elements['remind'].checked = d.remind !== false;
-    form.elements['note'].value = d.note || d.detail || '';
+    noteInput.value = noteVal;
+
+    const setNoteMode = (mode) => {
+      const hasVal = Boolean(noteInput.value.trim());
+      if (noteTools) noteTools.hidden = !hasVal;
+      if (mode === 'read' && hasVal && noteReader && noteReaderBody) {
+        noteReaderBody.textContent = noteInput.value.trim();
+        noteReader.hidden = false;
+        noteInput.hidden = true;
+        if (toggleBtn) toggleBtn.textContent = '✏️ 编辑备注';
+      } else {
+        if (noteReader) noteReader.hidden = true;
+        noteInput.hidden = false;
+        if (toggleBtn) toggleBtn.textContent = '📖 预览便签';
+        window.AtomThemeStudio?.resizeTextarea?.(noteInput);
+      }
+    };
+
+    if (form.dataset.noteReaderBound !== '1') {
+      form.dataset.noteReaderBound = '1';
+      toggleBtn?.addEventListener('click', () => {
+        const nextMode = noteInput.hidden ? 'edit' : 'read';
+        setNoteMode(nextMode);
+        if (nextMode === 'edit') {
+          window.AtomThemeStudio?.resizeTextarea?.(noteInput);
+          noteInput.focus();
+        }
+      });
+      noteReader?.addEventListener('click', () => {
+        setNoteMode('edit');
+        window.AtomThemeStudio?.resizeTextarea?.(noteInput);
+        noteInput.focus();
+      });
+      copyBtn?.addEventListener('click', async () => {
+        const txt = noteInput.value.trim();
+        if (!txt) return;
+        try {
+          await navigator.clipboard.writeText(txt);
+          toast('已复制备注内容');
+        } catch {
+          toast('请长按备注内容手动复制');
+        }
+      });
+    }
+
+    const isRichNote = Boolean(noteVal.trim()) && (d.list === 'AI日报' || d.category === 'AI日报' || noteVal.includes('\n') || noteVal.length > 36);
+    setNoteMode(isRichNote ? 'read' : 'edit');
 
     modal.hidden = false;
-    setTimeout(() => {
-      form.elements['title'].focus();
-    }, 80);
+    if (!isRichNote) {
+      setTimeout(() => {
+        form.elements['title'].focus();
+      }, 80);
+    }
   }
 
   function closeTaskEditModal() {

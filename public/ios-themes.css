@@ -956,13 +956,30 @@ button[type="submit"].btn.primary {
   opacity: 1 !important;
   pointer-events: auto !important;
 }
-.atom-form-drawer .form-panel {
+.atom-form-drawer.sticky-stack {
+  display: block !important;
+}
+.atom-form-drawer .form-panel,
+.atom-form-drawer > .panel.form-panel {
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
   padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
 }
 .atom-form-drawer .panel-head { padding-right: 44px !important; }
+#fitnessForm {
+  display: grid;
+  gap: 12px;
+}
+#btnOpenCalorieScanner {
+  width: 100%;
+  justify-content: center;
+  min-height: 40px;
+  border-radius: 12px !important;
+  box-sizing: border-box;
+}
 
 .atom-drawer-close-btn {
   position: sticky;
@@ -2582,6 +2599,176 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
 }
 
 /* -------------------------------------------------------------------------
+   9.5 多行自适应备注 & 卡片内可展开便签条 + 日程阅读/编辑双态
+   ------------------------------------------------------------------------- */
+.atom-note-textarea {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  min-height: 56px;
+  max-height: 240px;
+  padding: 9px 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--atom-border, #cbd5e1);
+  background: var(--atom-surface, rgba(255, 255, 255, 0.72));
+  color: var(--atom-ink, inherit);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: none;
+  box-sizing: border-box !important;
+  overflow-wrap: anywhere;
+}
+.atom-note-preview {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--atom-ink, #1e293b) 4.5%, transparent);
+  border-left: 2.5px solid var(--atom-accent, #734f68);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--atom-ink-sub, #475569);
+  cursor: pointer;
+  max-width: 100%;
+  box-sizing: border-box;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+.atom-note-preview:hover {
+  background: color-mix(in srgb, var(--atom-ink, #1e293b) 7.5%, transparent);
+}
+.atom-note-preview-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.atom-note-preview.is-expanded .atom-note-preview-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+.atom-note-preview::after {
+  content: '点击展开';
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--atom-accent, #734f68);
+  opacity: 0.78;
+}
+.atom-note-preview.is-expanded::after {
+  content: '收起';
+}
+.media-review[data-note-toggle="1"] {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.media-review.is-expanded {
+  -webkit-line-clamp: unset !important;
+  overflow: visible !important;
+  white-space: pre-wrap;
+}
+.task-row.has-note {
+  flex-wrap: wrap !important;
+}
+.task-row.has-note > .atom-note-preview {
+  flex: 0 0 100%;
+  width: 100%;
+  margin-top: 4px;
+}
+.shopping-main {
+  min-width: 0;
+}
+.task-note-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.task-note-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-note-tool-btn {
+  font-size: 11.5px !important;
+  padding: 3px 9px !important;
+  min-height: 26px !important;
+  border-radius: 999px !important;
+}
+.task-note-reader {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--atom-glass-soft, rgba(15, 23, 42, 0.04));
+  border: 1px solid var(--atom-border, rgba(15, 23, 42, 0.1));
+  max-height: 260px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  cursor: pointer;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.task-note-reader-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--atom-ink, #1e293b);
+}
+.task-note-reader::after {
+  content: '轻点便签切换编辑';
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--atom-ink-sub, #64748b);
+  opacity: 0.72;
+}
+
+/* 隐藏卡片/抽屉/弹窗的滚动条视觉占位，保持顺滑纵向滚动 */
+.atom-form-drawer,
+.modal-card,
+.voice-modal-sheet,
+.settings-sheet,
+.panel,
+.finance-list,
+.finance-preview-list,
+.task-note-reader,
+#taskEditForm,
+#trashListContainer,
+.atom-note-textarea,
+#calorieScannerModal .calorie-modal-card,
+#voiceModal .voice-sheet,
+#habitSettings .settings-sheet {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.atom-form-drawer::-webkit-scrollbar,
+.modal-card::-webkit-scrollbar,
+.voice-modal-sheet::-webkit-scrollbar,
+.settings-sheet::-webkit-scrollbar,
+.panel::-webkit-scrollbar,
+.finance-list::-webkit-scrollbar,
+.finance-preview-list::-webkit-scrollbar,
+.task-note-reader::-webkit-scrollbar,
+#taskEditForm::-webkit-scrollbar,
+#trashListContainer::-webkit-scrollbar,
+.atom-note-textarea::-webkit-scrollbar,
+#calorieScannerModal .calorie-modal-card::-webkit-scrollbar,
+#voiceModal .voice-sheet::-webkit-scrollbar,
+#habitSettings .settings-sheet::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* -------------------------------------------------------------------------
    10. 响应式断点适配（电脑 / 平板 / iPhone 全程精致等比）
    ------------------------------------------------------------------------- */
 @media (max-width: 1180px) {
@@ -2598,9 +2785,25 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
 }
 
 @media (max-width: 860px) {
-  html, body, .app-shell, .main-content {
-    max-width: 100vw !important;
-    overflow-x: hidden !important;
+  html, body, .app-shell, .main-content, .view, #view-money, #financeWorkbench,
+  .module-layout, .module-main, .panel, .stat-card, .metric,
+  .ai-brief-card, .weekly-review-card, .insight-card {
+    max-width: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow-x: clip !important;
+    overscroll-behavior-x: none !important;
+    box-sizing: border-box !important;
+  }
+  html, body, .main-content, .view, .panel, #view-money, #financeWorkbench {
+    touch-action: pan-y;
+  }
+  html.atom-drawer-open,
+  html.atom-drawer-open body {
+    overflow: hidden !important;
+  }
+  .heatmap-scroll {
+    touch-action: pan-x pan-y !important;
   }
   .main-content {
     padding: 10px 14px calc(92px + env(safe-area-inset-bottom)) !important;
@@ -2867,6 +3070,8 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
   /* 6. 手机端所有弹出小卡片 / 抽屉 / 弹窗统一 iOS 原生 Bottom Sheet 规范 */
   .atom-form-drawer,
   .modal-card,
+  .voice-modal-sheet,
+  .settings-sheet,
   #trashModal .modal-card,
   #voiceModal .voice-sheet,
   #calorieScannerModal .calorie-modal-card {
@@ -2880,6 +3085,10 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
     border-radius: 26px 26px 22px 22px !important;
     padding: 18px 16px calc(18px + env(safe-area-inset-bottom)) !important;
     overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain !important;
+    touch-action: pan-y !important;
+    box-sizing: border-box !important;
     -webkit-overflow-scrolling: touch;
   }
   .atom-form-drawer {
@@ -2888,8 +3097,18 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
   .atom-form-drawer.open {
     transform: translateY(0) scale(1) !important;
   }
+  .atom-form-drawer > .panel.form-panel {
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
   .atom-form-drawer::before,
   .modal-card::before,
+  .voice-modal-sheet::before,
+  .settings-sheet::before,
   #voiceModal .voice-sheet::before,
   .atom-more-sheet::before {
     content: '';
@@ -2901,9 +3120,41 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
     margin: -6px auto 12px;
     opacity: 0.72;
   }
-  .atom-drawer-head {
+  .atom-drawer-head,
+  .atom-form-drawer .panel-head {
     padding-bottom: 10px !important;
     margin-bottom: 12px !important;
+    padding-right: 42px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px 10px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .atom-form-drawer .panel-head > div {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 auto !important;
+  }
+  .atom-form-drawer .form-type-pills,
+  .panel .filter-chips,
+  .panel .section-actions,
+  .panel .media-controls,
+  .panel .view-toggle,
+  #plannerRepeatPresets,
+  #annivSolarFields,
+  #annivLunarFields {
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .atom-form-drawer .form-type-pills,
+  .panel .filter-chips,
+  .panel .section-actions,
+  .panel .media-controls,
+  .panel .view-toggle,
+  #plannerRepeatPresets {
+    flex-wrap: wrap !important;
   }
   .atom-drawer-head h2,
   .modal-card h2,
@@ -2912,28 +3163,154 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
   }
   .atom-form-drawer .form-row,
   .modal-card .form-row,
+  .voice-modal-sheet .form-row,
+  .settings-sheet .form-row,
+  .task-edit-grid-2,
+  .finance-entry-panel.atom-form-drawer .form-row,
   #financeWorkbench .form-row {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
-  .atom-form-drawer input,
+  .atom-form-drawer .form-row > .field:nth-child(3):last-child,
+  .atom-form-drawer .form-row > #fieldPlannerEndDate {
+    grid-column: 1 / -1 !important;
+  }
+  .atom-form-drawer .field,
+  .atom-form-drawer .form-row > *,
+  .voice-modal-sheet .field,
+  .settings-sheet .field,
+  .task-edit-grid-2 > *,
+  .finance-entry-panel.atom-form-drawer .finance-aa-box,
+  .finance-entry-panel.atom-form-drawer details.finance-details {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    overflow: hidden !important;
+    flex: none !important;
+    box-sizing: border-box !important;
+  }
+  .atom-form-drawer input:not([type="checkbox"]):not([type="radio"]),
   .atom-form-drawer select,
   .atom-form-drawer textarea,
-  .modal-card input,
+  .modal-card input:not([type="checkbox"]):not([type="radio"]),
   .modal-card select,
   .modal-card textarea,
-  #financeWorkbench input,
+  .voice-modal-sheet input:not([type="checkbox"]):not([type="radio"]),
+  .voice-modal-sheet select,
+  .voice-modal-sheet textarea,
+  .settings-sheet input:not([type="checkbox"]):not([type="radio"]),
+  .settings-sheet select,
+  .settings-sheet textarea,
+  .finance-entry-panel.atom-form-drawer input:not([type="checkbox"]):not([type="radio"]),
+  .finance-entry-panel.atom-form-drawer select,
+  .finance-entry-panel.atom-form-drawer textarea,
+  #financeWorkbench input:not([type="checkbox"]):not([type="radio"]),
   #financeWorkbench select,
   #financeWorkbench textarea {
     font-size: 16px !important;
     min-height: 42px !important;
     border-radius: 12px !important;
     max-width: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .atom-form-drawer .switch-row,
+  .atom-form-drawer .finance-check,
+  .voice-modal-sheet .checkbox-label {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .atom-form-drawer input[type="checkbox"],
+  .modal-card input[type="checkbox"],
+  .voice-modal-sheet input[type="checkbox"] {
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px !important;
+    min-height: 18px !important;
+    flex: 0 0 18px !important;
+    margin: 0 !important;
+  }
+  input[type="date"]:not(#ebDatePicker),
+  input[type="time"],
+  input[type="month"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 9px 10px !important;
+    font-size: 15px !important;
+    line-height: 1.3 !important;
+    text-align: left !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .atom-form-drawer select,
+  .voice-modal-sheet select,
+  .settings-sheet select,
+  #financeWorkbench select {
+    height: 42px !important;
+    padding: 0 10px !important;
+    font-size: 15px !important;
+    line-height: 42px !important;
+    text-overflow: ellipsis !important;
+    overflow: hidden !important;
+  }
+  input[type="date"]:not(#ebDatePicker)::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="month"]::-webkit-date-and-time-value {
+    text-align: left !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+  #ebDatePicker {
+    max-width: 132px !important;
+    min-width: 0 !important;
+  }
+  #view-planner .cal-cell,
+  #view-planner .cal-day-pills,
+  #view-planner .cal-task-pill {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+  #view-planner .cal-task-pill .pill-title-text {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  #view-planner .cal-task-pill .pill-note-flag {
+    display: none !important;
   }
   .atom-form-drawer .btn.primary,
   .atom-form-drawer button[type="submit"],
   .modal-card .btn.primary,
+  .voice-modal-sheet button,
+  .atom-form-drawer button,
+  .settings-sheet button,
+  .finance-entry-panel.atom-form-drawer button[type="submit"],
+  #financeWorkbench button[type="submit"] {
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .atom-form-drawer .btn.primary,
+  .atom-form-drawer button[type="submit"],
+  .modal-card .btn.primary,
+  .finance-entry-panel.atom-form-drawer button[type="submit"],
   #financeWorkbench button[type="submit"] {
     min-height: 46px !important;
     border-radius: 14px !important;
@@ -2948,31 +3325,99 @@ html[data-atom-theme="kitty"] .weekly-review-badge {
     padding: 16px !important;
   }
 
-  /* 7. 第 2 站：记账理财页 (#financeWorkbench) 手机端抽屉化 + 备注多行自适应 */
+  /* 7. 第 2 站：记账理财页 (#financeWorkbench) 手机端抽屉化 + 零横向溢出 + 备注多行自适应 */
   #view-money .panel,
   #financeWorkbench .panel {
     padding: 14px 14px !important;
     border-radius: 20px !important;
   }
+  #financeWorkbench .finance-layout,
+  #financeWorkbench .finance-main,
+  #financeWorkbench .panel,
+  #financeWorkbench details.finance-details {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    overflow-x: clip !important;
+  }
   .finance-layout {
     grid-template-columns: 1fr !important;
     gap: 12px !important;
   }
-  #financeWorkbench .finance-entry-panel.atom-form-drawer {
+  .finance-entry-panel.atom-form-drawer {
     position: fixed !important;
+    order: initial !important;
   }
   .finance-toolbar {
     gap: 8px !important;
     margin-bottom: 12px !important;
+  }
+  .finance-toolbar > *,
+  #financeWorkbench .panel-head > *,
+  .finance-list-filters > *,
+  .finance-budget,
+  .finance-endpoint,
+  .finance-example,
+  .finance-rates-grid,
+  .finance-account-grid {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #financeWorkbench .panel-head {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
   }
   .finance-filters {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
     margin-bottom: 12px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
-  .finance-filters > label:last-of-type {
-    grid-column: 1 / -1;
+  .finance-filters > label {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .finance-filters .currency-pills {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    padding: 3px !important;
+    box-sizing: border-box !important;
+  }
+  .finance-filters .currency-pills .pill-btn {
+    padding: 7px 4px !important;
+    font-size: 12px !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+  }
+  #financeReviewButton {
+    height: 42px !important;
+    align-self: end !important;
+    width: 100% !important;
+    white-space: nowrap !important;
+  }
+  #financeWorkbench .finance-donut-wrap {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    max-width: 100% !important;
+    gap: 12px !important;
+  }
+  #financeWorkbench .finance-donut-svg {
+    width: min(192px, 60vw) !important;
+    height: min(192px, 60vw) !important;
+  }
+  #financeWorkbench .finance-donut-legend {
+    max-width: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
   }
   .finance-metrics {
     display: grid !important;
