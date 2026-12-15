@@ -1,0 +1,66 @@
+name: Docker
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'server.js'
+      - 'src/**'
+      - 'public/**'
+      - '.github/workflows/docker.yml'
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'server.js'
+      - 'src/**'
+      - 'public/**'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    name: Docker Build & Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Docker image
+        run: docker build -t atom-workbench:ci .
+
+      - name: Run container & verify endpoints
+        run: |
+          docker run -d --name atom-ci -p 3000:3000 -e FINANCE_INGEST_TOKEN=ci-smoke-token atom-workbench:ci
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:3000/api/ | grep -q '"status":"ok"'; then
+              echo "Health check passed on attempt $i"
+              break
+            fi
+            if [ "$i" -eq 15 ]; then
+              docker logs atom-ci || true
+              exit 1
+            fi
+            sleep 1
+          done
+          STATUS_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/fitness_logs)
+          echo "Unauthenticated /api/fitness_logs status: $STATUS_CODE"
+          test "$STATUS_CODE" = "401"
+
+      - name: Cleanup container
+        if: always()
+        run: docker rm -f atom-ci || true

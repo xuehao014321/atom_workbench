@@ -3,12 +3,31 @@
 English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/xuehao014321/atom_workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/xuehao014321/atom_workbench/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/xuehao014321/atom_workbench/actions/workflows/codeql.yml/badge.svg)](https://github.com/xuehao014321/atom_workbench/actions/workflows/codeql.yml)
+[![Docker](https://github.com/xuehao014321/atom_workbench/actions/workflows/docker.yml/badge.svg)](https://github.com/xuehao014321/atom_workbench/actions/workflows/docker.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >=20](https://img.shields.io/badge/Node.js-%3E%3D20.0.0-339933.svg)](package.json)
 [![Tests](https://img.shields.io/badge/tests-148%20passing-brightgreen.svg)](test/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 **Atom Workbench** is a self-hosted, multi-tenant **Personal Life OS** built with Node.js, Express 5, SQLite, and vanilla web technologies (PWA), paired with a native SwiftUI + WidgetKit iOS companion. It combines multi-currency personal finance, AI bill ingestion, recurring task planning with a 1900–2100 Chinese Lunar calendar, fitness & vision-based calorie tracking, and automated backups in a single lightweight codebase with zero external database dependencies.
+
+---
+
+## Interface Preview
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="artifacts/finance-mobile-2026-10-16.jpg" alt="Multi-Currency Finance Mobile UI" width="260" /><br />
+      <sub><b>Multi-Currency Finance &amp; Bill Capture</b></sub>
+    </td>
+    <td align="center">
+      <img src="artifacts/voice-recurrence-2026-10-16.jpg" alt="AI Voice & Recurring Planner Sheet" width="260" /><br />
+      <sub><b>AI Voice Parsing &amp; Recurring Planner</b></sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -113,6 +132,16 @@ npm run check      # JS syntax verification across all files + OSS secret/privac
 npm test           # Run full unit & HTTP integration suite (148 tests)
 npm run test:ci    # Run check + test sequentially
 ```
+
+---
+
+## Roadmap
+
+Planned enhancements open for community contributions:
+
+- [#9](https://github.com/xuehao014321/atom_workbench/issues/9) — OpenAPI 3.0 specification and API endpoint reference (`good first issue`)
+- [#10](https://github.com/xuehao014321/atom_workbench/issues/10) — Full English i18n coverage across finance and settings views (`good first issue`)
+- [#11](https://github.com/xuehao014321/atom_workbench/issues/11) — Optional PostgreSQL / libSQL storage adapter alongside SQLite (`help wanted`)
 
 ---
 
