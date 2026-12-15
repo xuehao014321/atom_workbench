@@ -7,7 +7,7 @@ const { runColdBackup } = require('./backup');
 const { generateWeeklyReview, formatWeeklyReviewPushText } = require('./weekly-review');
 
 const ATOM_TIMEZONE = (process.env.ATOM_TIMEZONE || 'Asia/Shanghai').trim();
-const APP_URL = process.env.ATOM_PUBLIC_URL || 'https://your-atom-server.example.com';
+const APP_URL = (process.env.ATOM_PUBLIC_URL || 'http://localhost:3000').trim().replace(/\/+$/, '');
 
 function getZonedDateTime(date = new Date(), timeZone = ATOM_TIMEZONE) {
     const parts = new Intl.DateTimeFormat('en-CA', {

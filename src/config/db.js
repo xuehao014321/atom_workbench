@@ -1,9 +1,13 @@
 const sqlite3 = require('sqlite3').verbose();
+const fs = require('fs');
 const path = require('path');
 const { AsyncLocalStorage } = require('node:async_hooks');
 
 const dbContext = new AsyncLocalStorage();
 const dbPath = process.env.ATOM_DB_PATH || path.join(__dirname, '..', '..', 'database.sqlite');
+if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+}
 const rawDb = new sqlite3.Database(dbPath, (err) => {
     if (err) {
         console.error('Error opening database:', err.message);

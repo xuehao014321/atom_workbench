@@ -13,11 +13,12 @@ router.post('/test_push', async (req, res) => {
     if (!webhook || !webhook.trim()) {
         return res.status(400).json({ error: '请先输入 Bark 推送链接或设备 Key' });
     }
+    const publicUrl = String(process.env.ATOM_PUBLIC_URL || 'http://localhost:3000').trim().replace(/\/+$/, '');
     const result = await executePush(
         webhook.trim(),
-        '🎉 日常集与 NTU 提醒测试成功',
-        '你的 iOS 设备已成功连接！NTU 截止日与日程将在提前 15 分钟在此自动弹窗提醒。',
-        'https://your-atom-server.example.com'
+        '🎉 日常集提醒测试成功',
+        '你的设备已成功连接！待办截止日与日程将在提前 15 分钟自动弹窗提醒。',
+        publicUrl
     );
     res.json(result);
 });

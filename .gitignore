@@ -25,3 +25,12 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Build artifacts & local outputs
+*.ipa
+outputs/
+archive/
+ios_app/dist/
+ios_app/build/
+ios_app/*.xcodeproj/
+

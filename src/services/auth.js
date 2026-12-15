@@ -9,7 +9,7 @@ const { defaultFinance } = require('./finance-store');
 const { defaultPlanner } = require('./planner-store');
 
 const SESSION_DURATION_MS = 90 * 86400 * 1000;
-const USER_DB_DIR = path.join(__dirname, '..', '..', 'data', 'users');
+const USER_DB_DIR = process.env.ATOM_USER_DB_DIR || path.join(__dirname, '..', '..', 'data', 'users');
 
 const fail = (message, status = 400, code = 'BAD_REQUEST') => {
     const err = new Error(message);

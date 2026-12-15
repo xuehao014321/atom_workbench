@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>日常集 · ATOM LAB</title>
   <link rel="stylesheet" href="/style.css?v=63">
-  <link rel="stylesheet" href="/finance.css?v=5">
+  <link rel="stylesheet" href="/finance.css?v=6">
   <link rel="stylesheet" href="/auth.css?v=3">
   <link rel="stylesheet" href="/calorie-scanner.css?v=62">
   <link rel="stylesheet" href="/weekly-review.css?v=1">
-  <link rel="stylesheet" href="/ios-themes.css?v=10">
+  <link rel="stylesheet" href="/ios-themes.css?v=15">
   <script>
     (function(){try{var m=localStorage.getItem('atom_theme_mode');var id=localStorage.getItem('atom_theme_id');var pair=localStorage.getItem('atom_theme_pair')==='silver'?'silver':'kitty';var d=new Date(),mins=d.getHours()*60+d.getMinutes();var eve=(mins>=1110||mins<390);var auto=pair==='silver'?(eve?'silver-dark':'silver'):(eve?'midnight':'kitty');var valid=(id==='kitty'||id==='silver'||id==='silver-dark'||id==='midnight');var t=(m==='manual'&&valid)?id:auto;document.documentElement.setAttribute('data-atom-theme',t);document.documentElement.setAttribute('data-atom-dark',(t==='midnight'||t==='silver-dark')?'1':'0');}catch(e){document.documentElement.setAttribute('data-atom-theme','kitty');}})();
   </script>
@@ -53,7 +53,7 @@
     <aside class="sidebar">
       
 <div class="brand-wrapper" style="display:flex; align-items:center; gap:16px; padding: 0 4px 20px 8px;">
-  <a href="https://example.com" class="navbar-logo-link brand-mark" onclick="event.stopPropagation();" style="margin-top: -22px;text-decoration:none; color:inherit; display:flex; align-items:center;">
+  <a href="#dashboard" class="navbar-logo-link brand-mark" onclick="event.stopPropagation();" style="margin-top: -22px;text-decoration:none; color:inherit; display:flex; align-items:center;">
   <div id="nav-logo-wrap" style="opacity:0; width:48px;height:48px;display:flex;align-items:center;justify-content:center;transform-origin:center; cursor:pointer;">
     <svg class="navbar-logo-svg" viewBox="0 0 150 150" width="100%" height="100%" style="overflow:visible;color:#0A0A0C;">
       <defs>
@@ -196,12 +196,12 @@
               <input type="hidden" name="fitness_id" id="fitnessEditId">
               <div class="form-row"><label class="field"><span>体重 kg</span><input inputmode="decimal" max="300" min="20" name="weight" required="" step="0.1" type="number"></input></label><label class="field"><span>体脂率 %</span><input inputmode="decimal" max="70" min="2" name="bodyFat" step="0.1" type="number"></input></label></div>
               <div class="form-row"><label class="field"><span>摄入热量 kcal</span><input inputmode="numeric" max="10000" min="0" name="calories" type="number"></input></label><label class="field"><span>运动分钟</span><input inputmode="numeric" max="1440" min="0" name="duration" type="number"></input></label></div>
-              <div style="margin:-4px 0 10px; display:flex; justify-content:flex-start;">
-                <button type="button" class="btn ghost btn-sm" id="btnOpenCalorieScanner" style="gap:5px;font-size:12px;padding:5px 12px;border-radius:10px;color:var(--plum);border-color:rgba(77,48,69,0.3);background:rgba(77,48,69,0.06);display:inline-flex;align-items:center;cursor:pointer;">
+              <div style="margin:0; display:flex;">
+                <button type="button" class="btn ghost btn-sm" id="btnOpenCalorieScanner" style="gap:6px;font-size:13px;padding:8px 14px;border-radius:12px;color:var(--plum);border-color:rgba(77,48,69,0.28);background:rgba(77,48,69,0.06);display:inline-flex;align-items:center;justify-content:center;width:100%;cursor:pointer;">
                   <span>📸</span><strong>拍照识算卡路里</strong><small style="opacity:0.8;">(AI 视觉识别)</small>
                 </button>
               </div>
-              <label class="field"><span>日期</span><input name="date" required="" type="date"></input></label><label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="睡眠、饮食或身体感受"></input></label>
+              <label class="field"><span>日期</span><input name="date" required="" type="date"></input></label><label class="field"><span>备注</span><textarea class="atom-note-textarea" maxlength="500" name="note" rows="2" placeholder="睡眠、饮食或身体感受（支持换行）"></textarea></label>
               <button class="btn primary full" type="submit" id="fitnessSubmitBtn"><svg><use href="#i-plus"/></svg><span>保存今日数据</span></button>
               <button class="btn ghost full" type="button" id="fitnessCancelEditBtn" style="display:none;margin-top:8px;">取消编辑</button>
             </form></article>
@@ -371,7 +371,7 @@
                 <label class="field"><span>清单</span><select name="list"><option>生活</option><option>学习</option><option>工作</option><option>家庭</option><option>个人</option></select></label>
                 <label class="field"><span>优先级</span><select name="priority"><option value="normal">普通</option><option value="high">高优先级</option><option value="low">低优先级</option></select></label>
               </div>
-              <label class="field"><span>备注</span><input maxlength="100" name="note" placeholder="地点、准备事项或补充说明"></input></label>
+              <label class="field"><span>备注</span><textarea class="atom-note-textarea" maxlength="1000" name="note" rows="2" placeholder="地点、准备事项或补充说明（支持换行）"></textarea></label>
               <label class="switch-row"><input name="remind" type="checkbox" value="1"></input><span>到时间提醒我</span></label>
               <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>加入日程</button>
               <p id="plannerSaveStatus" class="mini-note" role="status" data-user-content="true"></p>
@@ -574,7 +574,7 @@
             <label class="field"><span>物品名称</span><input maxlength="40" name="name" placeholder="例如：洗衣液、燕麦奶" required=""></input></label>
             <div class="form-row"><label class="field"><span>数量</span><input maxlength="16" name="quantity" placeholder="2 盒"></input></label><label class="field"><span>分类</span><select name="category"><option>食品</option><option>日用品</option><option>家居</option><option>数码</option><option>药品</option><option>其他</option></select></label></div>
             <div class="form-row"><label class="field"><span>预计单价 ¥</span><input inputmode="decimal" min="0" name="price" step="0.01" type="number"></input></label><label class="field"><span>优先级</span><select name="priority"><option value="normal">有空买</option><option value="high">急需</option><option value="low">等等再买</option></select></label></div>
-            <label class="field"><span>备注</span><input maxlength="60" name="note" placeholder="品牌、规格或购买渠道"></input></label>
+            <label class="field"><span>备注</span><textarea class="atom-note-textarea" maxlength="500" name="note" rows="2" placeholder="品牌、规格或购买渠道"></textarea></label>
             <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>加入待买清单</button>
           </form></article>
           <div class="module-main">
@@ -590,7 +590,7 @@
             <label class="field"><span>名字</span><input maxlength="60" name="name" placeholder="电影、剧、书或番的名字" required=""></input></label>
             <div class="form-row"><label class="field"><span>类型</span><select name="type"><option>电影</option><option>剧</option><option>书</option><option>番</option><option>游戏</option></select></label><label class="field"><span>状态</span><select name="status"><option>想看</option><option>在看</option><option>看完</option><option>弃了</option></select></label></div>
             <div class="form-row"><label class="field"><span>我的评分</span><select name="rating"><option value="0">暂不评分</option><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select></label><label class="field"><span>记录日期</span><input name="date" required="" type="date"></input></label></div>
-            <label class="field"><span>一句话短评</span><input maxlength="100" name="review" placeholder="这一部为什么值得记住"></input></label>
+            <label class="field"><span>一句话短评</span><textarea class="atom-note-textarea" maxlength="600" name="review" rows="2" placeholder="这一部为什么值得记住"></textarea></label>
             <label class="cover-upload"><input accept="image/*" id="mediaCoverInput" type="file"></input><span id="mediaCoverPreview"><svg><use href="#i-upload"/></svg><b>可选封面</b><small>自动压缩保存，也可以只写名字</small></span></label>
             <button class="btn primary full" type="submit"><svg><use href="#i-plus"/></svg>加入我的书影音</button>
           </form></article>
@@ -626,7 +626,7 @@
       <div class="settings-head"><div><p class="eyebrow">周计划</p><h2 id="planSettingsTitle">添加运动或饮食计划</h2></div><button aria-label="关闭" class="sheet-close" data-action="close-plan-settings">×</button></div>
       <form id="planSettingsForm">
         <div class="form-row"><label class="field"><span>类别</span><select name="group"><option>运动</option><option>饮食</option><option>恢复</option><option>其他</option></select></label><label class="field"><span>计划名称</span><input maxlength="28" name="title" placeholder="例如：慢跑 2 次" required=""></input></label></div>
-        <label class="field"><span>补充说明</span><input maxlength="60" name="note" placeholder="频次、时长或具体做法"></input></label>
+        <label class="field"><span>补充说明</span><textarea class="atom-note-textarea" maxlength="400" name="note" rows="2" placeholder="频次、时长或具体做法"></textarea></label>
         <div class="custom-list-head"><span>现有周计划</span><small>可随时删除不再需要的项目</small></div><div class="custom-manage-list" id="planManageList"></div>
         <div class="sheet-actions"><button class="btn ghost" data-action="close-plan-settings" type="button">取消</button><button class="btn primary" type="submit">添加计划</button></div>
       </form>
@@ -891,7 +891,7 @@
           <input type="text" name="title" required placeholder="要做什么事情..." style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.92rem;">
         </div>
         <!-- 第1排：开始时间 + 结束时间 (2列宽裕布局) -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div class="task-edit-grid-2" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
           <div class="field">
             <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">开始时间</label>
             <input type="time" name="startTime" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
@@ -902,7 +902,7 @@
           </div>
         </div>
         <!-- 第2排：持续时长 + 优先级 (2列) -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div class="task-edit-grid-2" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
           <div class="field">
             <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">持续 (分钟)</label>
             <input type="number" name="duration" min="0" step="5" placeholder="如 60" style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
@@ -917,7 +917,7 @@
           </div>
         </div>
         <!-- 第3排：日期 + 分类清单 (2列) -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div class="task-edit-grid-2" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
           <div class="field">
             <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">日期</label>
             <input type="date" name="date" required style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
@@ -940,9 +940,18 @@
             <span>🔔 到期前 15 分钟系统提醒通知</span>
           </label>
         </div>
-        <div class="field">
-          <label style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; display: block;">补充备注 / 说明</label>
-          <input type="text" name="note" placeholder="地点、准备事项或补充备注..." style="width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #cbd5e1); font-size: 0.9rem;">
+        <div class="field task-note-field">
+          <div class="task-note-label-row">
+            <label style="font-size: 0.82rem; font-weight: 600; margin: 0;">补充备注 / 说明</label>
+            <div class="task-note-tools" id="taskNoteTools" hidden>
+              <button type="button" class="btn ghost compact task-note-tool-btn" id="btnCopyTaskNote">📋 复制</button>
+              <button type="button" class="btn ghost compact task-note-tool-btn" id="btnToggleTaskNoteEdit">✏️ 编辑备注</button>
+            </div>
+          </div>
+          <div class="task-note-reader" id="taskNoteReader" hidden title="点击切换编辑">
+            <div class="task-note-reader-body" id="taskNoteReaderBody"></div>
+          </div>
+          <textarea class="atom-note-textarea" id="taskEditNoteInput" name="note" rows="3" maxlength="2000" placeholder="地点、准备事项或补充备注（支持多行）..."></textarea>
         </div>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line, #e2e8f0);">
           <button type="button" class="btn ghost compact" onclick="closeTaskEditModal()" style="min-height: 38px; padding: 8px 16px; border-radius: 8px; cursor: pointer;">取消</button>
@@ -996,7 +1005,7 @@
   <script src="/auth.js?v=3"></script>
   <script src="/lunar.js?v=2"></script>
   <script src="/planner-recurrence.js?v=2"></script>
-  <script src="/finance.js?v=11"></script>
+  <script src="/finance.js?v=14"></script>
   <script src="/calorie-scanner.js?v=73"></script>
   <script src="/weekly-review.js?v=1"></script>
   <script src="/js/db-adapter.js?v=1"></script>
@@ -1006,7 +1015,7 @@
   <script src="/js/voice-assistant.js?v=2"></script>
   <script src="/js/notifications.js?v=1"></script>
   <script src="/js/trash-modal.js?v=1"></script>
-  <script src="/app.js?v=79"></script>
-  <script src="/ios-theme-switcher.js?v=6"></script>
+  <script src="/app.js?v=80"></script>
+  <script src="/ios-theme-switcher.js?v=8"></script>
 </body>
 </html>

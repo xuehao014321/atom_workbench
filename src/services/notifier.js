@@ -2,6 +2,8 @@ const http = require('http');
 const https = require('https');
 const { db } = require('../config/db');
 
+const getPublicUrl = () => String(process.env.ATOM_PUBLIC_URL || 'http://localhost:3000').trim().replace(/\/+$/, '');
+
 // Push Notification Executor (Supports PushPlus微信、Server酱微信、Bark iOS、自定义Webhook)
 function executePush(webhook, title, body, targetUrl) {
     return new Promise((resolve) => {
@@ -9,7 +11,7 @@ function executePush(webhook, title, body, targetUrl) {
             let finalUrl = (webhook || '').trim();
             if (!finalUrl) return resolve({ success: false, error: 'Webhook URL 为空' });
 
-            const clickUrl = targetUrl || 'https://your-atom-server.example.com';
+            const clickUrl = targetUrl || getPublicUrl();
 
             // 1. PushPlus (微信公众号免费推送)
             if (finalUrl.includes('pushplus.plus') || /^[a-f0-9]{32}$/i.test(finalUrl)) {
@@ -96,7 +98,7 @@ function executePush(webhook, title, body, targetUrl) {
                     finalUrl += `/${encodeURIComponent(title)}/${encodeURIComponent(body)}`;
                 }
                 const sep = finalUrl.includes('?') ? '&' : '?';
-                finalUrl += `${sep}group=${encodeURIComponent('日常集')}&sound=calypso&url=${encodeURIComponent(clickUrl)}&icon=${encodeURIComponent('https://your-atom-server.example.com/favicon.svg')}`;
+                finalUrl += `${sep}group=${encodeURIComponent('日常集')}&sound=calypso&url=${encodeURIComponent(clickUrl)}&icon=${encodeURIComponent(`${getPublicUrl()}/favicon.svg`)}`;
             }
 
             const targetObj = new URL(finalUrl);

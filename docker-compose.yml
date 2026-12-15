@@ -1,0 +1,21 @@
+services:
+  atom-workbench:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: atom_workbench
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      ATOM_DB_PATH: /app/data/database.sqlite
+      ATOM_USER_DB_DIR: /app/data/users
+      ATOM_BACKUP_DIR: /app/data/backups
+      ATOM_TIMEZONE: ${ATOM_TIMEZONE:-Asia/Shanghai}
+    volumes:
+      - ./data:/app/data

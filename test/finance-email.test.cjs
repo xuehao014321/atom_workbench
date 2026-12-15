@@ -31,17 +31,17 @@ test('extractPasswordFromText recognizes various email subjects and body formats
   assert.equal(extractPasswordFromText('普通邮件无相关信息'), null);
 });
 
-test('finance-email config: defaults to user@example.com and supports updates', async t => {
+test('finance-email config: defaults to empty (or env) without hardcoded email and supports updates', async t => {
   const { finance: f } = await fixture(t);
   const config = await f.email.getConfig();
-  assert.equal(config.email, 'user@example.com');
+  assert.equal(config.email, '');
   assert.equal(config.host, 'imap.gmail.com');
   assert.equal(config.port, 993);
   assert.equal(config.has_password, false);
 
-  const updated = await f.email.updateConfig({ app_password: 'abcd efgh ijkl mnop' });
+  const updated = await f.email.updateConfig({ email: 'bills@example.com', app_password: 'abcd efgh ijkl mnop' });
   assert.equal(updated.has_password, true);
-  assert.equal(updated.email, 'user@example.com');
+  assert.equal(updated.email, 'bills@example.com');
 });
 
 test('finance-email attachment processing: extracts zip with password and ingests into ledger', async t => {

@@ -57,11 +57,12 @@ function createFinanceEmailService(db, financeService) {
     const get = async (sql, params = []) => (await all(sql, params))[0];
 
     let syncing = false;
+    const getDefaultEmail = () => String(process.env.FINANCE_EMAIL_USER || process.env.GMAIL_EMAIL || '').trim();
 
     const ready = (async () => {
         await run(`CREATE TABLE IF NOT EXISTS finance_email_config (
             id INTEGER PRIMARY KEY CHECK(id = 1),
-            email TEXT DEFAULT 'user@example.com',
+            email TEXT DEFAULT '',
             app_password TEXT DEFAULT '',
             host TEXT DEFAULT 'imap.gmail.com',
             port INTEGER DEFAULT 993,
@@ -75,7 +76,7 @@ function createFinanceEmailService(db, financeService) {
             pending_zip_info TEXT,
             updated_at TEXT DEFAULT CURRENT_TIMESTAMP
         )`);
-        await run(`INSERT OR IGNORE INTO finance_email_config (id, email) VALUES (1, 'user@example.com')`);
+        await run(`INSERT OR IGNORE INTO finance_email_config (id, email) VALUES (1, ?)`, [getDefaultEmail()]);
         await run(`CREATE TABLE IF NOT EXISTS finance_synced_emails (
             message_id TEXT PRIMARY KEY,
             subject TEXT,
@@ -135,7 +136,7 @@ function createFinanceEmailService(db, financeService) {
         const wechatPending = pendingZips.filter(p => p.channel === 'wechat');
 
         return {
-            email: cfg?.email || 'user@example.com',
+            email: cfg?.email || getDefaultEmail(),
             host: cfg?.host || 'imap.gmail.com',
             port: cfg?.port || 993,
             secure: Boolean(cfg?.secure ?? 1),
@@ -157,7 +158,7 @@ function createFinanceEmailService(db, financeService) {
     async function updateConfig(input) {
         await ready;
         const current = await get('SELECT * FROM finance_email_config WHERE id = 1');
-        const email = String(input.email || current?.email || 'user@example.com').trim();
+        const email = String(input.email !== undefined ? input.email : (current?.email || getDefaultEmail())).trim();
         const host = String(input.host || current?.host || 'imap.gmail.com').trim();
         const port = Number(input.port || current?.port || 993);
         const secure = input.secure !== undefined ? (input.secure ? 1 : 0) : (current?.secure ?? 1);
@@ -293,6 +294,10 @@ function createFinanceEmailService(db, financeService) {
 
         try {
             const cfg = await get('SELECT * FROM finance_email_config WHERE id = 1');
+            const effectiveEmail = String(cfg?.email || getDefaultEmail()).trim();
+            if (!effectiveEmail) {
+                throw fail('请先配置同步邮箱地址 (FINANCE_EMAIL_USER)');
+            }
             const effectivePassword = String(cfg?.app_password || process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
             if (!effectivePassword) {
                 throw fail('请先配置 Gmail 应用专用密码 (App Password)');
@@ -303,7 +308,7 @@ function createFinanceEmailService(db, financeService) {
                 port: cfg.port,
                 secure: Boolean(cfg.secure),
                 auth: {
-                    user: cfg.email,
+                    user: effectiveEmail,
                     pass: effectivePassword
                 },
                 logger: false

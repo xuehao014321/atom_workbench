@@ -102,7 +102,7 @@
           </div>
           <div id="emailPendingZipsContainer"></div>
           <div id="emailSyncStatusMsg" class="mini-note" style="color:#64748b;">
-            已绑定邮箱：user@example.com · 后台每 2 小时自动检查一次
+            正在读取邮箱同步配置 · 后台每 2 小时自动检查一次
           </div>
         </details>
       </div>
@@ -145,6 +145,7 @@
 
   const entryPanel = root.querySelector('.finance-entry-panel') || root;
   const entry = entryPanel.querySelector('#financeEntry'), importForm = root.querySelector('#financeImport');
+  entryPanel.querySelector('[data-finance="reset"]')?.addEventListener('click', () => resetEntry());
   function message(text, error = false) { const el = root.querySelector('#financeMessage'); el.hidden = false; el.className = `finance-message ${error ? 'error' : ''}`; el.textContent = text; }
   async function api(path, body, method = 'POST') {
     const timeoutMs = path.includes('/email/sync') ? 60000 : 25000;
@@ -266,6 +267,10 @@
       }
       if (msgEl && cfg.last_sync_message) {
         msgEl.textContent = cfg.last_sync_message;
+      } else if (msgEl) {
+        msgEl.textContent = cfg.email
+          ? `已绑定邮箱：${cfg.email} · 后台每 2 小时自动检查一次`
+          : '尚未绑定邮箱 · 可在环境变量中配置 FINANCE_EMAIL_USER 与 GMAIL_APP_PASSWORD 开启自动同步';
       }
     } catch {}
   }
@@ -348,7 +353,7 @@
     const productLine = t.product_desc && t.product_desc !== t.merchant ? `<p class="finance-item-desc">📦 ${esc(t.product_desc)}${discountTag}</p>` : (discountTag ? `<p class="mini-note">${discountTag}</p>` : '');
     const hlClass = (selectedCategory || selectedIncomeBucket) ? ' is-cat-highlighted' : '';
     const hlStyle = (selectedCategory || selectedIncomeBucket) ? ` style="--cat-hl-color:${esc(selectedIncomeBucket ? '#16a34a' : selectedCategoryColor)}"` : '';
-    return `<div class="finance-row${hlClass}"${hlStyle}><div class="finance-row-head"><strong>${esc(t.merchant || t.note || t.category || '交易对象待补')}</strong><span class="finance-amount ${esc(t.flow)}">${amountHtml}</span></div>${productLine}<p class="mini-note">${esc(t.date)} · ${esc(flowNames[t.flow])} · ${esc(t.category)} · ${esc(accountName(t.account_id))}<span class="finance-badge ${esc(t.status)}">${esc(statusNames[t.status])}</span></p>${target ? `<p class="mini-note">→ ${esc(target.name)} · ${esc(format(t.destination_amount_minor, target.currency))}</p>` : ''}${t.note && t.merchant && t.note !== t.product_desc ? `<p class="mini-note">${esc(t.note)}</p>` : ''}${warning}<div class="finance-row-actions"><button type="button" class="btn ghost compact" data-finance="edit" data-id="${esc(t.id)}">${t.status === 'needs_review' ? '核对并确认' : '编辑'}</button>${t.flow === 'expense' && t.status === 'confirmed' ? `<button type="button" class="btn ghost compact" data-finance="refund" data-id="${esc(t.id)}">记退款</button>` : ''}${t.duplicate_of && t.status === 'needs_review' ? `<button type="button" class="btn ghost compact" data-finance="merge" data-id="${esc(t.id)}">合并到已有记录</button>` : ''}<button type="button" class="btn ghost compact" data-finance="delete" data-id="${esc(t.id)}">删除</button><span class="mini-note">${esc(sourceNames[t.source] || t.source || '手动')}${t.source_app ? ` · ${esc(t.source_app)}` : ''}${t.parse_method ? ` · ${esc(parserNames[t.parse_method] || t.parse_method)}` : ''}</span></div></div>`;
+    return `<div class="finance-row${hlClass}"${hlStyle}><div class="finance-row-head"><strong>${esc(t.merchant || t.note || t.category || '交易对象待补')}</strong><span class="finance-amount ${esc(t.flow)}">${amountHtml}</span></div>${productLine}<p class="mini-note">${esc(t.date)} · ${esc(flowNames[t.flow])} · ${esc(t.category)} · ${esc(accountName(t.account_id))}<span class="finance-badge ${esc(t.status)}">${esc(statusNames[t.status])}</span></p>${target ? `<p class="mini-note">→ ${esc(target.name)} · ${esc(format(t.destination_amount_minor, target.currency))}</p>` : ''}${t.note && t.merchant && t.note !== t.product_desc ? `<div class="atom-note-preview" data-note-toggle="1" role="button" tabindex="0" title="点击展开/收起完整备注"><span class="atom-note-preview-text">${esc(t.note)}</span></div>` : ''}${warning}<div class="finance-row-actions"><button type="button" class="btn ghost compact" data-finance="edit" data-id="${esc(t.id)}">${t.status === 'needs_review' ? '核对并确认' : '编辑'}</button>${t.flow === 'expense' && t.status === 'confirmed' ? `<button type="button" class="btn ghost compact" data-finance="refund" data-id="${esc(t.id)}">记退款</button>` : ''}${t.duplicate_of && t.status === 'needs_review' ? `<button type="button" class="btn ghost compact" data-finance="merge" data-id="${esc(t.id)}">合并到已有记录</button>` : ''}<button type="button" class="btn ghost compact" data-finance="delete" data-id="${esc(t.id)}">删除</button><span class="mini-note">${esc(sourceNames[t.source] || t.source || '手动')}${t.source_app ? ` · ${esc(t.source_app)}` : ''}${t.parse_method ? ` · ${esc(parserNames[t.parse_method] || t.parse_method)}` : ''}</span></div></div>`;
   }
   function render() {
     const displayCurrency = getDisplayCurrency();
@@ -544,10 +549,19 @@
     if (titleEl) titleEl.textContent = refund ? '记录退款' : '编辑 / 核对这笔';
     const warnEl = entryPanel.querySelector('#financeEntryWarnings');
     if (warnEl) warnEl.textContent = (row.warnings || []).join('；');
-    if (entryPanel.classList.contains('atom-form-drawer') && !entryPanel.classList.contains('open')) {
-      root.querySelector('.atom-drawer-trigger')?.click();
+    if (entryPanel.classList.contains('atom-form-drawer')) {
+      entryPanel.scrollTop = 0;
+      const studio = window.AtomThemeStudio || window.AtomTheme;
+      if (studio && typeof studio.openDrawer === 'function') {
+        studio.openDrawer('view-money');
+      } else if (!entryPanel.classList.contains('open')) {
+        root.querySelector('.atom-drawer-trigger')?.click();
+      }
+    } else {
+      entry.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      entry.elements.amount.focus();
     }
-    entry.scrollIntoView({ behavior: 'smooth', block: 'center' }); entry.elements.amount.focus(); saveDraft();
+    saveDraft();
   }
   function saveDraft() { try { localStorage.setItem('finance-entry-draft-v1', JSON.stringify(Object.fromEntries(new FormData(entry)))); } catch { message('本机存储已满，请保持页面打开并尽快保存', true); } }
   async function flushOutbox() {
@@ -895,7 +909,7 @@
     try {
       if (action === 'refresh') await refresh();
       if (action === 'review') { root.querySelector('#financeStatus').value = 'needs_review'; render(); root.querySelector('#financeList').scrollIntoView({ behavior: 'smooth' }); }
-      if (action === 'reset') resetEntry();
+      if (action === 'reset' && !entryPanel.contains(button)) resetEntry();
       if (action === 'edit') edit(row);
       if (action === 'refund') edit(row, true);
       if (action === 'delete') await remove(id);

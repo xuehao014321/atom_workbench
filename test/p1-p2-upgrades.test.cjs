@@ -463,13 +463,13 @@ test('iOS Widget endpoint (/api/shortcut/widget) requires ingest token and retur
         assert.equal(body.fitness.synced, true);
 
         const widgetSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'ios_widget_large.js'), 'utf-8');
-        assert.match(widgetSrc, /https:\/\/xbg\.fitnoteai\.cn/);
+        assert.match(widgetSrc, /const SERVER_URL = "https:\/\//);
         assert.match(widgetSrc, /\/api\/shortcut\/widget/);
         assert.match(widgetSrc, /shortcuts:\/\/run-shortcut\?name=/);
         assert.match(widgetSrc, /toggle_task:/);
         assert.match(widgetSrc, /add_water:/);
         assert.match(widgetSrc, /toggle_habit:/);
-        assert.doesNotMatch(widgetSrc, /8\.133\.187\.181:3002/);
+        assert.doesNotMatch(widgetSrc, /https?:\/\/\d{1,3}(?:\.\d{1,3}){3}/);
     } finally {
         if (prevToken === undefined) delete process.env.FINANCE_INGEST_TOKEN;
         else process.env.FINANCE_INGEST_TOKEN = prevToken;

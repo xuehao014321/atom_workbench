@@ -17,7 +17,12 @@ const DEFAULT_STATE_DIR = path.join(
     process.env.LOCALAPPDATA || process.env.TEMP || __dirname,
     'atom_workbench_ai_sync'
 );
-const DEFAULT_ENDPOINT = 'https://your-atom-server.example.com/api/shortcut/ai-sync';
+const DEFAULT_ENDPOINT = (
+    process.env.ATOM_AI_SYNC_URL ||
+    (process.env.ATOM_PUBLIC_URL
+        ? `${String(process.env.ATOM_PUBLIC_URL).trim().replace(/\/+$/, '')}/api/shortcut/ai-sync`
+        : 'http://localhost:3000/api/shortcut/ai-sync')
+);
 const MAX_AGE_DAYS = 7;
 const MAX_DIGEST_CHARS = 8000;
 

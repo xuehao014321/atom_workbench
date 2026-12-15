@@ -1,14 +1,42 @@
 {
   "name": "atom_workbench",
-  "version": "1.0.0",
-  "main": "index.js",
-  "scripts": {
-    "test": "node --test test"
+  "version": "2.0.0",
+  "description": "Self-hosted, multi-tenant personal life OS with multi-currency finance & AI bill ingestion, recurring planner with lunar calendar, fitness & vision calorie tracking, PWA, and native iOS WidgetKit companion.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "description": "",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node scripts/check.js",
+    "test": "node --test test",
+    "test:ci": "npm run check && npm test"
+  },
+  "keywords": [
+    "self-hosted",
+    "personal-finance",
+    "life-os",
+    "sqlite",
+    "pwa",
+    "planner",
+    "lunar-calendar",
+    "ios-widget",
+    "ai-assistant",
+    "multi-tenant",
+    "nodejs",
+    "express"
+  ],
+  "author": "xuehao014321",
+  "license": "MIT",
+  "homepage": "https://github.com/xuehao014321/atom_workbench#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xuehao014321/atom_workbench.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xuehao014321/atom_workbench/issues"
+  },
   "dependencies": {
     "@zip.js/zip.js": "^2.24.0",
     "cors": "^2.8.6",

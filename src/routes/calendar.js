@@ -3,6 +3,12 @@ const router = express.Router();
 const { db } = require('../config/db');
 const LunarCalendar = require('../services/lunar');
 
+const getPublicUrl = () => String(process.env.ATOM_PUBLIC_URL || 'http://localhost:3000').trim().replace(/\/+$/, '');
+const getIcsDomain = () => {
+    if (process.env.ATOM_ICS_DOMAIN) return String(process.env.ATOM_ICS_DOMAIN).trim();
+    try { return new URL(getPublicUrl()).hostname || 'atom-workbench.local'; } catch { return 'atom-workbench.local'; }
+};
+
 // ---- iCalendar (.ics) Feed for iPhone / Mac Native Calendar ---- //
 router.get('/calendar.ics', (req, res) => {
     const filterCat = typeof req.query.category === 'string'
@@ -42,6 +48,8 @@ router.get('/calendar.ics', (req, res) => {
 
         db.all(annivSql, [], (errAnniv, annivRows) => {
             if (errAnniv) return res.status(500).send('Database error');
+            const publicUrl = getPublicUrl();
+            const icsDomain = getIcsDomain();
             const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
             const yearNow = new Date().getFullYear();
             const calName = filterCat ? `日常集 · ${filterCat}` : '日常集 · 全量日程与待办';
@@ -161,7 +169,7 @@ router.get('/calendar.ics', (req, res) => {
 
                 const cleanTitle = decoratedTitle.replace(/[\r\n]/g, ' ').replace(/,/g, '\\,');
                 const cleanNote = (task.note || task.detail || '').replace(/[\r\n]/g, '\\n').replace(/,/g, '\\,');
-                const uid = `task-${task.id || Date.now()}@atom-workbench.local`;
+                const uid = `task-${task.id || Date.now()}@${icsDomain}`;
 
                 ics.push('BEGIN:VEVENT');
                 ics.push(`UID:${uid}`);
@@ -220,7 +228,7 @@ router.get('/calendar.ics', (req, res) => {
                     descText = `时间: ${timeDisplay}\\n${descText}`;
                 }
                 if (descText) ics.push(`DESCRIPTION:${descText}`);
-                ics.push(`URL:https://your-atom-server.example.com`);
+                ics.push(`URL:${publicUrl}`);
 
                 // 15-minute advance alarm for iPhone (only if reminder is on and task is still pending)
                 const shouldRemind = !isCompleted && !isSkipped && (task.remind === 1 || task.remind === true || task.remind === '1');
@@ -259,7 +267,7 @@ router.get('/calendar.ics', (req, res) => {
                             ageLabel = item.type === 'birthday' ? ` (${age}岁)` : ` (${age}周年)`;
                         }
                         const title = `${emoji} ${item.title || item.name || '重要纪念日'}${ageLabel} [农历]`;
-                        const uid = `anniv-lunar-${item.id || 'unknown'}-${solar.year}@atom-workbench.local`;
+                        const uid = `anniv-lunar-${item.id || 'unknown'}-${solar.year}@${icsDomain}`;
 
                         ics.push('BEGIN:VEVENT');
                         ics.push(`UID:${uid}`);
@@ -268,7 +276,7 @@ router.get('/calendar.ics', (req, res) => {
                         ics.push(`SUMMARY:${title}`);
                         ics.push(`CATEGORIES:${item.type === 'birthday' ? '生日' : '纪念日'}`);
                         if (note) ics.push(`DESCRIPTION:${note}`);
-                        ics.push(`URL:https://your-atom-server.example.com`);
+                        ics.push(`URL:${publicUrl}`);
                         ics.push('BEGIN:VALARM');
                         ics.push(`TRIGGER;RELATED=START:${trigger}`);
                         ics.push('ACTION:DISPLAY');
@@ -290,7 +298,7 @@ router.get('/calendar.ics', (req, res) => {
                 if (validDate.getUTCFullYear() !== startYear || validDate.getUTCMonth() !== month - 1 || validDate.getUTCDate() !== day) return;
                 const dtStart = `${startYear}${dateParts[2]}${dateParts[3]}`;
                 const title = `${emoji} ${item.title || item.name || '重要纪念日'}`;
-                const uid = `anniv-${item.id || 'unknown'}@atom-workbench.local`;
+                const uid = `anniv-${item.id || 'unknown'}@${icsDomain}`;
 
                 ics.push('BEGIN:VEVENT');
                 ics.push(`UID:${uid}`);
@@ -300,7 +308,7 @@ router.get('/calendar.ics', (req, res) => {
                 ics.push(`SUMMARY:${title}`);
                 ics.push(`CATEGORIES:${item.type === 'birthday' ? '生日' : '纪念日'}`);
                 if (note) ics.push(`DESCRIPTION:${note}`);
-                ics.push(`URL:https://your-atom-server.example.com`);
+                ics.push(`URL:${publicUrl}`);
                 ics.push('BEGIN:VALARM');
                 ics.push(`TRIGGER;RELATED=START:${trigger}`);
                 ics.push('ACTION:DISPLAY');
