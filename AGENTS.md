@@ -11,7 +11,7 @@ This file provides repository-specific guidance for OpenAI Codex and human contr
 ```bash
 npm ci
 npm run check      # Syntax check across server/src/public/scripts/test + OSS hygiene scan
-npm test           # Runs node --test test (uses ATOM_DB_PATH=:memory:, ~2s)
+npm test           # Runs node --test (uses ATOM_DB_PATH=:memory:, ~2s)
 npm run test:ci    # Recommended pre-PR check
 ```
 

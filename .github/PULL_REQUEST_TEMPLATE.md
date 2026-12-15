@@ -12,7 +12,7 @@
 ## Verification
 
 - [ ] `npm run check` passes locally
-- [ ] `npm test` passes locally (`node --test test`)
+- [ ] `npm test` passes locally (`node --test`)
 - [ ] Added or updated tests covering the change
 
 ## Checklist
