@@ -1536,19 +1536,30 @@ function createLiveCardsService(db) {
     const existing = await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [cardId]);
     if (!existing) return null;
 
-    const enriched = await parseLiveCardSmart(text, {
-      app: options.app || existing.source_app,
-      fallback_date: normalizeDateFromText(text),
-      callAI: options.callAI,
-      force_ai: true
-    });
+    const enriched = (options.preparsed_ai_card && options.preparsed_ai_card.kind === existing.kind)
+      ? options.preparsed_ai_card
+      : await parseLiveCardSmart(text, {
+          app: options.app || existing.source_app,
+          fallback_date: normalizeDateFromText(text),
+          callAI: options.callAI,
+          force_ai: true
+        });
     if (!enriched || enriched.kind !== existing.kind) return decorateRow(existing);
 
     const oldDetails = sanitizeCardDetails(existing.kind, (() => {
       try { return JSON.parse(existing.details_json || '{}') || {}; } catch { return {}; }
     })());
     const newCleanDetails = sanitizeCardDetails(enriched.kind, enriched.details);
-    const mergedDetails = sanitizeCardDetails(existing.kind, { ...oldDetails, ...newCleanDetails });
+    const combinedDetails = { ...oldDetails };
+    for (const [k, v] of Object.entries(newCleanDetails)) {
+      if (v === '' || v === null || v === undefined) continue;
+      if (existing.kind === 'queue' && k === 'queue_no' && newCleanDetails.current_calling_no && combinedDetails.queue_no === newCleanDetails.current_calling_no) {
+        combinedDetails[k] = v;
+        continue;
+      }
+      if (!combinedDetails[k]) combinedDetails[k] = v;
+    }
+    const mergedDetails = sanitizeCardDetails(existing.kind, combinedDetails);
     const resolvedDeepLink = await resolveDeepLink({
       kind: enriched.kind,
       title: enriched.title || existing.title,

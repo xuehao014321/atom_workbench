@@ -407,14 +407,24 @@
       if (item.kind === 'train') {
         pushM('检票口', details.check_in_gate);
         pushM('车厢座位', [details.carriage, details.seat].filter(Boolean).join(' '));
+        pushM(details.platform_track ? '上车点' : '候车室', details.platform_track || details.waiting_room);
         pushM('席别', details.seat_class);
-        pushM('历时', details.duration);
+        pushM('乘车人', details.passenger);
+        pushM('取票号', details.booking_ref);
       } else {
+        const nearFlight = item.minutes_to_event !== null && item.minutes_to_event !== undefined && item.minutes_to_event <= 180 && item.minutes_to_event >= -30;
         pushM('登机口', details.boarding_gate);
-        pushM('值机柜台', details.checkin_counter);
-        pushM('座位', details.seat);
-        pushM('预订号', details.booking_ref);
-        pushM('出行人', details.passenger);
+        pushM('登机时间', details.boarding_time);
+        if (nearFlight) {
+          pushM('座位', details.seat);
+          pushM('值机柜台', details.checkin_counter);
+          pushM('行李转盘', details.baggage_carousel);
+        } else {
+          pushM('值机柜台', details.checkin_counter);
+          pushM('座位', details.seat);
+          pushM('预订号', details.booking_ref);
+          pushM('出行人', details.passenger);
+        }
       }
 
       const routeCode = item.kind === 'flight' ? (details.flight_no || item.primary_code) : (details.train_no || item.primary_code);
@@ -426,13 +436,15 @@
         : (item.state_label || item.badge_text);
 
       let metaHtml = '';
-      if (metrics.length >= 3) {
-        metaHtml = `<div class="lc-metric-trio">${metrics.slice(0, 3).map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
+      if (metrics.length >= 4) {
+        metaHtml = `<div class="lc-metric-quad">${metrics.slice(0, 4).map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
+      } else if (metrics.length === 3) {
+        metaHtml = `<div class="lc-metric-trio">${metrics.map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
       } else if (details.passenger || details.booking_ref) {
         metaHtml = `
           <div class="lc-boarding-strip">
-            ${details.passenger ? `<span><small>出行人</small><b>${esc(details.passenger)}</b></span>` : '<span></span>'}
-            ${details.booking_ref ? `<span><small>预订号</small><b class="mono">${esc(details.booking_ref)}</b></span>` : ''}
+            ${details.passenger ? `<span><small>${item.kind === 'train' ? '乘车人' : '出行人'}</small><b>${esc(details.passenger)}</b></span>` : '<span></span>'}
+            ${details.booking_ref ? `<span><small>${item.kind === 'train' ? '取票号' : '预订号'}</small><b class="mono">${esc(details.booking_ref)}</b></span>` : ''}
           </div>`;
       } else if (metrics.length > 0) {
         metaHtml = `<div class="lc-metric-trio">${metrics.map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
@@ -470,6 +482,49 @@
         </div>`;
     }
 
+    const nonRouteSpecs = (() => {
+      const d = details || {};
+      const list = [];
+      const addChip = (l, v) => {
+        const clean = String(v ?? '').trim();
+        if (!clean || clean === '—' || clean === '-' || /^(待公布|暂无|无|未知|待定)$/i.test(clean)) return;
+        list.push({ l, v: clean });
+      };
+      if (item.kind === 'food') {
+        addChip('预计取餐', d.estimated_pickup_time);
+        addChip('门店', d.store_name);
+        addChip('饮品', d.items);
+        addChip('取餐点', d.pickup_spot);
+      } else if (item.kind === 'queue') {
+        addChip('当前叫号', d.current_calling_no);
+        addChip('桌型', d.table_type);
+        if (d.wait_minutes > 0) addChip('预计', `约${d.wait_minutes}分`);
+        addChip('门店位置', d.location);
+      } else if (item.kind === 'parcel') {
+        addChip('柜号/架', d.cabinet_info);
+        addChip('地点', d.location);
+        addChip('快递', d.courier);
+        addChip('状态', d.pickup_status);
+      } else if (item.kind === 'ticket') {
+        if (d.subtype === 'voucher') {
+          addChip('有效期', d.valid_until);
+          addChip('平台', d.platform);
+          addChip('门店', d.venue);
+          addChip('须知', d.usage_rules);
+        } else {
+          addChip('影厅', d.hall);
+          addChip('座位', d.seat);
+          addChip('开场', d.start_time);
+          addChip('影院', d.venue);
+        }
+      } else if (item.kind === 'medicine') {
+        addChip('剂量', d.dosage);
+        addChip('时机', d.timing_note);
+        addChip('时间', d.schedule_time);
+      }
+      return list.slice(0, 3);
+    })();
+
     return `
       <div class="lc-lock-head">
         <div class="lc-lock-brand">
@@ -485,6 +540,7 @@
       <div style="font-size:12.5px;color:rgba(246,247,251,0.78);line-height:1.5;">
         ${esc(item.subtitle || '点击右侧直达或完成后打勾消卡')}
       </div>
+      ${nonRouteSpecs.length ? `<div class="lc-lock-chips">${nonRouteSpecs.map(c => `<span class="lc-lock-chip"><small>${esc(c.l)}</small><b>${esc(c.v)}</b></span>`).join('')}</div>` : ''}
       <div class="lc-lock-foot">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${item.kind === 'queue' && item.track_url ? `<button type="button" class="lc-lock-btn" data-lc-action="refresh" data-id="${esc(targetId)}">↻ 刷新桌数</button>` : ''}
@@ -605,6 +661,107 @@
       ` : ''}`;
   }
 
+  function renderFullCardFields(card) {
+    const d = card.details || {};
+    const pairs = [];
+    const addField = (label, raw) => {
+      const val = String(raw ?? '').trim();
+      if (!val || val === '—' || val === '-' || /^(待公布|暂无|无|未知|待定)$/i.test(val)) return;
+      pairs.push({ label, val });
+    };
+
+    if (card.kind === 'train') {
+      addField('车次', d.train_no);
+      addField('日期', d.event_date_label || d.event_date);
+      addField('出发站', d.from_station);
+      addField('到达站', d.to_station);
+      addField('出发时间', d.depart_time);
+      addField('到达时间', d.arrive_time);
+      addField('总历时', d.duration);
+      addField('检票口', d.check_in_gate);
+      addField('候车室', d.waiting_room);
+      addField('站台/上车点', d.platform_track);
+      addField('车厢座位', [d.carriage, d.seat].filter(Boolean).join(' '));
+      addField('席别', d.seat_class);
+      addField('乘车人', d.passenger);
+      addField('取票号', d.booking_ref);
+      addField('状态', d.ticket_status);
+    } else if (card.kind === 'flight') {
+      addField('航司航班', [d.airline, d.flight_no].filter(Boolean).join(' '));
+      addField('日期', d.event_date_label || d.event_date);
+      addField('出发机场', [d.from_airport, d.from_terminal].filter(Boolean).join(' '));
+      addField('到达机场', [d.to_airport, d.to_terminal].filter(Boolean).join(' '));
+      addField('起飞时间', d.depart_time);
+      addField('到达时间', d.arrive_time);
+      addField('飞行时长', d.duration);
+      addField('登机时间', d.boarding_time);
+      addField('登机口', d.boarding_gate);
+      addField('值机柜台', d.checkin_counter);
+      addField('行李转盘', d.baggage_carousel);
+      addField('座位', d.seat);
+      addField('舱位', d.cabin_class);
+      addField('预订号', d.booking_ref);
+      addField('出行人', d.passenger);
+      addField('状态', d.ticket_status);
+    } else if (card.kind === 'food') {
+      addField('取餐码', d.pickup_code || (d.code_type === 'qrcode' ? '扫码取餐' : ''));
+      addField('制作状态', d.status_text || card.state_label);
+      addField('预计取餐', d.estimated_pickup_time);
+      addField('品牌', d.brand);
+      addField('门店', d.store_name);
+      addField('餐品/饮品', d.items);
+      if (d.item_count > 0) addField('数量', `${d.item_count}份`);
+      if (d.cups_ahead !== null && d.cups_ahead !== undefined) addField('前方等待', `${d.cups_ahead}杯`);
+      addField('取餐位置', d.pickup_spot);
+      addField('订单号', d.order_no);
+    } else if (card.kind === 'queue') {
+      addField('我的排号', d.queue_no);
+      addField('当前叫号', d.current_calling_no);
+      addField('排队状态', card.state_label || card.badge_text);
+      addField('桌型', d.table_type);
+      if (d.tables_ahead !== null && d.tables_ahead !== undefined) addField('前方桌数', `${d.tables_ahead}桌`);
+      if (d.wait_minutes > 0) addField('预计等待', `约${d.wait_minutes}分钟`);
+      addField('门店', d.restaurant);
+      addField('地址/楼层', d.location);
+      addField('平台', d.platform);
+    } else if (card.kind === 'parcel') {
+      addField('取件码', d.pickup_code);
+      addField('取件状态', d.pickup_status);
+      addField('驿站名称', d.station_name);
+      addField('柜号/货架', d.cabinet_info);
+      addField('详细地址', d.location);
+      addField('快递公司', d.courier);
+      if (d.package_count > 0) addField('包裹数量', `${d.package_count}件`);
+      addField('尾号', d.tracking_tail);
+      addField('平台', d.platform);
+    } else if (card.kind === 'ticket') {
+      addField(d.subtype === 'voucher' ? '核销码' : '取票码', d.pickup_code);
+      addField('名称', d.event_name);
+      addField('状态', d.voucher_status || d.entry_status);
+      if (d.subtype === 'voucher') {
+        addField('有效期至', d.valid_until);
+        addField('适用门店', d.venue);
+        addField('使用限制', d.usage_rules);
+        if (d.remaining_count !== null && d.remaining_count !== undefined) addField('可用张数', `${d.remaining_count}张`);
+      } else {
+        addField('开场时间', [d.event_date_label || d.event_date, d.start_time].filter(Boolean).join(' '));
+        addField('场馆/影院', d.venue);
+        addField('影厅', d.hall);
+        addField('座位', d.seat);
+        if (d.ticket_count > 0) addField('张数', `${d.ticket_count}张`);
+      }
+      addField('平台', d.platform);
+    } else if (card.kind === 'medicine') {
+      addField('药品名称', d.medicine_name);
+      addField('每次剂量', d.dosage);
+      addField('服药时机', d.timing_note);
+      addField('定时提醒', d.schedule_time);
+    }
+
+    if (!pairs.length) return '';
+    return `<div class="lc-detail-kv-grid">${pairs.map(p => `<div class="lc-detail-kv-item"><small>${esc(p.label)}</small><span>${esc(p.val)}</span></div>`).join('')}</div>`;
+  }
+
   function renderCardsTab() {
     const filtered = state.kindFilter === 'all'
       ? state.cards
@@ -649,6 +806,7 @@
                 </div>
               ` : ''}
               <div class="lc-item-sub">${esc(card.subtitle || '暂无补充说明')}</div>
+              ${renderFullCardFields(card)}
               <div class="lc-item-tags">
                 ${cd.location && card.kind === 'queue' ? `<span class="lc-mini-tag">📍 ${esc(cd.location)}</span>` : ''}
                 ${cd.booking_ref ? `<span class="lc-mini-tag">预订号 ${esc(cd.booking_ref)}</span>` : ''}

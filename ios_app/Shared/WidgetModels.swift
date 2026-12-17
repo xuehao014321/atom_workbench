@@ -218,14 +218,21 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let location: String?
     let cabinetInfo: String?
     let courier: String?
+    let pickupStatus: String?
+    let packageCount: Int?
     let brand: String?
     let storeName: String?
     let pickupSpot: String?
     let items: String?
+    let itemCount: Int?
     let cupsAhead: Int?
     let waitMinutes: Int?
+    let estimatedPickupTime: String?
+    let statusText: String?
+    let orderNo: String?
     let restaurant: String?
     let queueNo: String?
+    let currentCallingNo: String?
     let tableType: String?
     let tablesAhead: Int?
     let trainNo: String?
@@ -235,6 +242,8 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let arriveTime: String?
     let duration: String?
     let checkInGate: String?
+    let waitingRoom: String?
+    let platformTrack: String?
     let carriage: String?
     let seat: String?
     let seatClass: String?
@@ -244,8 +253,11 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let fromTerminal: String?
     let toAirport: String?
     let toTerminal: String?
+    let boardingTime: String?
     let boardingGate: String?
     let checkinCounter: String?
+    let baggageCarousel: String?
+    let cabinClass: String?
     let bookingRef: String?
     let passenger: String?
     let ticketStatus: String?
@@ -253,6 +265,11 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let hall: String?
     let validUntil: String?
     let subtype: String?
+    let entryStatus: String?
+    let ticketCount: Int?
+    let usageRules: String?
+    let voucherStatus: String?
+    let remainingCount: Int?
     let dosage: String?
     let timingNote: String?
     let platform: String?
@@ -263,14 +280,21 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case location, courier, brand, items, restaurant, carriage, seat, airline, duration, passenger, venue, hall, subtype, dosage, platform
+        case pickupStatus = "pickup_status"
+        case packageCount = "package_count"
         case storeName = "store_name"
         case pickupSpot = "pickup_spot"
+        case itemCount = "item_count"
         case seatClass = "seat_class"
         case stationName = "station_name"
         case cabinetInfo = "cabinet_info"
         case cupsAhead = "cups_ahead"
         case waitMinutes = "wait_minutes"
+        case estimatedPickupTime = "estimated_pickup_time"
+        case statusText = "status_text"
+        case orderNo = "order_no"
         case queueNo = "queue_no"
+        case currentCallingNo = "current_calling_no"
         case tableType = "table_type"
         case tablesAhead = "tables_ahead"
         case trainNo = "train_no"
@@ -279,16 +303,26 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
         case departTime = "depart_time"
         case arriveTime = "arrive_time"
         case checkInGate = "check_in_gate"
+        case waitingRoom = "waiting_room"
+        case platformTrack = "platform_track"
         case flightNo = "flight_no"
         case fromAirport = "from_airport"
         case fromTerminal = "from_terminal"
         case toAirport = "to_airport"
         case toTerminal = "to_terminal"
+        case boardingTime = "boarding_time"
         case boardingGate = "boarding_gate"
         case checkinCounter = "checkin_counter"
+        case baggageCarousel = "baggage_carousel"
+        case cabinClass = "cabin_class"
         case bookingRef = "booking_ref"
         case ticketStatus = "ticket_status"
         case validUntil = "valid_until"
+        case entryStatus = "entry_status"
+        case ticketCount = "ticket_count"
+        case usageRules = "usage_rules"
+        case voucherStatus = "voucher_status"
+        case remainingCount = "remaining_count"
         case timingNote = "timing_note"
         case eventDate = "event_date"
         case eventDateLabel = "event_date_label"

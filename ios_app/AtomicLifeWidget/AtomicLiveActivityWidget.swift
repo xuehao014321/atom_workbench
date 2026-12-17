@@ -282,10 +282,21 @@ private struct IslandExpandedBottomView: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(.white.opacity(0.10)))
-                        if slide.kind == "train", let second = slide.nonEmptyMetrics.dropFirst().first, second.label == "席位" {
-                            Text(second.value)
+                        ForEach(Array(slide.nonEmptyMetrics.dropFirst().prefix(slide.kind == "train" ? 2 : 1).enumerated()), id: \.offset) { _, extra in
+                            Text(extra.label == "席位" ? extra.value : "\(extra.label) \(extra.value)")
                                 .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.78))
+                                .foregroundStyle(.white.opacity(0.80))
+                                .lineLimit(1)
+                        }
+                    } else if let seatM = slide.nonEmptyMetrics.first(where: { $0.label == "席位" || $0.label == "座位" }) {
+                        Text(seatM.label == "席位" ? seatM.value : "座位 \(seatM.value)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .lineLimit(1)
+                        if let trackM = slide.nonEmptyMetrics.first(where: { $0.label == "上车点" || $0.label == "候车室" }) {
+                            Text("· \(trackM.value)")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.70))
                                 .lineLimit(1)
                         }
                     } else if !slide.bookingRef.isEmpty {
@@ -618,19 +629,39 @@ private struct LiveActivityLockScreenView: View {
                         }
                     }
 
-                    // 零空横杠动态信息条：有3+项展示三宫格，1-2项展示携程同款出行人+预订号长条
+                    // 零空横杠动态信息条：4项显示2x2核心宫格（火车含检票口/席位/站台/席别），3项显示三宫格，1-2项同步展示具体指标与预订号
                     let metrics = slide.nonEmptyMetrics
-                    if metrics.count >= 3 {
+                    if metrics.count >= 4 {
+                        VStack(spacing: 6) {
+                            HStack(spacing: 6) {
+                                IslandMetricChip(label: metrics[0].label, value: metrics[0].value)
+                                IslandMetricChip(label: metrics[1].label, value: metrics[1].value)
+                            }
+                            HStack(spacing: 6) {
+                                IslandMetricChip(label: metrics[2].label, value: metrics[2].value)
+                                IslandMetricChip(label: metrics[3].label, value: metrics[3].value)
+                            }
+                        }
+                    } else if metrics.count == 3 {
                         HStack(spacing: 6) {
-                            ForEach(Array(metrics.prefix(3).enumerated()), id: \.offset) { _, m in
+                            ForEach(Array(metrics.enumerated()), id: \.offset) { _, m in
                                 IslandMetricChip(label: m.label, value: m.value)
                             }
                         }
                     } else if !metrics.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, m in
+                                IslandMetricChip(label: m.label, value: m.value)
+                            }
+                            if metrics.count == 1 && !slide.passenger.isEmpty {
+                                IslandMetricChip(label: slide.kind == "train" ? "乘车人" : "出行人", value: slide.passenger)
+                            }
+                        }
+                    } else if !slide.passenger.isEmpty || !slide.bookingRef.isEmpty {
                         HStack(spacing: 10) {
                             if !slide.passenger.isEmpty {
                                 HStack(spacing: 4) {
-                                    Text("出行人")
+                                    Text(slide.kind == "train" ? "乘车人" : "出行人")
                                         .font(.system(size: 10.5, weight: .medium))
                                         .foregroundStyle(.white.opacity(0.56))
                                     Text(slide.passenger)
@@ -642,7 +673,7 @@ private struct LiveActivityLockScreenView: View {
                             Spacer(minLength: 4)
                             if !slide.bookingRef.isEmpty {
                                 HStack(spacing: 4) {
-                                    Text("预订号")
+                                    Text(slide.kind == "train" ? "取票号" : "预订号")
                                         .font(.system(size: 10.5, weight: .medium))
                                         .foregroundStyle(.white.opacity(0.56))
                                     Text(slide.bookingRef)
@@ -650,11 +681,6 @@ private struct LiveActivityLockScreenView: View {
                                         .foregroundStyle(islandAccentColor("#7DD3FC"))
                                 }
                                 .lineLimit(1)
-                            } else if let first = metrics.first {
-                                Text("\(first.label) \(first.value)")
-                                    .font(.system(size: 11.5, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.9))
-                                    .lineLimit(1)
                             }
                         }
                         .padding(.horizontal, 10)
@@ -715,37 +741,48 @@ private struct LiveActivityLockScreenView: View {
                     }
                 }
             } else {
-                // 清爽苹果原生三层聚焦区：左标题(+去重单行补充)，右柔光大码，彻底拿掉灰色堆砌方框
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(slide.title)
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.88)
-                        let detailLine = slide.cleanDetailLine
-                        if !detailLine.isEmpty {
-                            Text(detailLine)
-                                .font(.system(size: 12.5, weight: .regular))
-                                .foregroundStyle(.white.opacity(0.65))
+                // 清爽苹果原生三层聚焦区：左标题(+去重单行补充)，右柔光大码，按场景补充高优指标芯片
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(slide.title)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(.white)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.88)
+                            let detailLine = slide.cleanDetailLine
+                            if !detailLine.isEmpty {
+                                Text(detailLine)
+                                    .font(.system(size: 12.5, weight: .regular))
+                                    .foregroundStyle(.white.opacity(0.65))
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Spacer(minLength: 12)
+
+                        if !slide.primaryCode.isEmpty {
+                            Text(slide.primaryCode)
+                                .font(.system(size: 20, weight: .heavy, design: .monospaced))
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(accent.opacity(0.14))
+                                )
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.75)
                         }
                     }
 
-                    Spacer(minLength: 12)
-
-                    if !slide.primaryCode.isEmpty {
-                        Text(slide.primaryCode)
-                            .font(.system(size: 20, weight: .heavy, design: .monospaced))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(accent.opacity(0.14))
-                            )
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                    let subMetrics = slide.nonEmptyMetrics
+                    if !subMetrics.isEmpty && slide.kind != "companion" {
+                        HStack(spacing: 6) {
+                            ForEach(Array(subMetrics.prefix(3).enumerated()), id: \.offset) { _, m in
+                                IslandMetricChip(label: m.label, value: m.value)
+                            }
+                        }
                     }
                 }
             }

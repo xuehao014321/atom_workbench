@@ -15,6 +15,7 @@ const {
   parseLiveCardSmart,
   parseQueueHtmlSnapshot,
   sanitizeCardDetails,
+  computeFieldCompleteness,
   isZeroYuanPayment,
   hasPaymentEvidence
 } = require('../src/services/live-cards-parser');
@@ -1637,6 +1638,192 @@ test('Regression: flight destination stops, terminal stop ordering, placeholder/
     assert.equal(enrichedCard.details.boarding_gate, '');
     assert.equal(enrichedCard.details.checkin_counter, '');
     assert.equal(enrichedCard.details.seat, '');
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Regression: semantic accuracy (Luckin store, Haidilao queue vs calling, 12306 full train fields), completeness triggers AI & Vision image retention', async () => {
+  // 1. Luckin Coffee simulated OCR: skips "自提门店", extracts real store + estimated pickup time + item + code
+  const luckin = parseLiveCardText([
+    '瑞幸咖啡',
+    '自提门店',
+    '国金中心店',
+    '预计08:29可取',
+    '制作中',
+    '生椰拿铁(冰)',
+    '取餐码 780'
+  ].join('\n'));
+  assert.ok(luckin);
+  assert.equal(luckin.kind, 'food');
+  assert.equal(luckin.primary_code, '780');
+  assert.equal(luckin.details.store_name, '国金中心店');
+  assert.equal(luckin.title, '瑞幸咖啡(国金中心店)');
+  assert.equal(luckin.details.estimated_pickup_time, '08:29');
+  assert.equal(luckin.details.status_text, '制作中');
+  assert.ok(luckin.details.items.includes('生椰拿铁'));
+  assert.equal(luckin.needs_ai, false);
+
+  // 2. Haidilao queue simulated OCR: never confuses "当前排号 19" with "我的排队号 18", never treats "过号请重新取号" as "请就餐"
+  const haidilao = parseLiveCardText([
+    '餐厅排队',
+    '海底捞（某广场店）',
+    '当前排号 19',
+    '我的排队号 18',
+    '小桌',
+    '过号请重新取号'
+  ].join('\n'));
+  assert.ok(haidilao);
+  assert.equal(haidilao.kind, 'queue');
+  assert.equal(haidilao.details.restaurant, '海底捞(某广场店)');
+  assert.equal(haidilao.title, '海底捞(某广场店)');
+  assert.equal(haidilao.details.queue_no, '18');
+  assert.equal(haidilao.primary_code, '18');
+  assert.equal(haidilao.details.current_calling_no, '19');
+  assert.equal(haidilao.details.table_type, '小桌');
+  assert.equal(haidilao.details.queue_status, 'waiting');
+  assert.notEqual(haidilao.badge_text, '请就餐');
+
+  // 3. 12306 train full field extraction: waiting_room, platform_track, check_in_gate, carriage, seat, seat_class, duration, booking_ref, passenger
+  const trainFull = parseLiveCardText([
+    '铁路12306',
+    'G1234',
+    '2026-12-20',
+    '上海虹桥 08:30 → 南京南 09:42',
+    '历时1小时12分',
+    '候车室 2F东候车厅',
+    '检票口 B12',
+    '3站台',
+    '05车 08F 二等座',
+    '乘车人 张三',
+    '取票号 E882910'
+  ].join('\n'));
+  assert.ok(trainFull);
+  assert.equal(trainFull.kind, 'train');
+  assert.equal(trainFull.details.train_no, 'G1234');
+  assert.equal(trainFull.details.from_station, '上海虹桥');
+  assert.equal(trainFull.details.to_station, '南京南');
+  assert.equal(trainFull.details.depart_time, '08:30');
+  assert.equal(trainFull.details.arrive_time, '09:42');
+  assert.equal(trainFull.details.duration, '1小时12分');
+  assert.equal(trainFull.details.waiting_room, '2F东候车厅');
+  assert.equal(trainFull.details.check_in_gate, 'B12');
+  assert.equal(trainFull.details.platform_track, '3站台');
+  assert.equal(trainFull.details.carriage, '05车');
+  assert.equal(trainFull.details.seat, '08F');
+  assert.equal(trainFull.details.seat_class, '二等座');
+  assert.equal(trainFull.details.passenger, '张三');
+  assert.equal(trainFull.details.booking_ref, 'E882910');
+  assert.equal(trainFull.needs_ai, false);
+
+  // 4. Confidence >= 0.75 yet missing hinted fields -> computeFieldCompleteness triggers AI fallback cleanly
+  const partialHintText = [
+    '瑞幸咖啡(国金中心)',
+    '取餐码 780',
+    '预计取餐时间 待小票打印',
+    '国金中心B1门店'
+  ].join('\n');
+  const partialFood = parseLiveCardText(partialHintText);
+  assert.ok(partialFood);
+  assert.ok(partialFood.confidence >= 0.75);
+  assert.equal(partialFood.needs_ai, true);
+  assert.ok(partialFood.missing_fields.includes('estimated_pickup_time'));
+  assert.equal(computeFieldCompleteness(partialFood, partialHintText).needs_ai, true);
+
+  let aiTriggeredOnIncomplete = false;
+  const completedFood = await parseLiveCardSmart(partialHintText, {
+    callAI: async () => {
+      aiTriggeredOnIncomplete = true;
+      return {
+        kind: 'food',
+        title: '瑞幸咖啡(国金中心店)',
+        subtitle: '预计 08:35 可取',
+        primary_code: '780',
+        details: {
+          brand: '瑞幸咖啡',
+          store_name: '国金中心店',
+          pickup_code: '780',
+          estimated_pickup_time: '08:35',
+          items: '生椰拿铁'
+        }
+      };
+    }
+  });
+  assert.equal(aiTriggeredOnIncomplete, true);
+  assert.equal(completedFood.details.store_name, '国金中心B1门店');
+  assert.equal(completedFood.details.estimated_pickup_time, '08:35');
+  assert.equal(completedFood.details.items, '生椰拿铁');
+  assert.ok(completedFood.title.includes('瑞幸咖啡') && completedFood.title.includes('国金中心'));
+  assert.equal(completedFood.details.order_no, '');
+
+  // 5. Image + OCR both sent on /api/shortcut/capture when localCard.needs_ai === true -> Vision inspects image instead of trusting incomplete OCR
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  let visionCalledWithImage = false;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, {
+    widgetDb: testDb,
+    liveCards: svc,
+    requestAI: async (_prompt, opts) => {
+      visionCalledWithImage = Boolean(opts && opts.imageBase64);
+      return {
+        page_type: 'live_card',
+        is_transaction: false,
+        amount: null,
+        raw_text: 'G1234 2026-12-20 上海虹桥 08:30 -> 南京南 09:42 检票口 B12 3站台 05车 08F',
+        live_card: {
+          kind: 'train',
+          title: 'G1234 · 上海虹桥→南京南',
+          primary_code: '检票 B12',
+          details: {
+            train_no: 'G1234',
+            from_station: '上海虹桥',
+            to_station: '南京南',
+            depart_time: '08:30',
+            arrive_time: '09:42',
+            check_in_gate: 'B12',
+            platform_track: '3站台',
+            carriage: '05车',
+            seat: '08F',
+            seat_class: '二等座'
+          }
+        }
+      };
+    }
+  }));
+
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    const res = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '铁路12306\nG1234\n2026-12-20\n上海虹桥 08:30 → 南京南 09:42\n检票口 见屏幕\n05车',
+        imageBase64: Buffer.from('mock-12306-screenshot').toString('base64'),
+        mimeType: 'image/png'
+      })
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(visionCalledWithImage, true);
+    assert.equal(data.mode, 'live_card');
+    assert.equal(data.card.details.check_in_gate, 'B12');
+    assert.equal(data.card.details.platform_track, '3站台');
+    assert.equal(data.card.details.carriage, '05车');
+    assert.equal(data.card.details.seat, '08F');
+    const billCnt = await getSql(testDb, 'SELECT COUNT(*) AS cnt FROM money_records WHERE deleted_at IS NULL');
+    assert.equal(billCnt.cnt, 0);
   } finally {
     await new Promise(resolve => srv.close(resolve));
     await new Promise(resolve => testDb.close(resolve));

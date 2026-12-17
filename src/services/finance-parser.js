@@ -482,9 +482,18 @@ async function parseBillImage(imageBase64, options = {}) {
   "raw_text": "完整抄录截图上的关键文字（包含来源App、机场/航站楼、取餐码/取件码/排号等）",
   "live_card": null 或 {"kind":"parcel|food|queue|train|flight|ticket|medicine","title":"","subtitle":"","primary_code":"","badge_text":"","source_app":"","event_date":"YYYY-MM-DD或null","event_time":"HH:MM或null","end_time":"HH:MM或null","details":{}}
 }
+7 大实时生活场景 live_card.details 全字段标准（有则完整提取，原图没有的必须留空 "" 或 null，严禁补造）：
+- parcel: pickup_code, station_name(驿站全称), pickup_status(待取件/已入柜/滞留等), cabinet_info(柜号/货架/格口), location(详细地址/楼栋), courier, package_count(整数或null), platform
+- food: pickup_code, brand, store_name(具体分店名，绝不填“自提门店”), food_status("preparing"|"near"|"ready"), status_text(制作中/已出餐等), estimated_pickup_time(HH:MM), items, item_count(整数或null), cups_ahead(整数或null), pickup_spot, order_no, code_type("code"|"qrcode")
+- queue: restaurant(保留如"海底捞(某广场店)"), queue_no(我的排队号，绝不混用当前叫号), current_calling_no(当前叫号), table_type, tables_ahead(整数或null), wait_minutes(整数或null), queue_status("waiting"|"near"|"calling"|"passed"|"unknown"), location, platform
+- train: train_no, event_date, event_date_label, from_station, to_station, depart_time(HH:MM), arrive_time(HH:MM), duration, check_in_gate(检票口), waiting_room(候车室), platform_track(站台/上车点), carriage(如05车), seat(如08F), seat_class(二等座等), passenger, booking_ref, ticket_status, platform
+- flight: flight_no, airline, event_date, event_date_label, from_airport, from_terminal, to_airport, to_terminal, depart_time(HH:MM), arrive_time(HH:MM), duration, boarding_time(HH:MM登机时间), boarding_gate(登机口), checkin_counter(值机柜台), baggage_carousel(行李转盘), seat, cabin_class, booking_ref, passenger, ticket_status, platform
+- ticket: subtype("show"|"voucher"), event_name, venue, hall, seat, pickup_code, valid_until(YYYY-MM-DD或""), event_date, start_time(HH:MM), end_time(HH:MM), entry_status, voucher_status, usage_rules, ticket_count(整数或null), remaining_count(整数或null), platform
+- medicine: medicine_name, dosage, timing_note, schedule_time(HH:MM)
+
 铁律：
 1. 若页面是纯取餐码/取茶码/快递取件码/排队等位/机票/高铁/团购核销券且没有明确的实付支付成功记录，或实付0元/全额抵扣：page_type="live_card", is_transaction=false, amount=null！绝不可把取茶码/取餐码/排号/商品标价填进 amount！
-2. 识别航班/高铁时必须同时看清左侧出发机场与右侧目的地机场和航站楼（如 上海浦东 T2 -> 新加坡樟宜 T4），以及两边的起落时间和总时长。
+2. 充分利用原图空间位置：左侧为出发地/出发时间，右侧为目的地/到达时间；大字号为我的排号/取餐码/核心车次；忽略截图顶部状态栏时间；不要把「过号请重新取号」提示语当成“请就餐/已过号”；不要把「自提门店」标签当成门店名。
 3. live_card.details 里没有的字段必须留空 "" 或 null，严禁填写“待公布”、“无”、“未知”，严禁把起飞时间（如 09:30）填进 seat/boarding_gate/checkin_counter！
 4. 只返回纯 JSON 对象。`;
   try {
@@ -492,8 +501,8 @@ async function parseBillImage(imageBase64, options = {}) {
       if (options.text && String(options.text).trim()) return parseBillText(options.text, options);
       return { flow: 'expense', amount: null, currency: currencyCode(options.currency) || 'CNY', merchant: '', product_desc: '', category: '未分类', date: validDate(options.fallback_date) ? options.fallback_date : today(), institution: '', external_id: '', payment_method: '', source: options.source || 'ocr', note: '', raw_text: '', status: 'needs_review', warnings: ['测试环境未调用视觉模型，请核对截图'], parse_method: 'review', page_type: '', live_card: null };
     }
-    const hint = options.text ? `附带OCR文字辅助核对：\n${String(options.text).slice(0, 3000)}` : '请识别截图属于记账账单、实时生活卡片（航班/高铁/快递/取餐/排队/票券），还是两者兼有，并输出完整 JSON。';
-    const ai = await (options.requestAI || callDeepSeekBill)(hint, { systemPrompt, imageBase64: cleanB64, mimeType, maxTokens: 1100 });
+    const hint = options.text ? `附带OCR文字辅助核对（OCR可能丢失排版或漏字，请以原图视觉布局为准）：\n${String(options.text).slice(0, 3000)}` : '请识别截图属于记账账单、实时生活卡片（航班/高铁/快递/取餐/排队/票券/用药），还是两者兼有，并提取全部客观存在的字段输出完整 JSON。';
+    const ai = await (options.requestAI || callDeepSeekBill)(hint, { systemPrompt, imageBase64: cleanB64, mimeType, maxTokens: 1400 });
     if (!ai || typeof ai !== 'object') throw new Error('模型未返回有效 JSON');
     const warnings = [];
     const aiRawText = String(ai.raw_text || options.text || '').slice(0, 5000);

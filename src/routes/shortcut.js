@@ -3,7 +3,7 @@ const { timingSafeEqual } = require('node:crypto');
 const finance = require('../services/finance-store');
 const liveCardsStore = require('../services/live-cards-store');
 const { createLiveCardsService, buildLiveDeck } = require('../services/live-cards');
-const { parseLiveCardText, parseLiveCardSmart, normalizeAiCard, isZeroYuanPayment, isCodeLikeAmount, hasPaymentEvidence } = require('../services/live-cards-parser');
+const { parseLiveCardText, parseLiveCardSmart, normalizeAiCard, mergeLocalAndAiCard, isZeroYuanPayment, isCodeLikeAmount, hasPaymentEvidence } = require('../services/live-cards-parser');
 
 function shouldBlockBillForLiveCard(row, card, rawText = '') {
   if (!card) return false;
@@ -212,16 +212,17 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       if (input.source !== 'notification' && !hasInputImage && input.text && rawBody.amount == null) {
         const localCardProbe = parseLiveCardText(input.text, { app: input.app });
         if (localCardProbe && !hasPaymentEvidence(input.text, localCardProbe)) {
-          if (localCardProbe.confidence >= 0.75) {
+          const isCompleteLocal = localCardProbe.confidence >= 0.75 && !localCardProbe.needs_ai;
+          if (isCompleteLocal) {
             const cardRes = await getLiveSvc().ingestInput(
-              { text: input.text, app: input.app, url: input.url, source: input.source },
+              { text: input.text, app: input.app, url: input.url, source: input.source, preparsed_card: localCardProbe },
               { no_ai: true }
             );
             return res.json(await respondLiveCard(cardRes, { bodyText: input.text }));
           }
           if (wantsAsync) {
             const cardRes = await getLiveSvc().ingestInput(
-              { text: input.text, app: input.app, url: input.url, source: input.source },
+              { text: input.text, app: input.app, url: input.url, source: input.source, preparsed_card: localCardProbe },
               { no_ai: true }
             );
             setImmediate(() => {
@@ -589,21 +590,37 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       const appHint = rawBody.app || rawBody.source_app;
       const localCard = combinedText ? parseLiveCardText(combinedText, { app: appHint, fallback_date: fallbackDate }) : null;
       const hasPayText = Boolean(rawBody.amount) || (combinedText ? hasPaymentEvidence(combinedText, localCard) : false);
+      const tryVisionCardEnrich = async (hintText = combinedText) => {
+        if (!hasInputImage) return null;
+        try {
+          const row = (await financeService.preview({ ...rawBody, text: hintText, source: inferredSource, fallback_date: fallbackDate, _requestAI: dependencies.requestAI })).rows[0];
+          if (row?.live_card) {
+            return normalizeAiCard(row.live_card, String(row.raw_text || hintText || ''), { app: appHint, fallback_date: fallbackDate });
+          }
+        } catch (_) {}
+        return null;
+      };
 
-      // 极速异步模式（?async=1 或 fast=true）：毫秒级响应先上岛，复杂字段/图片识别后台静默补全
+      // 极速异步模式（?async=1 或 fast=true）：毫秒级响应先上岛，复杂/残缺字段优先借原图 Vision 后台静默补全
       if (wantsAsync && combinedText && localCard && !hasPayText) {
-        const needAiEnrich = Number(localCard.confidence || 0) < 0.75;
+        const needAiEnrich = Boolean(localCard.needs_ai || Number(localCard.confidence || 0) < 0.75);
         const cardRes = await liveSvc.ingestInput(
           { ...rawBody, source: inferredSource, text: combinedText, preparsed_card: localCard },
           { no_ai: true }
         );
         if (needAiEnrich && cardRes.card?.id) {
-          setImmediate(() => {
-            liveSvc.enrichCardInPlace(cardRes.card.id, combinedText, {
-              app: appHint,
-              fallback_date: fallbackDate,
-              callAI: dependencies.callLiveAI
-            }).catch((err) => console.warn('[Shortcut /capture async enrich]', err.message));
+          setImmediate(async () => {
+            try {
+              const visionCard = await tryVisionCardEnrich(combinedText);
+              await liveSvc.enrichCardInPlace(cardRes.card.id, combinedText, {
+                app: appHint,
+                fallback_date: fallbackDate,
+                preparsed_ai_card: visionCard,
+                callAI: dependencies.callLiveAI
+              });
+            } catch (err) {
+              console.warn('[Shortcut /capture async enrich]', err.message);
+            }
           });
         }
         return res.json(buildCardResponse(cardRes, {
@@ -658,11 +675,20 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         });
       }
 
-      const matchedCard = combinedText
-        ? (localCard && Number(localCard.confidence || 0) >= 0.75
-          ? localCard
-          : await parseLiveCardSmart(combinedText, { app: appHint, fallback_date: fallbackDate, callAI: dependencies.callLiveAI }))
-        : null;
+      let matchedCard = null;
+      if (combinedText) {
+        const isLocalComplete = Boolean(localCard && Number(localCard.confidence || 0) >= 0.75 && !localCard.needs_ai);
+        if (isLocalComplete) {
+          matchedCard = localCard;
+        } else {
+          const visionCard = await tryVisionCardEnrich(combinedText);
+          if (visionCard && (!localCard || visionCard.kind === localCard.kind)) {
+            matchedCard = localCard ? mergeLocalAndAiCard(localCard, visionCard) : visionCard;
+          } else {
+            matchedCard = await parseLiveCardSmart(combinedText, { app: appHint, fallback_date: fallbackDate, callAI: dependencies.callLiveAI });
+          }
+        }
+      }
       const hasPay = Boolean(rawBody.amount) || (combinedText ? hasPaymentEvidence(combinedText, matchedCard) : false);
 
       // 情况 1：纯券码/快递/取餐/排队页（无真实付款信息）-> 绝不污染账本，只建实时卡片+联动日程
@@ -717,7 +743,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
 
         if (shouldRouteLiveCardOnly) {
           const ocrCard = visionPreparsedCard || (previewOcrRaw
-            ? (quickOcrCard && Number(quickOcrCard.confidence || 0) >= 0.75
+            ? (quickOcrCard && !quickOcrCard.needs_ai && Number(quickOcrCard.confidence || 0) >= 0.75
               ? quickOcrCard
               : await parseLiveCardSmart(previewOcrRaw, { app: appHint, fallback_date: fallbackDate, callAI: dependencies.callLiveAI }))
             : null);

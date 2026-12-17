@@ -44,6 +44,8 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
     let metric2Value: String
     let metric3Label: String
     let metric3Value: String
+    let metric4Label: String
+    let metric4Value: String
     let bundleItems: [LiveParcelSubItem]
 
     var countdownDate: Date? {
@@ -60,7 +62,12 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
     }
 
     var nonEmptyMetrics: [(label: String, value: String)] {
-        [(metric1Label, metric1Value), (metric2Label, metric2Value), (metric3Label, metric3Value)]
+        [
+            (metric1Label, metric1Value),
+            (metric2Label, metric2Value),
+            (metric3Label, metric3Value),
+            (metric4Label, metric4Value)
+        ]
             .filter { !$0.0.isEmpty && !$0.1.isEmpty && $0.1 != "—" }
     }
 
@@ -199,9 +206,23 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             resolvedTitle = st
         }
 
+        let invalidMetricSet: Set<String> = [
+            "—", "-", "待公布", "待定", "待分配", "暂未公布", "暂未分配",
+            "暂无", "无", "未知", "未选座", "未分配", "N/A", "TBD", "NONE", "NULL"
+        ]
+        let nonClockMetricLabels: Set<String> = ["登机口", "值机", "座位", "检票口", "站台", "候车室"]
+
+        func isClockString(_ val: String) -> Bool {
+            let parts = val.split(separator: ":")
+            guard parts.count == 2,
+                  let h = Int(parts[0]), let m = Int(parts[1]) else { return false }
+            return (0...23).contains(h) && (0...59).contains(m) && parts[1].count == 2
+        }
+
         func appendMetric(_ label: String, _ raw: String?) {
             let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !clean.isEmpty, clean != "—", clean != "-" else { return }
+            guard !clean.isEmpty, !invalidMetricSet.contains(clean.uppercased()), !invalidMetricSet.contains(clean) else { return }
+            if nonClockMetricLabels.contains(label), isClockString(clean) { return }
             if !item.primaryCode.isEmpty, clean.caseInsensitiveCompare(item.primaryCode) == .orderedSame {
                 return
             }
@@ -210,6 +231,13 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             }
             pairs.append((label, clean))
         }
+
+        let countdownTargetStr = item.countdownTarget ?? item.eventTime ?? ""
+        let isNearBoarding: Bool = {
+            guard let target = AtomicDateParser.parseISO(countdownTargetStr) else { return false }
+            let diff = target.timeIntervalSinceNow
+            return diff <= 3 * 3600 && diff >= -1800
+        }()
 
         switch item.kind {
         case "train":
@@ -220,6 +248,11 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             appendMetric("检票口", d?.checkInGate)
             let seatJoined = [d?.carriage, d?.seat].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
             appendMetric("席位", seatJoined.isEmpty ? d?.carriage : seatJoined)
+            if let pt = d?.platformTrack, !pt.isEmpty {
+                appendMetric("上车点", pt)
+            } else {
+                appendMetric("候车室", d?.waitingRoom)
+            }
             appendMetric("席别", d?.seatClass)
             appendMetric("乘车人", d?.passenger)
             appendMetric("历时", d?.duration)
@@ -229,24 +262,33 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             depT = d?.departTime ?? ""
             arrT = d?.arriveTime ?? ""
             appendMetric("登机口", d?.boardingGate)
-            appendMetric("值机", d?.checkinCounter)
-            appendMetric("座位", d?.seat)
-            appendMetric("预订号", d?.bookingRef)
-            appendMetric("出行人", d?.passenger)
-            appendMetric("状态", d?.ticketStatus)
+            appendMetric("登机时间", d?.boardingTime)
+            if isNearBoarding {
+                appendMetric("座位", d?.seat)
+                appendMetric("值机", d?.checkinCounter)
+                appendMetric("行李盘", d?.baggageCarousel)
+                appendMetric("状态", d?.ticketStatus)
+            } else {
+                appendMetric("值机", d?.checkinCounter)
+                appendMetric("座位", d?.seat)
+                appendMetric("预订号", d?.bookingRef)
+                appendMetric("出行人", d?.passenger)
+            }
         case "movie", "ticket", "coupon":
             if d?.subtype == "voucher" {
-                appendMetric("平台", d?.platform)
                 appendMetric("有效期", d?.validUntil)
+                appendMetric("平台", d?.platform)
                 appendMetric("门店", d?.venue)
+                appendMetric("须知", d?.usageRules)
                 if pairs.isEmpty {
                     appendMetric("有效期", "待核销")
                 }
             } else {
-                appendMetric("影院", d?.venue)
+                appendMetric("开场", d?.startTime)
                 appendMetric("影厅", d?.hall)
                 appendMetric("座位", d?.seat)
-                appendMetric("开场", d?.startTime)
+                appendMetric("影院", d?.venue)
+                appendMetric("状态", d?.entryStatus)
             }
         case "medicine":
             appendMetric("剂量", d?.dosage)
@@ -254,15 +296,18 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             appendMetric("时间", d?.scheduleTime)
             appendMetric("状态", item.stateLabel ?? item.badgeText)
         case "food":
+            appendMetric("预计取餐", d?.estimatedPickupTime)
+            appendMetric("门店", d?.storeName)
             appendMetric("饮品", d?.items)
             appendMetric("取餐点", d?.pickupSpot)
-            appendMetric("进度", item.badgeText ?? item.stateLabel)
+            appendMetric("进度", d?.statusText ?? item.badgeText ?? item.stateLabel)
         case "queue":
+            appendMetric("当前叫号", d?.currentCallingNo)
             appendMetric("桌型", d?.tableType)
-            appendMetric("进度", item.badgeText ?? item.stateLabel)
             if let wm = d?.waitMinutes, wm > 0 {
                 appendMetric("预计", "约\(wm)分钟")
             }
+            appendMetric("进度", item.badgeText ?? item.stateLabel)
             appendMetric("位置", d?.location)
         case "parcel":
             if (item.count ?? 1) > 1 {
@@ -270,9 +315,10 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 appendMetric("驿站", d?.stationName)
             } else {
                 appendMetric("驿站", d?.stationName)
-                appendMetric("地点", d?.location)
                 appendMetric("柜号", d?.cabinetInfo)
+                appendMetric("地点", d?.location)
                 appendMetric("快递", d?.courier)
+                appendMetric("状态", d?.pickupStatus)
             }
         default:
             break
@@ -284,6 +330,8 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         let m2V = pairs.count > 1 ? pairs[1].1 : ""
         let m3L = pairs.count > 2 ? pairs[2].0 : ""
         let m3V = pairs.count > 2 ? pairs[2].1 : ""
+        let m4L = pairs.count > 3 ? pairs[3].0 : ""
+        let m4V = pairs.count > 3 ? pairs[3].1 : ""
 
         let rawAirline = (d?.airline ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let rawCodeNo = (d?.flightNo ?? d?.trainNo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -340,6 +388,8 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             metric2Value: clamp(m2V, max: 18),
             metric3Label: m3L,
             metric3Value: clamp(m3V, max: 18),
+            metric4Label: m4L,
+            metric4Value: clamp(m4V, max: 18),
             bundleItems: subs
         )
     }
@@ -386,6 +436,8 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             metric2Value: remainingHabits > 0 ? "剩\(remainingHabits)项" : "已满",
             metric3Label: "步数",
             metric3Value: stepsLabel,
+            metric4Label: "",
+            metric4Value: "",
             bundleItems: []
         )
     }
@@ -503,6 +555,8 @@ struct AtomicLiveActivityAttributes: ActivityAttributes, Sendable {
                     metric2Value: only.metric2Value,
                     metric3Label: only.metric3Label,
                     metric3Value: only.metric3Value,
+                    metric4Label: only.metric4Label,
+                    metric4Value: only.metric4Value,
                     bundleItems: Array(only.bundleItems.prefix(2))
                 )
                 return ContentState(slides: [compactOnly], activeIndex: 0, updatedAtISO: updatedAtISO)

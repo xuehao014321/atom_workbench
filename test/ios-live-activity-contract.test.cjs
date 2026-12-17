@@ -188,11 +188,11 @@ test('WidgetBundle registers all 3 widgets and App router handles live-open/live
     assert.ok(island.includes('Label("导航", systemImage: "location.north.fill")'), 'Lock Screen bottom bar must keep short crisp 导航 capsule');
 
     const widgetModels = fs.readFileSync(path.join(SHARED_DIR, 'WidgetModels.swift'), 'utf8');
-    for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration', 'start_time', 'schedule_time']) {
+    for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration', 'start_time', 'schedule_time', 'waiting_room', 'platform_track', 'boarding_time', 'estimated_pickup_time', 'current_calling_no']) {
         assert.ok(widgetModels.includes(key), `WidgetModels should decode ${key}`);
     }
     const liveModels = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityModels.swift'), 'utf8');
-    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var cleanDetailLine: String', 'isGenericNotificationTitle', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle']) {
+    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var cleanDetailLine: String', 'isGenericNotificationTitle', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle', 'let metric4Label:', 'isNearBoarding']) {
         assert.ok(liveModels.includes(sym), `LiveActivityModels should define ${sym}`);
     }
 
@@ -239,7 +239,12 @@ test('Web mobile layout contracts: live-cards drawer, Astro Boy avatar, finance 
     assert.ok(liveCardsJs.includes('atom-form-drawer'), 'live-cards.js should use unified .atom-form-drawer');
     assert.ok(liveCardsJs.includes('atom-view-actionbar'), 'live-cards.js should render .atom-view-actionbar');
     assert.ok(liveCardsJs.includes('atom-drawer-trigger'), 'live-cards.js should render .atom-drawer-trigger');
+    assert.ok(liveCardsJs.includes('renderFullCardFields'), 'live-cards.js should render full card details via renderFullCardFields');
     assert.ok(liveCardsJs.includes('/assets/astro-daozai'), 'live-cards.js should display Q-version daozai Astro Boy avatar on Dynamic Island preview');
+
+    const liveCardsCss = fs.readFileSync(path.join(publicDir, 'live-cards.css'), 'utf8');
+    assert.ok(liveCardsCss.includes('.lc-metric-quad'), 'live-cards.css should define .lc-metric-quad');
+    assert.ok(liveCardsCss.includes('.lc-detail-kv-grid'), 'live-cards.css should define .lc-detail-kv-grid');
 
     const iosThemesCss = fs.readFileSync(path.join(publicDir, 'ios-themes.css'), 'utf8');
     assert.ok(iosThemesCss.includes('#view-live'), 'ios-themes.css should lock #view-live against horizontal overflow');
@@ -260,15 +265,15 @@ test('Web mobile layout contracts: live-cards drawer, Astro Boy avatar, finance 
     assert.ok(voiceJs.includes('window.AtomVoice = window.AtomVoiceAssistant'), 'voice-assistant.js must alias window.AtomVoice to window.AtomVoiceAssistant');
 
     const indexHtml = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
-    assert.ok(indexHtml.includes('/live-cards.css?v=5'), 'index.html should reference live-cards.css?v=5');
-    assert.ok(indexHtml.includes('/live-cards.js?v=9'), 'index.html should reference live-cards.js?v=9');
+    assert.ok(indexHtml.includes('/live-cards.css?v=6'), 'index.html should reference live-cards.css?v=6');
+    assert.ok(indexHtml.includes('/live-cards.js?v=10'), 'index.html should reference live-cards.js?v=10');
     assert.ok(indexHtml.includes('/finance.css?v=7'), 'index.html should reference finance.css?v=7');
     assert.ok(indexHtml.includes('/finance.js?v=20'), 'index.html should reference finance.js?v=20');
     assert.ok(indexHtml.includes('/ios-themes.css?v=18'), 'index.html should reference ios-themes.css?v=18');
     assert.ok(indexHtml.includes('/app.js?v=84'), 'index.html should reference app.js?v=84');
 
     const swJs = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
-    assert.ok(swJs.includes("CACHE_NAME = 'atom-v123'"), 'sw.js should bump CACHE_NAME to atom-v123');
+    assert.ok(swJs.includes("CACHE_NAME = 'atom-v124'"), 'sw.js should bump CACHE_NAME to atom-v124');
     assert.ok(swJs.includes("'/assets/astro-daozai.png'"), 'sw.js should precache /assets/astro-daozai.png');
 });
 

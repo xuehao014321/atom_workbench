@@ -20,6 +20,7 @@ const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 8 });
 const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 8 });
 
 const INVALID_DETAIL_PLACEHOLDER_RE = /^(?:无|暂无|未知|不详|待定|待公布|未公布|未分配|待分配|未选座|待选座|未值机|待值机|未出|暂未公布|暂未分配|暂无信息|暂缺|没有|空|none|null|n\/a|na|tbd|unknown|nil|—+|--*|-+|\/+)$/i;
+const GENERIC_STORE_LABEL_RE = /^(?:自提门店|取餐门店|当前门店|选择门店|下单门店|附近门店|全部门店|门店地址|门店信息|门店详情|堂食门店|外带门店|外送门店|所在门店|餐厅|门店|取件通知|到件通知)$/i;
 const CLOCK_TIME_RE = /^\d{1,2}:\d{2}(?::\d{2})?$/;
 
 function cleanDetailToken(val, maxLen = 64) {
@@ -36,20 +37,22 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
     }
   }
 
+  const cleanHm = v => {
+    const s = cleanDetailToken(v, 10);
+    return /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(s) ? `${s.split(':')[0].padStart(2, '0')}:${s.split(':')[1]}` : '';
+  };
+
   if (kind === 'flight') {
     const cleanAirport = v => {
       const s = cleanDetailToken(v, 32);
       if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发地|目的地|始发|终到)$/.test(s)) return '';
       return s;
     };
-    const cleanHm = v => {
-      const s = cleanDetailToken(v, 10);
-      return /^\d{1,2}:\d{2}$/.test(s) ? s : '';
-    };
     src.from_airport = cleanAirport(src.from_airport);
     src.to_airport = cleanAirport(src.to_airport);
     src.depart_time = cleanHm(src.depart_time);
     src.arrive_time = cleanHm(src.arrive_time);
+    if ('boarding_time' in src) src.boarding_time = cleanHm(src.boarding_time);
     const gate = cleanDetailToken(src.boarding_gate, 14).toUpperCase();
     src.boarding_gate = (gate && !CLOCK_TIME_RE.test(gate) && /^[A-Z0-9][A-Z0-9,\s-]{0,11}$/.test(gate)) ? gate : '';
     const counter = cleanDetailToken(src.checkin_counter, 16).toUpperCase();
@@ -58,6 +61,14 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
     src.seat = (seat && !CLOCK_TIME_RE.test(seat) && /^\d{1,2}[A-Z]$/.test(seat)) ? seat : '';
     const ref = cleanDetailToken(src.booking_ref, 20).toUpperCase();
     src.booking_ref = (ref && !CLOCK_TIME_RE.test(ref) && /^[A-Z0-9-]{4,18}$/.test(ref)) ? ref : '';
+    if ('baggage_carousel' in src) {
+      const bag = cleanDetailToken(src.baggage_carousel, 14).toUpperCase();
+      src.baggage_carousel = (bag && !CLOCK_TIME_RE.test(bag) && /^[A-Z0-9-]{1,12}$/.test(bag)) ? bag : '';
+    }
+    if ('cabin_class' in src) {
+      const cab = cleanDetailToken(src.cabin_class, 20);
+      src.cabin_class = (cab && !CLOCK_TIME_RE.test(cab)) ? cab : '';
+    }
   } else if (kind === 'train') {
     const cleanSt = v => {
       const s = cleanDetailToken(v, 24);
@@ -66,19 +77,73 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
     };
     src.from_station = cleanSt(src.from_station);
     src.to_station = cleanSt(src.to_station);
+    if ('depart_time' in src) src.depart_time = cleanHm(src.depart_time);
+    if ('arrive_time' in src) src.arrive_time = cleanHm(src.arrive_time);
     const gate = cleanDetailToken(src.check_in_gate, 14).toUpperCase();
     src.check_in_gate = (gate && !CLOCK_TIME_RE.test(gate) && /^[A-Z0-9][A-Z0-9,\s-]{0,11}$/.test(gate)) ? gate : '';
     const seat = cleanDetailToken(src.seat, 14);
     src.seat = (seat && !CLOCK_TIME_RE.test(seat) && /^\d{1,3}[A-Za-z]?(?:上铺|中铺|下铺|号)?$/.test(seat)) ? seat.toUpperCase() : '';
+    if ('waiting_room' in src) {
+      const wr = cleanDetailToken(src.waiting_room, 24);
+      src.waiting_room = (wr && !CLOCK_TIME_RE.test(wr)) ? wr : '';
+    }
+    if ('platform_track' in src) {
+      const pt = cleanDetailToken(src.platform_track, 20);
+      src.platform_track = (pt && !CLOCK_TIME_RE.test(pt)) ? pt : '';
+    }
+    if ('booking_ref' in src) {
+      const ref = cleanDetailToken(src.booking_ref, 20).toUpperCase();
+      src.booking_ref = (ref && !CLOCK_TIME_RE.test(ref) && /^[A-Z0-9-]{4,18}$/.test(ref)) ? ref : '';
+    }
   } else if (kind === 'parcel') {
     const code = cleanDetailToken(src.pickup_code, 32).toUpperCase();
     const cab = cleanDetailToken(src.cabinet_info, 32);
     src.cabinet_info = (cab && !CLOCK_TIME_RE.test(cab) && cab.toUpperCase() !== code) ? cab : '';
     const loc = cleanDetailToken(src.location, 64);
     src.location = (loc && !CLOCK_TIME_RE.test(loc) && loc !== cleanDetailToken(src.station_name, 64)) ? loc : '';
+    if ('pickup_status' in src) {
+      const ps = cleanDetailToken(src.pickup_status, 20);
+      src.pickup_status = (ps && !CLOCK_TIME_RE.test(ps)) ? ps : '';
+    }
+    if ('package_count' in src) {
+      const n = Number(src.package_count);
+      src.package_count = (Number.isInteger(n) && n > 0 && n <= 99) ? n : null;
+    }
   } else if (kind === 'food' || kind === 'queue' || kind === 'ticket' || kind === 'medicine') {
-    for (const key of ['pickup_spot', 'items', 'hall', 'seat', 'venue', 'dosage', 'timing_note', 'location']) {
+    for (const key of ['pickup_spot', 'items', 'hall', 'seat', 'venue', 'dosage', 'timing_note', 'location', 'waiting_room', 'status_text', 'usage_rules', 'entry_status', 'voucher_status']) {
       if (typeof src[key] === 'string' && CLOCK_TIME_RE.test(src[key])) src[key] = '';
+    }
+    if (kind === 'food') {
+      if (typeof src.store_name === 'string' && (GENERIC_STORE_LABEL_RE.test(src.store_name) || CLOCK_TIME_RE.test(src.store_name))) {
+        src.store_name = '';
+      }
+      if ('estimated_pickup_time' in src) src.estimated_pickup_time = cleanHm(src.estimated_pickup_time);
+      if ('item_count' in src) {
+        const n = Number(src.item_count);
+        src.item_count = (Number.isInteger(n) && n > 0 && n <= 99) ? n : null;
+      }
+    }
+    if (kind === 'queue') {
+      if (typeof src.restaurant === 'string' && GENERIC_STORE_LABEL_RE.test(src.restaurant)) {
+        src.restaurant = '';
+      }
+      if ('current_calling_no' in src) {
+        const cno = cleanDetailToken(src.current_calling_no, 20).toUpperCase();
+        src.current_calling_no = (cno && !CLOCK_TIME_RE.test(cno) && /^[A-Z]?\d{1,5}$/.test(cno)) ? cno : '';
+      }
+      if ('queue_status' in src && !['waiting', 'near', 'calling', 'passed', 'unknown'].includes(src.queue_status)) {
+        src.queue_status = 'unknown';
+      }
+    }
+    if (kind === 'ticket') {
+      if ('end_time' in src) src.end_time = cleanHm(src.end_time);
+      if ('start_time' in src) src.start_time = cleanHm(src.start_time);
+      for (const cntKey of ['ticket_count', 'remaining_count']) {
+        if (cntKey in src) {
+          const n = Number(src[cntKey]);
+          src[cntKey] = (Number.isInteger(n) && n >= 0 && n <= 99) ? n : null;
+        }
+      }
     }
     for (const numKey of ['cups_ahead', 'tables_ahead', 'wait_minutes']) {
       if (src[numKey] !== undefined && src[numKey] !== null && src[numKey] !== '') {
@@ -463,6 +528,10 @@ function parseParcelText(text, options = {}) {
 
   const tailMatch = bodyText.match(/尾号\s*[:：]?\s*(\d{4})/);
   const trackingTail = tailMatch ? tailMatch[1] : '';
+  const parcelStatusM = bodyText.match(/(已滞留|超期未取|待取件|待领取|已入柜|已放驿站|已到达|已签收)/);
+  const pickupStatus = parcelStatusM ? parcelStatusM[1] : (pickupCode ? '待取件' : '');
+  const pkgCountM = bodyText.match(/(?:共\s*(\d{1,2})\s*个?包裹|(\d{1,2})\s*件待取)/);
+  const packageCount = pkgCountM ? Number(pkgCountM[1] || pkgCountM[2]) : null;
   const platform = detectParcelPlatform(bodyText, options);
   const urls = extractUrls(bodyText);
 
@@ -477,7 +546,7 @@ function parseParcelText(text, options = {}) {
     title: cleanStr(title, 64),
     subtitle: cleanStr(subtitleParts.join(' · '), 120),
     primary_code: cleanStr(pickupCode, 32),
-    badge_text: cleanStr(cabinetInfo || (courier ? `${courier}待取` : '待取件'), 32),
+    badge_text: cleanStr(cabinetInfo || (courier ? `${courier}待取` : (pickupStatus || '待取件')), 32),
     urgent: false,
     event_time: null,
     end_time: null,
@@ -487,10 +556,12 @@ function parseParcelText(text, options = {}) {
     details: {
       pickup_code: pickupCode,
       station_name: stationName || '快递驿站',
+      pickup_status: pickupStatus,
       location: location || '',
       cabinet_info: cabinetInfo || '',
       courier: courier || '',
       tracking_tail: trackingTail,
+      package_count: packageCount,
       platform
     },
     track_url: urls[0] || '',
@@ -525,17 +596,27 @@ function detectQueuePlatform(text, options = {}) {
 }
 
 function parseQueueText(text, options = {}) {
-  const queueTrigger = /(餐厅排队|排队叫号|等位|大众点评.*?(?:排|桌|号)|美味不用等|前面(?:还有)?\s*\d+\s*桌|前方(?:还有)?\s*\d+\s*桌|还需等待.*?\d+\s*桌|(?:小桌|中桌|大桌|包厢)\s*[A-Za-z]?\d{1,5}|排号\s*[A-Za-z]?\d{1,5}.*?(?:桌|火锅|烤肉|餐厅|请前往))/i;
+  const queueTrigger = /(餐厅排队|排队叫号|等位|大众点评.*?(?:排|桌|号)|美味不用等|前面(?:还有)?\s*\d+\s*桌|前方(?:还有)?\s*\d+\s*桌|还需等待.*?\d+\s*桌|(?:小桌|中桌|大桌|包厢)\s*[A-Za-z]?\d{1,5}|(?:我的)?排号[：:\s]*[A-Za-z]?\d{1,5}.*?(?:桌|火锅|烤肉|餐厅|请前往))/i;
   if (!queueTrigger.test(text)) return null;
 
   const bodyText = stripLeadingStatusBarLines(text);
   const bodyLines = bodyText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
+  // 1) 严格区分「当前叫号/当前排号」与「我的排队号」
+  const callingNoMatch = bodyText.match(/(?:当前叫号|当前排号|正在叫号|已叫至|叫号至)[：:\s为是]*([A-Za-z]?\d{1,5})/);
+  const currentCallingNo = callingNoMatch ? callingNoMatch[1].trim().toUpperCase() : '';
+
   let queueNo = '';
-  const qNoMatch = bodyText.match(/(?:排号|排队号|等位号|当前排号|取号(?:成功)?[：:\s]*|号码)[：:\s为是]*([A-Za-z]?\d{1,5})/)
-    || bodyText.match(/(?:^|\n)\s*([A-Za-z]?\d{1,5})\s*\n+\s*(?:排号|排队号|等位号|当前排号)/)
-    || bodyText.match(/(?:小桌|中桌|大桌|卡座)[：:\s]*([A-Za-z]?\d{1,5})/);
-  if (qNoMatch) queueNo = qNoMatch[1].trim().toUpperCase();
+  const myQueueMatch = bodyText.match(/(?:我的排队号|我的排号|您的排队号|您的排号|本人排号|取号号码|我排的号)[：:\s为是]*([A-Za-z]?\d{1,5})/);
+  if (myQueueMatch) {
+    queueNo = myQueueMatch[1].trim().toUpperCase();
+  } else {
+    const queueScanText = bodyText.replace(/(?:当前叫号|当前排号|正在叫号|已叫至|叫号至)[：:\s为是]*[A-Za-z]?\d{1,5}/g, ' ');
+    const qNoMatch = queueScanText.match(/(?:排号|排队号|等位号|取号(?:成功)?[：:\s]*|号码)[：:\s为是]*([A-Za-z]?\d{1,5})/)
+      || queueScanText.match(/(?:^|\n)\s*([A-Za-z]?\d{1,5})\s*\n+\s*(?:排号|排队号|等位号)/)
+      || queueScanText.match(/(?:小桌|中桌|大桌|卡座)[：:\s]*([A-Za-z]?\d{1,5})/);
+    if (qNoMatch) queueNo = qNoMatch[1].trim().toUpperCase();
+  }
 
   const tablesMatch = bodyText.match(/(?:前方|前面|前面还有|前方还有|还有|等待)\s*(\d{1,3})\s*桌/);
   const tablesAhead = tablesMatch ? Number(tablesMatch[1]) : null;
@@ -543,8 +624,17 @@ function parseQueueText(text, options = {}) {
   const waitMatch = bodyText.match(/(?:预计等待|预计还需|约需|预计)\s*(\d{1,3})\s*(?:分钟|min)/i);
   const waitMinutes = waitMatch ? Number(waitMatch[1]) : null;
 
-  const calling = /(已叫号|请就餐|请前往就餐|请立即前往|过号)/.test(bodyText);
-  const queueStatus = calling ? 'calling' : (tablesAhead !== null && tablesAhead <= 3 ? 'near' : 'waiting');
+  // 2) 剥离「过号请重新取号」等说明性提示语后再判定真实状态
+  const statusScanText = bodyText.replace(/(?:若|如)?过号(?:请重新取号|请重取|作废|顺延|需重排|需重新取号|不补|重新排号|失效)[^\n，,。；;]*/g, ' ');
+  const calling = /(?:已叫号|请就餐|请前往就餐|请立即前往|到号啦|请入场就餐)/.test(statusScanText);
+  const passed = /(?:您已过号|已过号|排队已过号)/.test(statusScanText);
+  const queueStatus = calling
+    ? 'calling'
+    : (passed
+      ? 'passed'
+      : ((tablesAhead !== null && tablesAhead <= 3)
+        ? 'near'
+        : ((tablesAhead !== null || queueNo) ? 'waiting' : 'unknown')));
 
   const tableTypeMatch = bodyText.match(/(小桌|中桌|大桌|双人桌|四人桌|包厢|吧台)/);
   const tableType = tableTypeMatch ? tableTypeMatch[1] : '';
@@ -555,7 +645,7 @@ function parseQueueText(text, options = {}) {
     location = locExplicit[1].trim();
   } else {
     for (const line of bodyLines) {
-      if (/(?:前方|前面|预计等待|排号|排队号|取号|过号|取消排队|刷新进度|大众点评排队|美味不用等|温馨提示|桌)/.test(line)) continue;
+      if (/(?:前方|前面|预计等待|排号|排队号|当前叫号|取号|过号|取消排队|刷新进度|大众点评排队|美味不用等|温馨提示|桌)/.test(line)) continue;
       if (/(?:店\)|店）)$/.test(line) && !/(?:\d+\s*(?:楼|层|F)\b|路\d*号|街\d*号|大道|号铺)/i.test(line)) continue;
       if (/(?:[BLF负]?\d{1,2}\s*(?:楼|层|F)\b|(?:一|二|三|四|五|六|七|八|九|十|负一|负二)(?:楼|层)|号铺|号商铺|购物中心|商业广场|万象城|万象天地|万达广场|大悦城|来福士|海岸城|天街|银泰|吾悦广场|凯德|太古里|太古汇|合生汇|悦汇城|IFS|SKP|大厦|路\d+号|大道\d+号|街\d+号)/i.test(line)) {
         location = line.replace(/^[📍地址位置：:\s]+/, '').trim();
@@ -566,15 +656,16 @@ function parseQueueText(text, options = {}) {
 
   let restaurant = '';
   const restPatterns = [
-    /(?:大众点评排队|美味不用等|海底捞|排队成功|等位成功)[】\]：\s]*([^\n，,。；;]{2,28}?(?:\([^)）]{1,18}\))?)(?=\s*(?:排号|排队|等位|取号|小桌|中桌|大桌|前方))/,
-    /^([^\n【\[，,]{2,26}(?:\([^)）]{1,18}\))?)\s*(?:排号|排队|等位|取号)/,
-    /(?:门店|餐厅|店铺)[：:\s]*([^\n，,。]{2,30})/
+    /(?:大众点评排队|美味不用等|排队成功|等位成功)[】\]：\s]*([^\n，,。；;]{2,28}?(?:\([^)）]{1,18}\)|（[^）]{1,18}）)?)(?=\s*(?:排号|排队|等位|取号|小桌|中桌|大桌|前方|当前))/,
+    /(?:门店|餐厅|店铺)[：:\s]*([^\n，,。]{2,30})/,
+    /^([^\n【\[，,]{2,28}(?:\([^)）]{1,18}\)|（[^）]{1,18}）)?)\s*(?:排号|排队|等位|取号)/
   ];
+  const badRestRe = /^(?:大众点评|美味不用等|排号|排队|等位|取号|排队取号|线上取号|在线排号|餐厅排队|餐厅|门店|店铺|排队详情|取号详情|等位详情|我的排队|当前排号|当前叫号|我的排队号)$/;
   for (const re of restPatterns) {
     const m = bodyText.match(re);
     if (m && m[1]) {
-      const cand = m[1].replace(/^【.*?】/, '').replace(/^(?:您的|您已|在)\s*/, '').trim();
-      if (cand && !/^(?:大众点评|美味不用等|排号|排队|等位|取号|排队取号|线上取号|在线排号|餐厅排队|排队详情|取号详情|等位详情|我的排队)$/.test(cand)) {
+      const cand = m[1].replace(/^【.*?】/, '').replace(/^(?:您的|您已|在)\s*/, '').replace(/（/g, '(').replace(/）/g, ')').trim();
+      if (cand && !badRestRe.test(cand)) {
         restaurant = cand;
         break;
       }
@@ -583,11 +674,11 @@ function parseQueueText(text, options = {}) {
 
   if (!restaurant) {
     for (const line of bodyLines.slice(0, 6)) {
-      if (/^(?:排号|排队号|等位号|当前排号|前方|前面|预计等待|当前叫号)/.test(line)) break;
+      if (/^(?:我的排队号|我的排号|排号|排队号|等位号|当前排号|当前叫号|前方|前面|预计等待)/.test(line)) break;
       if (location && line === location) continue;
       if (/https?:\/\//i.test(line)) continue;
       if (/^[A-Za-z]?\d{1,5}$/.test(line) || /^\d{1,2}:\d{2}(?:\s+.*)?$/.test(line)) continue;
-      if (/^(?:返回|关闭|分享|更多|排队详情|取号详情|等位详情|我的排队|排队取号|线上取号|在线排号|取号成功|排队成功|等位成功|排队中|等位中|叫号中|已叫号|取消排队|刷新进度|刷新|大众点评|大众点评排队|美味不用等|美团|美团排队|微信|小程序|订单详情|门店详情)$/i.test(line)) continue;
+      if (/^(?:返回|关闭|分享|更多|排队详情|取号详情|等位详情|我的排队|排队取号|线上取号|在线排号|餐厅排队|取号成功|排队成功|等位成功|排队中|等位中|叫号中|已叫号|取消排队|刷新进度|刷新|大众点评|大众点评排队|美味不用等|美团|美团排队|微信|小程序|订单详情|门店详情)$/i.test(line)) continue;
       if (/^(?:小桌|中桌|大桌|双人桌|四人桌|包厢|吧台)\b/.test(line)) continue;
       if (/(?:前方|前面|预计等待|约需|\d+\s*桌|\d+\s*分钟|温馨提示|请提前|关注公众号|过号)/.test(line)) continue;
       const cleaned = line
@@ -595,23 +686,33 @@ function parseQueueText(text, options = {}) {
         .replace(/\s*\d+(?:\.\d+)?\s*(?:km|m|公里|米)$/i, '')
         .replace(/（/g, '(').replace(/）/g, ')')
         .trim();
-      if (cleaned && cleaned.length >= 2 && cleaned.length <= 32) {
+      if (cleaned && cleaned.length >= 2 && cleaned.length <= 32 && !badRestRe.test(cleaned)) {
         restaurant = cleaned;
         break;
       }
     }
   }
 
-  const hasRealRestaurant = Boolean(restaurant && restaurant !== '餐厅排队');
+  const hasRealRestaurant = Boolean(restaurant && restaurant !== '餐厅排队' && !badRestRe.test(restaurant));
   if (!restaurant) restaurant = options.app && !/^(?:微信|短信|ocr|shortcut|manual|notification)$/i.test(options.app) ? options.app : '餐厅排队';
 
   const platform = detectQueuePlatform(bodyText, options);
   const urls = extractUrls(bodyText);
   const trackUrl = urls.find(u => /dianping|mwee|meituan|haidilao|queue|wait/i.test(u)) || urls[0] || '';
   const urgent = queueStatus === 'calling' || (tablesAhead !== null && tablesAhead <= 3);
-  const badge = queueStatus === 'calling' ? '请就餐' : (tablesAhead !== null ? `前方 ${tablesAhead} 桌` : '排队中');
-  const subParts = [tableType, tablesAhead !== null ? `前方 ${tablesAhead} 桌` : '', waitMinutes !== null ? `约 ${waitMinutes} 分钟` : '', location].filter(Boolean);
-  const confidence = !hasRealRestaurant ? 0.65 : (queueNo || tablesAhead !== null ? 0.9 : 0.78);
+  const badge = queueStatus === 'calling'
+    ? '请就餐'
+    : (queueStatus === 'passed'
+      ? '已过号'
+      : (tablesAhead !== null ? `前方 ${tablesAhead} 桌` : (queueStatus === 'unknown' ? '状态待核对' : '排队中')));
+  const subParts = [
+    tableType,
+    tablesAhead !== null ? `前方 ${tablesAhead} 桌` : '',
+    currentCallingNo ? `当前叫号 ${currentCallingNo}` : '',
+    waitMinutes !== null ? `约 ${waitMinutes} 分钟` : '',
+    location
+  ].filter(Boolean);
+  const confidence = !hasRealRestaurant ? 0.65 : (queueNo && (tablesAhead !== null || currentCallingNo) ? 0.9 : 0.78);
 
   return {
     kind: 'queue',
@@ -628,6 +729,7 @@ function parseQueueText(text, options = {}) {
     details: {
       restaurant,
       queue_no: queueNo,
+      current_calling_no: currentCallingNo,
       table_type: tableType,
       tables_ahead: tablesAhead,
       wait_minutes: waitMinutes,
@@ -672,19 +774,43 @@ function parseFoodText(text, options = {}) {
   const cupsAhead = cupsMatch ? Number(cupsMatch[1]) : null;
   const waitMatch = bodyText.match(/(?:预计等待|约需|预计)\s*(\d{1,3})\s*(?:分钟|min)/i);
   const waitMinutes = waitMatch ? Number(waitMatch[1]) : null;
+  const hasQrHint = /(?:二维码|扫码取餐|扫码取茶|取餐二维码|核销二维码)/.test(bodyText);
 
-  if (!pickupCode && cupsAhead === null) return null;
+  if (!pickupCode && cupsAhead === null && !hasQrHint) return null;
 
   let brand = '';
   let storeName = '';
-  const brandStoreMatch = bodyText.match(new RegExp(`(${KNOWN_FOOD_BRANDS.source}(?:\\([^)）\\n]{1,24}\\)|（[^）\\n]{1,24}）|\\s*[\\u4e00-\\u9fa5A-Za-z0-9]{1,12}店)?)`, 'i'));
+  const brandStoreMatch = bodyText.match(new RegExp(`(${KNOWN_FOOD_BRANDS.source}(?:\\([^)）\\n]{1,24}\\)|（[^）\\n]{1,24}）|[ \\t]*[\\u4e00-\\u9fa5A-Za-z0-9]{1,12}店)?)`, 'i'));
   if (brandStoreMatch) {
-    brand = brandStoreMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim();
+    brand = brandStoreMatch[1]
+      .replace(/（/g, '(')
+      .replace(/）/g, ')')
+      .replace(/[ \t]+(?:自提门店|取餐门店|当前门店|选择门店|下单门店|门店地址|门店信息|门店详情)$/, '')
+      .trim();
   }
-  const separateStoreMatch = bodyText.match(/([\u4e00-\u9fa5A-Za-z0-9()（）]{2,20}(?:门店|分店|广场店|天街店|万达店|中心店|城店|路店|街店|店))/);
-  if (separateStoreMatch) {
-    storeName = separateStoreMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim();
-    if (brand && !brand.includes('店') && !brand.includes('(') && !storeName.startsWith(brand)) {
+
+  // 先跳过“自提门店 / 取餐门店”等 UI 标签，精准抓出真实分店名
+  for (let i = 0; i < bodyLines.length; i++) {
+    if (GENERIC_STORE_LABEL_RE.test(bodyLines[i]) && i + 1 < bodyLines.length) {
+      const nextCand = bodyLines[i + 1].replace(/（/g, '(').replace(/）/g, ')').trim();
+      if (nextCand && !GENERIC_STORE_LABEL_RE.test(nextCand) && !/^(?:预计|取餐码|取茶码|制作中|已出餐|请取餐|订单|共\d)/.test(nextCand) && nextCand.length >= 2 && nextCand.length <= 28) {
+        storeName = nextCand;
+        break;
+      }
+    }
+  }
+  if (!storeName) {
+    for (const sm of bodyText.matchAll(/([\u4e00-\u9fa5A-Za-z0-9()（）]{2,22}(?:分店|广场店|天街店|万达店|中心店|城店|路店|街店|厦店|站店|园店|店|门店))/g)) {
+      const cand = sm[1].replace(/（/g, '(').replace(/）/g, ')').trim();
+      if (!GENERIC_STORE_LABEL_RE.test(cand) && cand.length >= 2) {
+        storeName = cand;
+        break;
+      }
+    }
+  }
+
+  if (storeName) {
+    if (brand && !brand.includes('(') && !storeName.startsWith(brand) && !brand.endsWith(storeName)) {
       brand = `${brand}(${storeName})`;
     } else if (!brand) {
       brand = storeName;
@@ -697,6 +823,7 @@ function parseFoodText(text, options = {}) {
   if (!brand) {
     for (const line of bodyLines.slice(0, 5)) {
       if (pickupCode && line.toUpperCase() === pickupCode) continue;
+      if (GENERIC_STORE_LABEL_RE.test(line)) continue;
       if (/^(?:取餐码|取茶码|取杯码|取餐号|取茶号|制作中|已出餐|请取餐|请取茶|待取餐|订单详情|查看详情|微信|小程序|返回|关闭)$/i.test(line)) continue;
       if (/^(?:前方|前面|预计|实付|[¥￥]|#?[A-Za-z]?\d{1,5}$)/.test(line)) continue;
       const cand = line.replace(/^【.*?】\s*/, '').replace(/（/g, '(').replace(/）/g, ')').trim();
@@ -709,6 +836,20 @@ function parseFoodText(text, options = {}) {
   const hasRealBrand = Boolean(brand && brand !== '餐饮取餐');
   if (!brand) brand = '餐饮取餐';
 
+  const estTimeM = bodyText.match(/(?:预计|大约|约)\s*([01]?\d|2[0-3]):([0-5]\d)\s*(?:可取|取餐|取茶|出餐|完成)?/)
+    || bodyText.match(/(?:预计取餐|预计出餐|取餐时间|可取时间)[：:\s]*([01]?\d|2[0-3]):([0-5]\d)/);
+  const estimatedPickupTime = estTimeM ? `${estTimeM[1].padStart(2, '0')}:${estTimeM[2]}` : '';
+
+  const statusTextM = bodyText.match(/(已出餐|制作完成|已备齐|请取餐|请取茶|待取餐|正在制作|制作中|待制作|已接单)/);
+  const statusText = statusTextM ? statusTextM[1] : '';
+
+  const itemCntM = bodyText.match(/(?:共\s*(\d{1,2})\s*[杯件份]|x\s*(\d{1,2})\b)/i);
+  const itemCount = itemCntM ? Number(itemCntM[1] || itemCntM[2]) : null;
+
+  const orderNoM = bodyText.match(/(?:订单编号|订单号|单号)[：:\s]*([A-Za-z0-9-]{6,28})/);
+  const orderNo = orderNoM ? orderNoM[1].trim() : '';
+  const codeType = (!pickupCode && hasQrHint) ? 'qrcode' : 'code';
+
   let items = '';
   const itemMatch = bodyText.match(/(?:商品|餐品|饮品|点单内容|已点|内容)[：:\s]*([^\n，,；;]{2,48})/);
   if (itemMatch) {
@@ -719,26 +860,34 @@ function parseFoodText(text, options = {}) {
   }
 
   let pickupSpot = '';
-  const spotMatch = bodyText.match(/(外卖柜\s*[A-Za-z0-9-]*\d*号?格?|自取台|取餐台|取茶台|取茶区|取餐口|吧台自取|\d+号柜)/);
+  const spotMatch = bodyText.match(/(外卖柜\s*[A-Za-z0-9-]*\d*号?格?|自取台|取餐台|取茶台|取茶区|取餐口|取餐柜|吧台自取|\d+号柜)/);
   if (spotMatch) pickupSpot = spotMatch[1].replace(/\s+/g, '');
 
-  const ready = /(请取餐|请取茶|制作完成|已出餐|待取餐|已放入外卖柜|已做好|可取餐|可取茶)/.test(bodyText);
+  const ready = /(请取餐|请取茶|制作完成|已出餐|待取餐|已放入外卖柜|已做好|可取餐|可取茶|已备齐)/.test(bodyText);
   const foodStatus = ready ? 'ready' : (cupsAhead !== null && cupsAhead <= 2 ? 'near' : 'preparing');
   const urgent = foodStatus === 'ready' || (cupsAhead !== null && cupsAhead <= 2);
-  const badge = foodStatus === 'ready' ? '请取餐' : (cupsAhead !== null ? `前方 ${cupsAhead} 杯` : '制作中');
+  const badge = foodStatus === 'ready'
+    ? (statusText || '请取餐')
+    : (estimatedPickupTime ? `${estimatedPickupTime}可取` : (cupsAhead !== null ? `前方 ${cupsAhead} 杯` : (statusText || '制作中')));
   const urls = extractUrls(bodyText);
 
   const cleanBrandRoot = brand.replace(/\(.*\)/, '').trim();
   const explicitFoodApp = options.app && !/^(?:微信|短信|ocr|shortcut|manual|notification)$/i.test(options.app) ? options.app : '';
-  const subParts = [items, pickupSpot, cupsAhead !== null ? `前方 ${cupsAhead} 杯` : '', waitMinutes !== null ? `约 ${waitMinutes} 分钟` : ''].filter(Boolean);
+  const subParts = [
+    estimatedPickupTime ? `预计 ${estimatedPickupTime} 可取` : '',
+    items,
+    pickupSpot,
+    cupsAhead !== null ? `前方 ${cupsAhead} 杯` : '',
+    (!estimatedPickupTime && waitMinutes !== null) ? `约 ${waitMinutes} 分钟` : ''
+  ].filter(Boolean);
   const confidence = (pickupCode && hasRealBrand) ? 0.92 : 0.65;
 
   return {
     kind: 'food',
     title: cleanStr(brand, 64),
     subtitle: cleanStr(subParts.join(' · ') || '取餐待领取', 120),
-    primary_code: cleanStr(pickupCode || badge, 24),
-    badge_text: badge,
+    primary_code: cleanStr(pickupCode || (codeType === 'qrcode' ? '扫码取餐' : badge), 24),
+    badge_text: cleanStr(badge, 32),
     urgent,
     event_time: null,
     end_time: null,
@@ -749,15 +898,20 @@ function parseFoodText(text, options = {}) {
       brand,
       store_name: storeName,
       pickup_code: pickupCode,
+      code_type: codeType,
+      estimated_pickup_time: estimatedPickupTime,
+      status_text: statusText || (foodStatus === 'ready' ? '已出餐' : '制作中'),
       items,
+      item_count: itemCount,
       cups_ahead: cupsAhead,
       wait_minutes: waitMinutes,
       pickup_spot: pickupSpot,
+      order_no: orderNo,
       food_status: foodStatus
     },
     track_url: urls[0] || '',
     deep_link: '',
-    dedupe_key: `food:${cleanBrandRoot}:${pickupCode || 'order'}`,
+    dedupe_key: `food:${cleanBrandRoot}:${pickupCode || orderNo || 'order'}`,
     confidence
   };
 }
@@ -765,7 +919,7 @@ function parseFoodText(text, options = {}) {
 // =========================================================
 // 4. 🚄 火车高铁解析（兼容短信单行与 12306 / 携程多行卡片）
 // =========================================================
-const KNOWN_TRAIN_STATIONS_RE = /(深圳北|广州南|广州东|广州白云|广州|上海虹桥|上海南|上海松江|上海|北京南|北京西|北京丰台|北京朝阳|北京|杭州东|杭州西|杭州|南京南|南京|武汉|汉口|长沙南|长沙|成都东|成都南|重庆北|重庆西|西安北|郑州东|苏州北|无锡东|合肥南|厦门北|福州南|青岛北|济南西|天津西|沈阳北|哈尔滨西|昆明南|贵阳北|南宁东|香港西九龙|宁波|温州南|南昌西|太原南|石家庄|兰州西|[\u4e00-\u9fa5]{2,8}站)/g;
+const KNOWN_TRAIN_STATIONS_RE = /(深圳北|深圳东|深圳|广州南|广州东|广州白云|广州|上海虹桥|上海南|上海松江|上海|北京南|北京西|北京丰台|北京朝阳|北京|杭州东|杭州西|杭州|南京南|南京|武汉|汉口|长沙南|长沙|成都东|成都南|重庆北|重庆西|西安北|郑州东|苏州北|苏州|无锡东|无锡|常州北|常州|南通|扬州东|徐州东|连云港|淮安东|盐城北|盐城|合肥南|合肥|嘉兴南|绍兴北|金华|台州|义乌|宁波|温州南|芜湖|安庆|九江|赣州西|南昌西|厦门北|福州南|泉州|漳州|汕头|潮汕|惠州南|东莞|佛山西|珠海|湛江西|青岛北|济南西|天津西|沈阳北|哈尔滨西|昆明南|贵阳北|南宁东|桂林北|柳州|宜昌东|襄阳东|岳阳东|衡阳东|株洲西|洛阳龙门|开封北|保定东|唐山|秦皇岛|大同南|呼和浩特东|包头|香港西九龙|太原南|石家庄|兰州西|银川|西宁|绵阳|乐山|遵义|大理|丽江|海口东|三亚|[\u4e00-\u9fa5]{2,8}站)/g;
 
 function cleanStationToken(raw) {
   return String(raw || '')
@@ -799,7 +953,7 @@ function parseTrainText(text, options = {}) {
   let departTime = '';
   let arriveTime = '';
 
-  const routeWithTime = cardBlock.match(/([\u4e00-\u9fa5]{2,8}?)(?:站)?\s*(\d{1,2}:\d{2})\s*(?:开|发车|出发)?\s*[-–—~至到→>]+\s*([\u4e00-\u9fa5]{2,8}?)(?:站)?\s*(\d{1,2}:\d{2})?\s*(?:到|到达)?/);
+  const routeWithTime = cardBlock.match(/([\u4e00-\u9fa5]{2,8}?)(?:站)?[ \t]*(\d{1,2}:\d{2})[ \t]*(?:开|发车|出发)?[ \t]*[-–—~至到→>]+[ \t]*([\u4e00-\u9fa5]{2,8})(?:站)?(?:[ \t]*(\d{1,2}:\d{2}))?(?:[ \t]*(?:到达|到))?/);
   if (routeWithTime) {
     fromStation = cleanStationToken(routeWithTime[1]);
     departTime = routeWithTime[2];
@@ -841,16 +995,25 @@ function parseTrainText(text, options = {}) {
     if (!toStation && stations[1]) toStation = stations[1];
   }
 
-  const gateMatch = text.match(/检票口[：:\s为是]*([A-Za-z0-9-]+(?:\s*,\s*[A-Za-z0-9-]+)?)/)
+  const gateMatch = text.match(/检票口(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9-]+(?:\s*,\s*[A-Za-z0-9-]+)?)/)
     || text.match(/([A-Za-z]?\d{1,2}[A-Za-z]?)检票口/);
-  const checkInGate = gateMatch ? gateMatch[1].replace(/\s+/g, '').toUpperCase() : '';
+  const checkInGate = gateMatch ? cleanDetailToken(gateMatch[1].replace(/\s+/g, '').toUpperCase(), 14) : '';
+
+  const waitingRoomM = text.match(/(?:候车室|候车厅|候车区)(?:[：:\s为是]*|\s*\n+\s*)([^\n，,。；;]{2,18})/)
+    || text.match(/([A-Za-z0-9一二三四东西南北F楼层的\s]{1,8}候车(?:室|厅|区))/);
+  const waitingRoom = waitingRoomM ? cleanDetailToken(waitingRoomM[1].replace(/\s+/g, ''), 24) : '';
+
+  const platformTrackM = text.match(/(?:站台|上车点|乘车站台)(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9一二三四东西南北]{1,8}站台?|\d{1,2}号?站台)/)
+    || text.match(/(\d{1,2}\s*号?\s*站台)/);
+  const platformTrack = platformTrackM ? cleanDetailToken(platformTrackM[1].replace(/\s+/g, ''), 20) : '';
 
   let carriage = '';
   let seat = '';
-  const carSeat = text.match(/(\d{1,2})\s*车(?:厢)?\s*(\d{1,3}[A-Za-z]?(?:上铺|中铺|下铺)?)[号座]?(?:\s*(商务座|一等座|二等座|硬座|硬卧|软卧))?/);
+  const carSeat = text.match(/(\d{1,2})\s*车(?:厢)?[\s\n]*(\d{1,3}\s*[A-Za-z]?(?:上铺|中铺|下铺)?)[号座]?(?:\s*(商务座|一等座|二等座|硬座|硬卧|软卧))?/)
+    || text.match(/车厢[：:\s]*(\d{1,2})[\s\S]{0,16}?座位?[：:\s]*(\d{1,3}[A-Za-z]?)/);
   if (carSeat) {
     carriage = `${carSeat[1].padStart(2, '0')}车`;
-    seat = carSeat[2].toUpperCase();
+    seat = carSeat[2].replace(/\s+/g, '').toUpperCase();
   }
   const seatClass = carSeat?.[3] || (text.match(/(商务座|一等座|二等座|硬座|硬卧|软卧|无座)/)?.[1] || '');
 
@@ -884,6 +1047,8 @@ function parseTrainText(text, options = {}) {
     (departTime && arriveTime) ? `${departTime}-${arriveTime}` : (departTime ? `${departTime}发` : ''),
     duration,
     checkInGate ? `检票口 ${checkInGate}` : '',
+    platformTrack,
+    waitingRoom,
     carriage && seat ? `${carriage} ${seat}` : (carriage || seat),
     seatClass,
     passenger ? `乘车人 ${passenger}` : ''
@@ -913,6 +1078,8 @@ function parseTrainText(text, options = {}) {
       arrive_time: arriveTime,
       duration,
       check_in_gate: checkInGate,
+      waiting_room: waitingRoom,
+      platform_track: platformTrack,
       carriage,
       seat,
       seat_class: seatClass,
@@ -1293,11 +1460,18 @@ function parseFlightText(text, options = {}) {
     || cleanedFullText.match(/(已出票|待值机|已值机|正在登机|即将登机|延误)/);
   const ticketStatus = ticketStatusMatch ? ticketStatusMatch[1] : '';
 
-  const gateMatch = cleanedFullText.match(/(?:登机口|Boarding\s*Gate|Gate)[：:\s为是]*([A-Za-z0-9]+)/i);
+  const boardTimeM = cleanedFullText.match(/(?:登机时间|预计登机|开始登机|Boarding(?:\s*Time)?)(?:[：:\s]*|\s*\n+\s*)([01]?\d|2[0-3]):([0-5]\d)/i);
+  const boardingTime = boardTimeM ? `${boardTimeM[1].padStart(2, '0')}:${boardTimeM[2]}` : '';
+
+  const gateMatch = cleanedFullText.match(/(?:登机口|Boarding\s*Gate|Gate)(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9]+)/i);
   const boardingGate = cleanDetailToken(gateMatch ? gateMatch[1].toUpperCase() : '');
-  const counterMatch = cleanedFullText.match(/(?:值机柜台|柜台|Counter)[：:\s为是]*([A-Za-z0-9-]+)/i);
+  const counterMatch = cleanedFullText.match(/(?:值机柜台|柜台|Counter)(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9-]+)/i);
   const checkinCounter = cleanDetailToken(counterMatch ? counterMatch[1].toUpperCase() : '');
-  const seatMatch = cleanedFullText.match(/(?:座位|Seat)[：:\s为是]*(\d{1,2}[A-Za-z])/i);
+  const baggageM = cleanedFullText.match(/(?:行李转盘|行李提取|Baggage(?:\s*Claim)?)(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9-]{1,10})/i);
+  const baggageCarousel = cleanDetailToken(baggageM ? baggageM[1].toUpperCase() : '', 12);
+  const cabinM = cleanedFullText.match(/(头等舱|公务舱|商务舱|超级经济舱|明珠经济舱|高端经济舱|经济舱|Economy|Business|First(?:\s*Class)?)/i);
+  const cabinClass = cabinM ? cabinM[1].trim() : '';
+  const seatMatch = cleanedFullText.match(/(?:座位|Seat)(?:[：:\s为是]*|\s*\n+\s*)(\d{1,2}[A-Za-z])/i);
   const seat = seatMatch ? seatMatch[1].toUpperCase() : '';
 
   const eventTime = buildIsoDateTime(eventDate, departTime);
@@ -1318,10 +1492,13 @@ function parseFlightText(text, options = {}) {
     to_terminal: toTerminal,
     depart_time: departTime,
     arrive_time: arriveTime,
+    boarding_time: boardingTime,
     duration,
     boarding_gate: boardingGate,
     checkin_counter: checkinCounter,
+    baggage_carousel: baggageCarousel,
     seat,
+    cabin_class: cabinClass,
     booking_ref: bookingRef,
     passenger,
     ticket_status: ticketStatus,
@@ -1337,10 +1514,11 @@ function parseFlightText(text, options = {}) {
     details.event_date_label,
     (details.depart_time && details.arrive_time) ? `${details.depart_time}-${details.arrive_time}` : (details.depart_time ? `${details.depart_time}起飞` : ''),
     details.duration,
-    details.booking_ref ? `预订号 ${details.booking_ref}` : '',
     details.boarding_gate ? `登机口 ${details.boarding_gate}` : '',
+    details.boarding_time ? `登机 ${details.boarding_time}` : '',
     details.checkin_counter ? `柜台 ${details.checkin_counter}` : '',
     details.seat ? `座位 ${details.seat}` : '',
+    details.booking_ref ? `预订号 ${details.booking_ref}` : '',
     details.passenger ? `出行人 ${details.passenger}` : ''
   ].filter(Boolean);
 
@@ -1607,6 +1785,17 @@ function parseTicketText(text, options = {}) {
 
   if (!eventName && !venue && !pickupCode) return null;
 
+  const entryStatusM = bodyText.match(/(待观影|待取票|待入场|待检票|已出票|已检票|已入场|入场中)/);
+  const entryStatus = entryStatusM ? entryStatusM[1] : '';
+  const voucherStatusM = bodyText.match(/(待使用|待核销|未使用|已过期|已核销)/);
+  const voucherStatus = voucherStatusM ? voucherStatusM[1] : '';
+  const remCntM = bodyText.match(/(\d{1,2})\s*张可用/);
+  const remainingCount = remCntM ? Number(remCntM[1]) : null;
+  const tktCntM = bodyText.match(/(\d{1,2})\s*张(?!可用)/);
+  const ticketCount = tktCntM ? Number(tktCntM[1]) : remainingCount;
+  const usageRuleTokens = [...new Set((bodyText.match(/(?:免预约|随时退|过期自动退|周一至周日可用|周末通用|节假日可用|仅限堂食|不可叠加|需提前预约|需预约)/g) || []))];
+  const usageRules = usageRuleTokens.slice(0, 3).join(' · ');
+
   const urls = extractUrls(bodyText);
   const title = eventName || venue || (subtype === 'voucher' ? '团购核销券' : '电影演出');
 
@@ -1614,8 +1803,8 @@ function parseTicketText(text, options = {}) {
     const expiresAt = validUntil
       ? `${validUntil}T23:59:59+08:00`
       : addHoursIso(new Date().toISOString(), 30 * 24);
-    const badge = validUntil ? `至 ${validUntil.slice(5)}` : '待核销';
-    const subParts = [venue !== title ? venue : '', validUntil ? `有效期至 ${validUntil}` : '有效期内可用', platform].filter(Boolean);
+    const badge = voucherStatus || (validUntil ? `至 ${validUntil.slice(5)}` : '待核销');
+    const subParts = [venue !== title ? venue : '', validUntil ? `有效期至 ${validUntil}` : '有效期内可用', usageRules, platform].filter(Boolean);
     const confidence = (eventName && (pickupCode || validUntil)) ? 0.91 : 0.68;
     return {
       kind: 'ticket',
@@ -1637,6 +1826,9 @@ function parseTicketText(text, options = {}) {
         seat: '',
         pickup_code: pickupCode,
         valid_until: validUntil || '',
+        voucher_status: voucherStatus || '待核销',
+        usage_rules: usageRules,
+        remaining_count: remainingCount,
         platform,
         event_date: '',
         start_time: ''
@@ -1654,7 +1846,7 @@ function parseTicketText(text, options = {}) {
     endTime = addHoursIso(endTime, 24);
   }
   const expiresAt = endTime ? addHoursIso(endTime, 2) : (eventTime ? addHoursIso(eventTime, 4) : addHoursIso(new Date().toISOString(), 48));
-  const subParts = [venue, hall, seat, startTime ? `${startTime}开场` : ''].filter(Boolean);
+  const subParts = [venue, hall, seat, startTime ? `${startTime}开场` : '', entryStatus].filter(Boolean);
   const confidence = (eventName && (venue || seat || pickupCode)) ? 0.92 : 0.68;
 
   return {
@@ -1662,7 +1854,7 @@ function parseTicketText(text, options = {}) {
     title: cleanStr(title, 64),
     subtitle: cleanStr(subParts.join(' · ') || `${eventDate} 票务`, 120),
     primary_code: cleanStr(pickupCode || seat || startTime || '已出票', 24),
-    badge_text: cleanStr(hall || seat || '演出票', 32),
+    badge_text: cleanStr(entryStatus || hall || seat || '演出票', 32),
     urgent: false,
     event_time: eventTime,
     end_time: endTime,
@@ -1677,10 +1869,13 @@ function parseTicketText(text, options = {}) {
       seat,
       pickup_code: pickupCode,
       valid_until: validUntil || '',
+      entry_status: entryStatus || '待入场',
+      ticket_count: ticketCount,
       platform,
       event_date: eventDate,
       event_date_label: formatShortDateCn(eventDate),
-      start_time: startTime
+      start_time: startTime,
+      end_time: endTimeStr
     },
     track_url: urls[0] || '',
     deep_link: '',
@@ -1756,6 +1951,143 @@ function parseMedicineText(text, options = {}) {
   };
 }
 
+const CARD_FIELD_SCHEMA = {
+  parcel: {
+    priority: ['pickup_code', 'station_name', 'pickup_status'],
+    supplementary: ['cabinet_info', 'location', 'courier', 'package_count', 'tracking_tail', 'platform']
+  },
+  food: {
+    priority: ['pickup_code', 'food_status', 'estimated_pickup_time'],
+    supplementary: ['brand', 'store_name', 'items', 'item_count', 'cups_ahead', 'pickup_spot', 'order_no', 'status_text']
+  },
+  queue: {
+    priority: ['queue_no', 'tables_ahead', 'wait_minutes'],
+    supplementary: ['current_calling_no', 'table_type', 'restaurant', 'queue_status', 'location', 'platform']
+  },
+  train: {
+    priority: ['train_no', 'depart_time', 'check_in_gate'],
+    supplementary: ['from_station', 'to_station', 'arrive_time', 'duration', 'platform_track', 'waiting_room', 'carriage', 'seat', 'seat_class', 'event_date', 'passenger', 'booking_ref', 'ticket_status']
+  },
+  flight: {
+    priority: ['flight_no', 'depart_time', 'boarding_gate'],
+    supplementary: ['boarding_time', 'from_airport', 'from_terminal', 'to_airport', 'to_terminal', 'arrive_time', 'duration', 'checkin_counter', 'seat', 'cabin_class', 'baggage_carousel', 'booking_ref', 'passenger', 'ticket_status']
+  },
+  ticket_show: {
+    priority: ['start_time', 'pickup_code', 'entry_status'],
+    supplementary: ['event_name', 'venue', 'hall', 'seat', 'event_date', 'end_time', 'ticket_count', 'platform']
+  },
+  ticket_voucher: {
+    priority: ['pickup_code', 'valid_until', 'voucher_status'],
+    supplementary: ['event_name', 'venue', 'usage_rules', 'remaining_count', 'platform']
+  },
+  medicine: {
+    priority: ['medicine_name', 'dosage', 'schedule_time'],
+    supplementary: ['timing_note']
+  }
+};
+
+function computeFieldCompleteness(card, rawText = '') {
+  if (!card || typeof card !== 'object') {
+    return { score: 0, missing_core: ['kind'], missing_hinted: [], needs_ai: true };
+  }
+  const kind = card.kind;
+  const d = card.details || {};
+  const text = String(rawText || '');
+  const missingCore = [];
+  const missingHinted = [];
+  let totalChecks = 1;
+
+  if (kind === 'train') {
+    const core = [
+      ['train_no', d.train_no],
+      ['from_station', d.from_station],
+      ['to_station', d.to_station],
+      ['depart_time', d.depart_time],
+      ['arrive_time', d.arrive_time]
+    ];
+    totalChecks = core.length;
+    for (const [k, v] of core) if (!v) missingCore.push(k);
+    if (/检票口/.test(text) && !d.check_in_gate) { totalChecks++; missingHinted.push('check_in_gate'); }
+    if (/(?:\d+\s*车|\d+\s*[A-Za-z](?:上铺|中铺|下铺)?|(?:商务|一等|二等)座|硬[座卧]|软卧)/.test(text) && !(d.carriage && d.seat)) {
+      totalChecks++;
+      missingHinted.push('seat');
+    }
+    if (/(?:站台|上车点)/.test(text) && !d.platform_track) { totalChecks++; missingHinted.push('platform_track'); }
+    if (/(?:候车室|候车厅|候车区)/.test(text) && !d.waiting_room) { totalChecks++; missingHinted.push('waiting_room'); }
+    if (/(?:历时|\d+\s*(?:小时|h)\s*\d*|\d+\s*分钟)/.test(text) && !d.duration) { totalChecks++; missingHinted.push('duration'); }
+    if (/(?:取票号|订单号)/.test(text) && !d.booking_ref) { totalChecks++; missingHinted.push('booking_ref'); }
+  } else if (kind === 'flight') {
+    const core = [
+      ['flight_no', d.flight_no],
+      ['from_airport', d.from_airport],
+      ['to_airport', d.to_airport],
+      ['depart_time', d.depart_time],
+      ['arrive_time', d.arrive_time]
+    ];
+    totalChecks = core.length;
+    for (const [k, v] of core) if (!v) missingCore.push(k);
+    if (/(?:登机口|Gate)/i.test(text) && !d.boarding_gate) { totalChecks++; missingHinted.push('boarding_gate'); }
+    if (/(?:登机时间|预计登机|开始登机|Boarding\s*Time)/i.test(text) && !d.boarding_time) { totalChecks++; missingHinted.push('boarding_time'); }
+    if (/(?:值机柜台|Counter)/i.test(text) && !d.checkin_counter) { totalChecks++; missingHinted.push('checkin_counter'); }
+    if (/(?:座位|Seat)/i.test(text) && !d.seat) { totalChecks++; missingHinted.push('seat'); }
+    if (/(?:预订号|预定号|PNR|Booking\s*Ref)/i.test(text) && !d.booking_ref) { totalChecks++; missingHinted.push('booking_ref'); }
+    if (/(?:行李转盘|行李提取|Baggage)/i.test(text) && !d.baggage_carousel) { totalChecks++; missingHinted.push('baggage_carousel'); }
+  } else if (kind === 'food') {
+    const hasCode = Boolean(d.pickup_code || d.code_type === 'qrcode');
+    const hasBrand = Boolean(d.brand && d.brand !== '餐饮取餐');
+    totalChecks = 2;
+    if (!hasCode) missingCore.push('pickup_code');
+    if (!hasBrand) missingCore.push('brand');
+    const hasPickupClockHint = /(?:预计\s*(?:取餐|出餐|可取)|预计[^\n]{0,8}\d{1,2}:\d{2}|取餐时间|出餐时间|可取时间)/.test(text)
+      || (/(?:预计|可取)/.test(text) && d.wait_minutes === null && !/预计\s*\d+\s*分钟|预计等待/.test(text));
+    if (hasPickupClockHint && !d.estimated_pickup_time) { totalChecks++; missingHinted.push('estimated_pickup_time'); }
+    if (/(?:门店|分店|广场店|中心店|万达|天街|大厦|国金)/.test(text) && !d.store_name) { totalChecks++; missingHinted.push('store_name'); }
+    if (/(?:拿铁|美式|摩卡|轻乳茶|奶茶|果茶|汉堡|套餐|饮品|餐品|商品)/.test(text) && !d.items) { totalChecks++; missingHinted.push('items'); }
+    if (/(?:自取台|取餐台|取茶台|外卖柜|取餐柜|取餐口|号柜)/.test(text) && !d.pickup_spot) { totalChecks++; missingHinted.push('pickup_spot'); }
+  } else if (kind === 'queue') {
+    const hasRest = Boolean(d.restaurant && d.restaurant !== '餐厅排队');
+    totalChecks = 2;
+    if (!hasRest) missingCore.push('restaurant');
+    if (!d.queue_no) missingCore.push('queue_no');
+    if (/(?:当前叫号|当前排号|正在叫号|已叫至)/.test(text) && !d.current_calling_no) { totalChecks++; missingHinted.push('current_calling_no'); }
+    if (/(?:前方|前面).*?\d+\s*桌/.test(text) && d.tables_ahead === null) { totalChecks++; missingHinted.push('tables_ahead'); }
+    if (/(?:小桌|中桌|大桌|包厢|双人桌|四人桌)/.test(text) && !d.table_type) { totalChecks++; missingHinted.push('table_type'); }
+    if (/(?:预计等待|预计还需|约需)/.test(text) && d.wait_minutes === null) { totalChecks++; missingHinted.push('wait_minutes'); }
+    if (/(?:购物中心|万象|万达|海岸城|天街|广场|路\d+号|楼|层)/.test(text) && !d.location) { totalChecks++; missingHinted.push('location'); }
+  } else if (kind === 'parcel') {
+    const hasStation = Boolean(d.station_name && d.station_name !== '快递驿站');
+    totalChecks = 2;
+    if (!d.pickup_code) missingCore.push('pickup_code');
+    if (!hasStation) missingCore.push('station_name');
+    if (/(?:号柜|货架|层|格口|[A-Za-z]\d+格)/.test(text) && !d.cabinet_info) { totalChecks++; missingHinted.push('cabinet_info'); }
+    if (/(?:栋|号楼|小区|门口|路\d*号|街|底商|便利店|东侧|西侧|南侧|北侧)/.test(text) && !d.location) { totalChecks++; missingHinted.push('location'); }
+  } else if (kind === 'ticket') {
+    if (d.subtype === 'voucher') {
+      totalChecks = 2;
+      if (!d.event_name) missingCore.push('event_name');
+      if (!d.valid_until && !d.pickup_code) missingCore.push('valid_until');
+      if (/(?:有效期|过期|截止)/.test(text) && !d.valid_until) { totalChecks++; missingHinted.push('valid_until'); }
+      if (/(?:免预约|随时退|堂食|周末|节假日|可用)/.test(text) && !d.usage_rules) { totalChecks++; missingHinted.push('usage_rules'); }
+    } else {
+      totalChecks = 3;
+      if (!d.event_name) missingCore.push('event_name');
+      if (!d.venue) missingCore.push('venue');
+      if (!d.start_time) missingCore.push('start_time');
+      if (/排\s*\d+\s*座/.test(text) && !d.seat) { totalChecks++; missingHinted.push('seat'); }
+      if (/厅/.test(text) && !d.hall) { totalChecks++; missingHinted.push('hall'); }
+    }
+  } else if (kind === 'medicine') {
+    totalChecks = 1;
+    if (!d.medicine_name || d.medicine_name === '按时用药') missingCore.push('medicine_name');
+    if (/(?:粒|片|袋|颗|ml|毫升|滴)/i.test(text) && !d.dosage) { totalChecks++; missingHinted.push('dosage'); }
+  }
+
+  const missingCount = missingCore.length + missingHinted.length;
+  const score = Number(Math.max(0, Math.min(1, (totalChecks - missingCount) / Math.max(1, totalChecks))).toFixed(2));
+  const needs_ai = Number(card.confidence || 0) < 0.75 || missingCore.length > 0 || missingHinted.length > 0;
+  return { score, missing_core: missingCore, missing_hinted: missingHinted, needs_ai };
+}
+
 function parseLiveCardText(rawText, options = {}) {
   const text = String(rawText || '').trim();
   if (!text) return null;
@@ -1779,6 +2111,10 @@ function parseLiveCardText(rawText, options = {}) {
     const res = fn(text, options);
     if (res) {
       res.details = sanitizeCardDetails(res.kind, res.details);
+      const comp = computeFieldCompleteness(res, text);
+      res.completeness = comp.score;
+      res.missing_fields = [...comp.missing_core, ...comp.missing_hinted];
+      res.needs_ai = comp.needs_ai;
       return res;
     }
   }
@@ -1793,17 +2129,17 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   if (!cfg.apiKey && !options.callAI) return null;
 
   const systemPrompt = `你是手机生活通知、截图OCR文本与订单卡片结构化专家。把输入的文字归类为以下 7 种之一，并返回严格纯 JSON（不要 markdown）：
-- parcel（快递）：必须尽可能完整提取 pickup_code（取件码）、station_name（驿站全称）、location（具体地点/楼栋）、cabinet_info（柜号/货架/格口）、courier（快递公司）、platform（如淘宝/拼多多/京东/闲鱼/菜鸟/丰巢）；title 必须填驿站全称（绝不填“取件通知”）；cabinet_info 仅填柜号/货架/格口（若原文没有则填空，绝不把取件码重复填进 cabinet_info）
-- food（餐饮取餐）：提取 brand（品牌门店）、pickup_code（取餐码）、items（饮品/餐品）、cups_ahead（前方杯数整数或null）、pickup_spot（取餐口/外卖柜）
-- queue（餐厅排队）：提取 restaurant（店名）、queue_no（排号）、table_type（桌型）、tables_ahead（前方桌数整数或null）、wait_minutes（预计分钟整数或null）、location（商场楼层或门店地址）、platform（如大众点评/美味不用等/美团）
-- train（高铁火车）：提取 train_no、event_date（YYYY-MM-DD）、from_station、to_station、depart_time（HH:MM）、arrive_time（HH:MM）、check_in_gate（检票口）、carriage、seat
-- flight（航班）：必须同时提取出发地和目的地！包括 flight_no（如HO1601，注意区分字母O与数字0）、airline（如吉祥航空）、event_date（YYYY-MM-DD）、event_date_label（如1月4日 周一）、from_airport、from_terminal、to_airport、to_terminal、depart_time、arrive_time、duration（如5小时40分）、boarding_gate、checkin_counter、seat、booking_ref（预订号/PNR）、passenger（出行人）、ticket_status（如已出票）、platform（如携程/飞猪/航旅纵横）
-- ticket（电影演出及任意平台团购券/代金券）：区分 subtype 为 "show"（有明确开场时间/座位的演出，片名可能没有书名号《》）或 "voucher"（有有效期无固定场次的团购券/消费券）；提取 event_name、venue、hall、seat、pickup_code、valid_until（YYYY-MM-DD或空）、platform（如猫眼/淘票票/大麦/美团/抖音/大众点评）、event_date、start_time（严禁把截图顶部状态栏时间或门店营业时间当成开场时间）
-- medicine（用药）：提取 medicine_name、dosage、timing_note、schedule_time（严禁把截图顶部状态栏时间当成服药时间）
+- parcel（快递）：pickup_code（取件码）、station_name（驿站全称，绝不填“取件通知”）、pickup_status（待取件/已入柜/滞留等）、cabinet_info（仅填柜号/货架/格口，绝不把取件码填进 cabinet_info）、location（具体地点/楼栋）、courier（快递公司）、package_count（包裹数量整数或null）、platform
+- food（餐饮取餐）：pickup_code、food_status("preparing"|"near"|"ready")、status_text（如已出餐/制作中）、estimated_pickup_time（HH:MM或""）、brand、store_name（具体分店名，绝不填“自提门店/取餐门店”）、items、item_count（整数或null）、cups_ahead（整数或null）、pickup_spot（自取台/外卖柜）、order_no、code_type("code"|"qrcode")
+- queue（餐厅排队）：restaurant（店名，保留如“海底捞(某广场店)”）、queue_no（我的排队号，绝不把“当前排号/当前叫号”填成 queue_no）、current_calling_no（当前叫号）、table_type（桌型）、tables_ahead（前方桌数整数或null）、wait_minutes（预计等待分钟整数或null）、queue_status("waiting"|"near"|"calling"|"passed"|"unknown"，绝不把“过号请重新取号”规则提示当成 calling/passed）、location、platform
+- train（高铁火车）：train_no、event_date（YYYY-MM-DD）、event_date_label、from_station、to_station、depart_time（HH:MM）、arrive_time（HH:MM）、duration、check_in_gate（检票口）、waiting_room（候车室）、platform_track（站台/上车点）、carriage（如05车）、seat（如08F）、seat_class（如二等座）、booking_ref、passenger、ticket_status、platform
+- flight（航班）：flight_no（区分字母O与数字0）、airline、event_date、event_date_label、from_airport、from_terminal、to_airport、to_terminal、depart_time、arrive_time、duration、boarding_time（HH:MM 登机时间）、boarding_gate（登机口）、checkin_counter（值机柜台）、baggage_carousel（行李转盘）、seat、cabin_class、booking_ref（预订号/PNR）、passenger、ticket_status、platform
+- ticket（电影演出与团购券）：subtype("show"|"voucher")；show含 event_name（支持无《》片名）、venue、hall、seat、pickup_code、event_date、start_time、end_time、entry_status、ticket_count、platform；voucher含 event_name、venue、pickup_code、valid_until（YYYY-MM-DD或""）、voucher_status、usage_rules、remaining_count、platform（严禁把状态栏时间/营业时间填成开场时间）
+- medicine（用药）：medicine_name、dosage、timing_note、schedule_time（严禁把状态栏时间填成服药时间）
 
 铁律：
-1. 原文没有写明杯数/桌数/等待时间/登机口/值机柜台/座位/检票口时，对应字段必须填 null 或 ""！
-2. 严禁填写“待公布”、“无”、“暂无”、“未知”、“待定”、“未选座”，也严禁把起飞/到达时间（如 09:30）填进 seat、boarding_gate 或 checkin_counter！
+1. 尽可能完整提取原文中真实出现的所有重要字段；原文没有的字段必须填 null 或 ""，严禁臆造或补写不存在的信息！
+2. 严禁填写“待公布”、“无”、“暂无”、“未知”、“待定”、“未选座”，也严禁把起飞/到达时间（如 09:30）填进 seat、boarding_gate、checkin_counter 或 check_in_gate！
 3. 若不属于这7类请返回 {"kind":null}。
 输出格式：{"kind":"parcel|food|queue|train|flight|ticket|medicine|null","title":"","subtitle":"","primary_code":"","badge_text":"","source_app":"","event_date":"YYYY-MM-DD或null","event_time":"HH:MM或null","end_time":"HH:MM或null","details":{}}`;
 
@@ -1824,7 +2160,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   const payload = JSON.stringify({
     model: cfg.model || 'deepseek-chat',
     temperature: 0.05,
-    max_tokens: 360,
+    max_tokens: 560,
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt },
@@ -1953,6 +2289,11 @@ function mergeLocalAndAiCard(local, normalized) {
       mergedDetails[k] = v;
     }
   }
+  // 排队纠错优先采信 AI 区分后的“我的排队号”与“当前叫号”
+  if (local.kind === 'queue' && aiClean.current_calling_no && mergedDetails.queue_no === aiClean.current_calling_no && aiClean.queue_no && aiClean.queue_no !== aiClean.current_calling_no) {
+    mergedDetails.queue_no = aiClean.queue_no;
+    mergedDetails.current_calling_no = aiClean.current_calling_no;
+  }
   const finalDetails = sanitizeCardDetails(local.kind, mergedDetails);
 
   const pickVal = (localVal, aiVal) => {
@@ -1962,8 +2303,9 @@ function mergeLocalAndAiCard(local, normalized) {
   };
 
   let resolvedTitle = pickVal(local.title, normalized.title);
-  const resolvedCode = pickVal(local.primary_code, normalized.primary_code);
+  let resolvedCode = pickVal(local.primary_code, normalized.primary_code);
   let resolvedSubtitle = cleanStr(normalized.subtitle || local.subtitle || '', 120);
+  let resolvedBadge = pickVal(local.badge_text, normalized.badge_text);
 
   if (local.kind === 'flight') {
     const fDisp = finalDetails.from_airport
@@ -1985,17 +2327,68 @@ function mergeLocalAndAiCard(local, normalized) {
         ? `${finalDetails.depart_time}-${finalDetails.arrive_time}`
         : (finalDetails.depart_time ? `${finalDetails.depart_time}起飞` : ''),
       finalDetails.duration,
-      finalDetails.booking_ref ? `预订号 ${finalDetails.booking_ref}` : '',
       finalDetails.boarding_gate ? `登机口 ${finalDetails.boarding_gate}` : '',
+      finalDetails.boarding_time ? `登机 ${finalDetails.boarding_time}` : '',
+      finalDetails.checkin_counter ? `柜台 ${finalDetails.checkin_counter}` : '',
       finalDetails.seat ? `座位 ${finalDetails.seat}` : '',
+      finalDetails.booking_ref ? `预订号 ${finalDetails.booking_ref}` : '',
       finalDetails.passenger ? `出行人 ${finalDetails.passenger}` : ''
     ].filter(Boolean);
     if (flightSub.length) resolvedSubtitle = cleanStr(flightSub.join(' · '), 120);
+  } else if (local.kind === 'train') {
+    if (finalDetails.from_station && finalDetails.to_station) {
+      resolvedTitle = `${finalDetails.train_no || resolvedCode} · ${finalDetails.from_station}→${finalDetails.to_station}`;
+    }
+    if (finalDetails.check_in_gate) {
+      resolvedCode = `检票 ${finalDetails.check_in_gate}`;
+      resolvedBadge = `检票口 ${finalDetails.check_in_gate}`;
+    }
+    const trainSub = [
+      finalDetails.event_date_label,
+      (finalDetails.depart_time && finalDetails.arrive_time)
+        ? `${finalDetails.depart_time}-${finalDetails.arrive_time}`
+        : (finalDetails.depart_time ? `${finalDetails.depart_time}发` : ''),
+      finalDetails.duration,
+      finalDetails.check_in_gate ? `检票口 ${finalDetails.check_in_gate}` : '',
+      finalDetails.platform_track,
+      finalDetails.waiting_room,
+      finalDetails.carriage && finalDetails.seat ? `${finalDetails.carriage} ${finalDetails.seat}` : (finalDetails.carriage || finalDetails.seat),
+      finalDetails.seat_class,
+      finalDetails.passenger ? `乘车人 ${finalDetails.passenger}` : ''
+    ].filter(Boolean);
+    if (trainSub.length) resolvedSubtitle = cleanStr(trainSub.join(' · '), 120);
+  } else if (local.kind === 'food') {
+    if (finalDetails.brand && finalDetails.store_name && !finalDetails.brand.includes(finalDetails.store_name)) {
+      resolvedTitle = `${finalDetails.brand.replace(/\(.*\)/, '').trim()}(${finalDetails.store_name})`;
+    } else if (finalDetails.store_name && !isMeaningfulField(resolvedTitle)) {
+      resolvedTitle = finalDetails.store_name;
+    }
+    if (finalDetails.pickup_code) resolvedCode = finalDetails.pickup_code;
+    const foodSub = [
+      finalDetails.estimated_pickup_time ? `预计 ${finalDetails.estimated_pickup_time} 可取` : '',
+      finalDetails.items,
+      finalDetails.pickup_spot,
+      finalDetails.cups_ahead !== null && finalDetails.cups_ahead !== undefined ? `前方 ${finalDetails.cups_ahead} 杯` : ''
+    ].filter(Boolean);
+    if (foodSub.length) resolvedSubtitle = cleanStr(foodSub.join(' · '), 120);
+    if (finalDetails.estimated_pickup_time && finalDetails.food_status !== 'ready') {
+      resolvedBadge = `${finalDetails.estimated_pickup_time}可取`;
+    }
+  } else if (local.kind === 'queue') {
+    if (isMeaningfulField(finalDetails.restaurant)) resolvedTitle = finalDetails.restaurant;
+    if (finalDetails.queue_no) resolvedCode = finalDetails.queue_no;
+    const qSub = [
+      finalDetails.table_type,
+      finalDetails.tables_ahead !== null && finalDetails.tables_ahead !== undefined ? `前方 ${finalDetails.tables_ahead} 桌` : '',
+      finalDetails.current_calling_no ? `当前叫号 ${finalDetails.current_calling_no}` : '',
+      finalDetails.wait_minutes !== null && finalDetails.wait_minutes !== undefined ? `约 ${finalDetails.wait_minutes} 分钟` : '',
+      finalDetails.location
+    ].filter(Boolean);
+    if (qSub.length) resolvedSubtitle = cleanStr(qSub.join(' · '), 120);
   } else if (local.kind === 'parcel' && resolvedTitle === finalDetails.station_name && (!resolvedSubtitle || resolvedSubtitle === resolvedTitle)) {
     resolvedSubtitle = cleanStr([finalDetails.location, finalDetails.cabinet_info, finalDetails.courier].filter(Boolean).join(' · '), 120);
   }
 
-  const resolvedBadge = pickVal(local.badge_text, normalized.badge_text);
   const resolvedSourceApp = local.source_app || normalized.source_app || finalDetails.platform || '';
 
   let dedupeKey = local.dedupe_key || normalized.dedupe_key;
@@ -2019,13 +2412,14 @@ function mergeLocalAndAiCard(local, normalized) {
     end_time: local.end_time || normalized.end_time,
     details: finalDetails,
     source_app: cleanStr(resolvedSourceApp, 40),
-    dedupe_key: dedupeKey
+    dedupe_key: dedupeKey,
+    needs_ai: false
   };
 }
 
 async function parseLiveCardSmart(rawText, options = {}) {
   const local = parseLiveCardText(rawText, options);
-  if (local && local.confidence >= 0.75 && !options.force_ai) {
+  if (local && local.confidence >= 0.75 && !local.needs_ai && !options.force_ai) {
     return local;
   }
   if ((isTestEnv() && !options.callAI) || options.no_ai) {
@@ -2154,12 +2548,14 @@ function hasPaymentEvidence(rawText, cardHint = null) {
 
 module.exports = {
   CARD_KINDS,
+  CARD_FIELD_SCHEMA,
   KIND_META,
   extractUrls,
   normalizeDateFromText,
   formatShortDateCn,
   stripLeadingStatusBarLines,
   sanitizeCardDetails,
+  computeFieldCompleteness,
   detectParcelPlatform,
   detectQueuePlatform,
   detectFlightPlatform,
@@ -2167,6 +2563,7 @@ module.exports = {
   parseLiveCardText,
   parseLiveCardSmart,
   normalizeAiCard,
+  mergeLocalAndAiCard,
   parseQueueHtmlSnapshot,
   isZeroYuanPayment,
   isCodeLikeAmount,
