@@ -453,29 +453,41 @@
 /* Flighty / 12306 route track */
 .lc-route-track {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(60px, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 4px 0;
 }
 
-.lc-route-stop strong {
-  display: block;
-  font-size: 15px;
+.lc-route-time {
+  font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 24px;
   font-weight: 800;
   color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
 }
 
-.lc-route-stop small {
-  font-size: 11px;
-  color: rgba(246, 247, 251, 0.65);
-  font-variant-numeric: tabular-nums;
+.lc-route-place {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(246, 247, 251, 0.86);
+  margin-top: 2px;
+}
+
+.lc-route-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .lc-route-line {
+  width: 100%;
   position: relative;
   height: 2px;
-  background: linear-gradient(90deg, rgba(56, 189, 248, 0.35), rgba(56, 189, 248, 0.9), rgba(56, 189, 248, 0.35));
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.35), rgba(125, 211, 252, 0.92), rgba(125, 211, 252, 0.35));
   border-radius: 99px;
   display: flex;
   align-items: center;
@@ -486,6 +498,96 @@
   background: #141720;
   padding: 0 6px;
   font-size: 13px;
+}
+
+.lc-route-dur {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+
+.lc-boarding-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: #ffffff;
+}
+
+.lc-boarding-strip span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.lc-boarding-strip small {
+  font-size: 10.5px;
+  color: rgba(246, 247, 251, 0.56);
+}
+
+.lc-boarding-strip b.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  color: #7dd3fc;
+}
+
+.lc-island-route {
+  display: grid;
+  grid-template-columns: auto minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.lc-island-rtime {
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.lc-island-rplace {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(248, 249, 251, 0.84);
+}
+
+.lc-island-rmid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: #7dd3fc;
+}
+
+.lc-island-rmid small {
+  font-size: 10px;
+  color: rgba(248, 249, 251, 0.68);
+}
+
+.lc-item-route {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--atom-glass-strong);
+  border: 1px solid var(--atom-border);
+  font-size: 12px;
+}
+
+.lc-item-route-dur {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--atom-accent);
+  white-space: nowrap;
 }
 
 .lc-metric-trio {

@@ -31,6 +31,13 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
     let routeTo: String
     let departTimeText: String
     let arriveTimeText: String
+    let airline: String
+    let flightNo: String
+    let durationText: String
+    let bookingRef: String
+    let passenger: String
+    let eventDateLabel: String
+    let ticketStatus: String
     let metric1Label: String
     let metric1Value: String
     let metric2Label: String
@@ -46,6 +53,24 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
     var hasFutureCountdown: Bool {
         guard let target = countdownDate else { return false }
         return target.timeIntervalSinceNow > 5 && target.timeIntervalSinceNow < 72 * 3600
+    }
+
+    var hasRoute: Bool {
+        (kind == "flight" || kind == "train") && (!routeFrom.isEmpty || !routeTo.isEmpty)
+    }
+
+    var nonEmptyMetrics: [(label: String, value: String)] {
+        [(metric1Label, metric1Value), (metric2Label, metric2Value), (metric3Label, metric3Value)]
+            .filter { !$0.0.isEmpty && !$0.1.isEmpty && $0.1 != "—" }
+    }
+
+    var compactAppLabel: String {
+        let trimmed = deepLinkLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed == "打开微信小程序" { return "小程序" }
+        if trimmed.hasPrefix("打开"), trimmed.count > 2 {
+            return String(trimmed.dropFirst(2))
+        }
+        return trimmed.isEmpty ? "原App" : trimmed
     }
 
     var isMiniProgramLink: Bool {
@@ -88,7 +113,8 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         case "food": return "餐饮取餐"
         case "queue": return "餐厅排队"
         case "parcel": return isBundle ? "多件快递" : "快递取件"
-        case "movie": return "电影演出"
+        case "ticket": return metric1Label == "平台" ? "团购核销" : "电影演出"
+        case "movie": return "电影票券"
         case "medicine": return "用药提醒"
         case "coupon": return "团购核销"
         case "companion": return "阿童木陪跑"
@@ -103,6 +129,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         case "food": return "cup.and.saucer.fill"
         case "queue": return "fork.knife"
         case "parcel": return "shippingbox.fill"
+        case "ticket": return metric1Label == "平台" ? "qrcode" : "ticket.fill"
         case "movie": return "ticket.fill"
         case "medicine": return "pills.fill"
         case "coupon": return "qrcode"
@@ -118,6 +145,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         case "food": return "#FB923C"
         case "queue": return "#F59E0B"
         case "parcel": return "#34D399"
+        case "ticket": return metric1Label == "平台" ? "#FBBF24" : "#A78BFA"
         case "movie": return "#A78BFA"
         case "medicine": return "#F472B6"
         case "coupon": return "#FBBF24"
@@ -132,9 +160,14 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         var rTo = ""
         var depT = ""
         var arrT = ""
-        var m1L = "", m1V = ""
-        var m2L = "", m2V = ""
-        var m3L = "", m3V = ""
+        var pairs: [(String, String)] = []
+
+        func appendMetric(_ label: String, _ raw: String?) {
+            let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !clean.isEmpty, clean != "—", clean != "-" {
+                pairs.append((label, clean))
+            }
+        }
 
         switch item.kind {
         case "train":
@@ -142,40 +175,66 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             rTo = d?.toStation ?? ""
             depT = d?.departTime ?? ""
             arrT = d?.arriveTime ?? ""
-            m1L = "检票口"; m1V = emptyDash(d?.checkInGate)
-            m2L = "车厢"; m2V = emptyDash(d?.carriage)
-            m3L = "座位"; m3V = emptyDash(d?.seat)
+            appendMetric("检票口", d?.checkInGate)
+            let seatJoined = [d?.carriage, d?.seat].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+            appendMetric("席位", seatJoined.isEmpty ? d?.carriage : seatJoined)
+            appendMetric("席别", d?.seatClass)
+            appendMetric("乘车人", d?.passenger)
+            appendMetric("历时", d?.duration)
         case "flight":
-            rFrom = d?.fromAirport ?? ""
-            rTo = d?.toAirport ?? ""
+            rFrom = combineAirport(d?.fromAirport, d?.fromTerminal)
+            rTo = combineAirport(d?.toAirport, d?.toTerminal)
             depT = d?.departTime ?? ""
             arrT = d?.arriveTime ?? ""
-            m1L = "登机口"; m1V = emptyDash(d?.boardingGate)
-            m2L = "航站楼"; m2V = emptyDash(d?.fromTerminal)
-            m3L = "值机"; m3V = emptyDash(d?.checkinCounter)
-        case "movie":
-            m1L = "影院"; m1V = emptyDash(d?.venue)
-            m2L = "影厅"; m2V = emptyDash(d?.hall)
-            m3L = "座位"; m3V = emptyDash(d?.seat)
+            appendMetric("登机口", d?.boardingGate)
+            appendMetric("值机", d?.checkinCounter)
+            appendMetric("座位", d?.seat)
+            appendMetric("预订号", d?.bookingRef)
+            appendMetric("出行人", d?.passenger)
+            appendMetric("状态", d?.ticketStatus)
+        case "movie", "ticket", "coupon":
+            if d?.subtype == "voucher" {
+                appendMetric("平台", d?.platform)
+                appendMetric("有效期", d?.validUntil)
+                appendMetric("门店", d?.venue)
+            } else {
+                appendMetric("影院", d?.venue)
+                appendMetric("影厅", d?.hall)
+                appendMetric("座位", d?.seat)
+            }
         case "medicine":
-            m1L = "剂量"; m1V = emptyDash(d?.dosage)
-            m2L = "时机"; m2V = emptyDash(d?.timingNote)
-            m3L = "状态"; m3V = emptyDash(item.stateLabel ?? item.badgeText)
-        case "food", "queue":
-            m1L = "号码"; m1V = emptyDash(item.primaryCode.isEmpty ? d?.queueNo : item.primaryCode)
-            m2L = "进度"; m2V = emptyDash(item.badgeText ?? item.stateLabel)
-            m3L = "门店"; m3V = emptyDash(d?.brand ?? d?.restaurant ?? item.title)
+            appendMetric("剂量", d?.dosage)
+            appendMetric("时机", d?.timingNote)
+            appendMetric("状态", item.stateLabel ?? item.badgeText)
+        case "food":
+            appendMetric("饮品", d?.items)
+            appendMetric("取餐点", d?.pickupSpot)
+            appendMetric("进度", item.badgeText ?? item.stateLabel)
+        case "queue":
+            appendMetric("桌型", d?.tableType)
+            appendMetric("进度", item.badgeText ?? item.stateLabel)
+            if let wm = d?.waitMinutes, wm > 0 {
+                appendMetric("预计", "约\(wm)分钟")
+            }
         case "parcel":
-            m1L = "取件码"; m1V = emptyDash(item.primaryCode)
-            m2L = "件数"; m2V = "\(max(1, item.count ?? 1))件"
-            m3L = "地点"; m3V = emptyDash(d?.stationName ?? d?.location ?? d?.cabinetInfo)
-        case "coupon":
-            m1L = "平台"; m1V = emptyDash(d?.platform)
-            m2L = "有效期"; m2V = emptyDash(d?.validUntil)
-            m3L = "券码"; m3V = emptyDash(item.primaryCode)
+            appendMetric("件数", "\(max(1, item.count ?? 1))件")
+            appendMetric("地点", d?.stationName ?? d?.location ?? d?.cabinetInfo)
         default:
             break
         }
+
+        let m1L = pairs.count > 0 ? pairs[0].0 : ""
+        let m1V = pairs.count > 0 ? pairs[0].1 : ""
+        let m2L = pairs.count > 1 ? pairs[1].0 : ""
+        let m2V = pairs.count > 1 ? pairs[1].1 : ""
+        let m3L = pairs.count > 2 ? pairs[2].0 : ""
+        let m3V = pairs.count > 2 ? pairs[2].1 : ""
+
+        let rawAirline = (d?.airline ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawCodeNo = (d?.flightNo ?? d?.trainNo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedFlightNo = rawCodeNo.isEmpty ? item.primaryCode : rawCodeNo
+        let rawDateLabel = (d?.eventDateLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let dateLabel = rawDateLabel.isEmpty ? formatShortDate(d?.eventDate) : rawDateLabel
 
         let subs = (item.items ?? []).prefix(4).map { sub in
             LiveParcelSubItem(
@@ -205,16 +264,23 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             deepLinkLabel: clamp(item.deepLinkLabel ?? "打开原App", max: 14),
             navLink: item.navLink ?? "",
             navLabel: clamp(item.navLabel ?? "导航", max: 10),
-            routeFrom: clamp(rFrom, max: 12),
-            routeTo: clamp(rTo, max: 12),
+            routeFrom: clamp(rFrom, max: 16),
+            routeTo: clamp(rTo, max: 16),
             departTimeText: clamp(depT, max: 10),
             arriveTimeText: clamp(arrT, max: 10),
+            airline: clamp(rawAirline, max: 16),
+            flightNo: clamp(resolvedFlightNo, max: 14),
+            durationText: clamp(d?.duration ?? "", max: 14),
+            bookingRef: clamp(d?.bookingRef ?? "", max: 16),
+            passenger: clamp(d?.passenger ?? "", max: 22),
+            eventDateLabel: clamp(dateLabel, max: 16),
+            ticketStatus: clamp(d?.ticketStatus ?? "", max: 12),
             metric1Label: m1L,
-            metric1Value: clamp(m1V, max: 14),
+            metric1Value: clamp(m1V, max: 18),
             metric2Label: m2L,
-            metric2Value: clamp(m2V, max: 14),
+            metric2Value: clamp(m2V, max: 18),
             metric3Label: m3L,
-            metric3Value: clamp(m3V, max: 14),
+            metric3Value: clamp(m3V, max: 18),
             bundleItems: subs
         )
     }
@@ -248,6 +314,13 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             routeTo: "",
             departTimeText: "",
             arriveTimeText: "",
+            airline: "",
+            flightNo: "",
+            durationText: "",
+            bookingRef: "",
+            passenger: "",
+            eventDateLabel: "",
+            ticketStatus: "",
             metric1Label: "待办",
             metric1Value: "\(pendingTasks)项",
             metric2Label: "习惯",
@@ -258,9 +331,21 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         )
     }
 
-    private static func emptyDash(_ value: String?) -> String {
-        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "—" : trimmed
+    private static func combineAirport(_ airport: String?, _ terminal: String?) -> String {
+        let a = (airport ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let t = (terminal ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !a.isEmpty else { return "" }
+        guard !t.isEmpty else { return a }
+        if a.hasSuffix(t) { return a }
+        return "\(a) \(t)"
+    }
+
+    private static func formatShortDate(_ isoDate: String?) -> String {
+        let parts = (isoDate ?? "").split(separator: "-")
+        guard parts.count == 3, let m = Int(parts[1]), let d = Int(parts[2]) else {
+            return ""
+        }
+        return "\(m)月\(d)日"
     }
 
     private static func clamp(_ value: String, max: Int) -> String {
@@ -333,6 +418,13 @@ struct AtomicLiveActivityAttributes: ActivityAttributes, Sendable {
                     routeTo: only.routeTo,
                     departTimeText: only.departTimeText,
                     arriveTimeText: only.arriveTimeText,
+                    airline: only.airline,
+                    flightNo: only.flightNo,
+                    durationText: only.durationText,
+                    bookingRef: only.bookingRef,
+                    passenger: only.passenger,
+                    eventDateLabel: only.eventDateLabel,
+                    ticketStatus: only.ticketStatus,
                     metric1Label: only.metric1Label,
                     metric1Value: only.metric1Value,
                     metric2Label: only.metric2Label,

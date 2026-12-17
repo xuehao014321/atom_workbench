@@ -3,7 +3,7 @@ const { timingSafeEqual } = require('node:crypto');
 const finance = require('../services/finance-store');
 const liveCardsStore = require('../services/live-cards-store');
 const { createLiveCardsService, buildLiveDeck } = require('../services/live-cards');
-const { parseLiveCardText, parseLiveCardSmart, hasPaymentEvidence } = require('../services/live-cards-parser');
+const { parseLiveCardText, parseLiveCardSmart, isZeroYuanPayment, hasPaymentEvidence } = require('../services/live-cards-parser');
 const { CURRENCIES, hash, parseBillText } = require('../services/finance-parser');
 const { prepareNotification } = require('../services/finance-capture');
 const { ingestSessions, summarizePendingDates } = require('../services/ai-daily-brief');
@@ -244,16 +244,39 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           row.warnings = warnings;
         }
 
-        // 图片 OCR 若未出现实付金额但命中券码/取餐/快递/车次，绝不生成“金额待补”垃圾账单，直接分流为实时卡片
-        if (input.source !== 'notification' && (row.amount == null || row.amount === '')) {
+        // 图片 OCR 若未出现实付金额（或实付0元抵扣）但命中券码/取餐/快递/车次/航班，绝不生成“金额待补”垃圾账单，直接分流为实时卡片
+        if (input.source !== 'notification' && (row.amount == null || row.amount === '' || row.status === 'excluded')) {
           const candidateText = String(input.text || row.raw_text || '').trim();
-          if (candidateText && parseLiveCardText(candidateText, { app: input.app }) && !hasPaymentEvidence(candidateText)) {
+          const hasPosPay = !isZeroYuanPayment(candidateText) && hasPaymentEvidence(candidateText) && row.status !== 'excluded';
+          if (candidateText && parseLiveCardText(candidateText, { app: input.app }) && !hasPosPay) {
             const cardRes = await getLiveSvc().ingestInput(
               { text: candidateText, app: input.app, url: input.url, source: input.source },
               { callAI: dependencies.callLiveAI }
             );
             return await respondLiveCard(cardRes, { bodyText: candidateText });
           }
+        }
+
+        // 实付 0 元抵扣或非交易截图，绝不往记账表里写入一条待补空白流水
+        if (input.source !== 'notification' && row.status === 'excluded' && (row.amount == null || row.amount === '')) {
+          const elapsed_ms = Math.round(performance.now() - t0);
+          const reasonMsg = (row.warnings && row.warnings[0]) || '已忽略 0 元抵扣或非交易页面，未记入账本';
+          await captureLog({
+            source: input.source, app: input.app || row.source_app || row.institution, title: input.title, subtitle: input.subtitle,
+            body: input.body || input.text || row.raw_text || '', idempotency_key: input.idempotency_key, raw_payload: rawLogSnapshot,
+            http_status: 200, outcome: 'ignored', reason: reasonMsg, matched_rule: matchedRule,
+            extracted_json: { status: 'excluded', elapsed_ms }
+          });
+          return {
+            success: true,
+            ignored: true,
+            action: 'ignored',
+            review: 'no',
+            elapsed_ms,
+            message: reasonMsg,
+            record: null,
+            duplicate: false
+          };
         }
 
         row.idempotency_key = input.idempotency_key;
@@ -549,8 +572,57 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         });
       }
 
-      // 情况 3：纯付款账单/图片 -> 记账并反向关联已有卡片；若图片OCR识别出券/码也自动补卡
-      const billRes = await runBillIngest();
+      // 情况 3：纯付款账单/图片 -> 先预览图片OCR内容；若未含金额（或实付0元抵扣）但识别出券/码/航班/车次则直建实时卡片，绝不污染账本
+      let previewedRow = null;
+      if (hasInputImage && !combinedText) {
+        previewedRow = (await financeService.preview({ ...rawBody, source: inferredSource, fallback_date: fallbackDate, _requestAI: dependencies.requestAI })).rows[0];
+        const previewOcrRaw = String(previewedRow?.raw_text || '').trim();
+        const isZeroOrEmptyAmt = previewedRow?.amount == null || previewedRow?.amount === '' || previewedRow?.status === 'excluded';
+        const hasPosOcrPay = previewOcrRaw && !isZeroYuanPayment(previewOcrRaw) && hasPaymentEvidence(previewOcrRaw) && previewedRow?.status !== 'excluded';
+        if (previewOcrRaw && isZeroOrEmptyAmt && !hasPosOcrPay) {
+          const ocrCard = await parseLiveCardSmart(previewOcrRaw, { app: rawBody.app, callAI: dependencies.callLiveAI });
+          if (ocrCard) {
+            const cardRes = await liveSvc.ingestInput(
+              { ...rawBody, source: inferredSource, text: previewOcrRaw },
+              { callAI: dependencies.callLiveAI }
+            );
+            const elapsed_ms = Math.round(performance.now() - t0);
+            return res.json({
+              success: true,
+              mode: 'live_card',
+              card: cardRes.card,
+              deck_total: cardRes.deck_total,
+              deep_link: cardRes.deep_link,
+              reminders_title: cardRes.reminders_title,
+              reminders_notes: cardRes.reminders_notes,
+              message: cardRes.message,
+              elapsed_ms
+            });
+          }
+          if (previewedRow?.status === 'excluded') {
+            const elapsed_ms = Math.round(performance.now() - t0);
+            return res.json({
+              success: true,
+              mode: 'ignored',
+              ignored: true,
+              message: (previewedRow.warnings && previewedRow.warnings[0]) || '已忽略 0 元抵扣或非交易截图，未记入账本',
+              elapsed_ms
+            });
+          }
+        }
+      }
+
+      const billRes = await (async () => {
+        if (previewedRow) {
+          previewedRow.idempotency_key = idempotencyKey;
+          const result = await financeService.ingest([previewedRow], { deferAI: true });
+          const record = result.results[0].record;
+          const prefix = result.duplicates ? '已存在' : record.status === 'confirmed' ? '已记账' : record.status === 'excluded' ? '已忽略未成功交易' : '已收集，待确认';
+          const billMsg = `${prefix}：${record.currency} ${record.amount == null ? '金额待补' : record.amount.toFixed(CURRENCIES[record.currency])} ${record.merchant || ''}`.trim();
+          return { ignored: false, record, duplicate: Boolean(result.duplicates), billMsg };
+        }
+        return runBillIngest();
+      })();
       const elapsed_ms = Math.round(performance.now() - t0);
       if (billRes.ignored) {
         return res.json({ success: true, mode: 'ignored', ...billRes.capture, elapsed_ms });

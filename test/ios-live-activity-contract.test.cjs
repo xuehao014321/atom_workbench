@@ -184,6 +184,16 @@ test('WidgetBundle registers all 3 widgets and App router handles live-open/live
     assert.ok(island.includes('Image(assetName)'), 'Dynamic Island should render Astro Boy expression asset');
     assert.equal(island.includes('.clipShape(Circle())'), false, 'AstroIslandAvatar must stay unclipped so Astro Boy hair blends into Dynamic Island');
     assert.ok(island.includes('style: .timer'), 'Dynamic Island should use native live countdown timer');
+    assert.ok(island.includes('slide.hasRoute'), 'Dynamic Island & Lock Screen should use boarding-pass slide.hasRoute layout');
+
+    const widgetModels = fs.readFileSync(path.join(SHARED_DIR, 'WidgetModels.swift'), 'utf8');
+    for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration']) {
+        assert.ok(widgetModels.includes(key), `WidgetModels should decode ${key}`);
+    }
+    const liveModels = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityModels.swift'), 'utf8');
+    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:']) {
+        assert.ok(liveModels.includes(sym), `LiveActivityModels should define ${sym}`);
+    }
 
     const app = fs.readFileSync(path.join(APP_DIR, 'AtomicLifeApp.swift'), 'utf8');
     for (const route of ['live-open', 'live-nav', 'live-sync', 'live-pet']) {
@@ -193,6 +203,11 @@ test('WidgetBundle registers all 3 widgets and App router handles live-open/live
 
     const contentView = fs.readFileSync(path.join(APP_DIR, 'ContentView.swift'), 'utf8');
     assert.ok(contentView.includes('decidePolicyFor navigationAction'), 'WKNavigationDelegate should bridge non-http schemes');
+    assert.ok(contentView.includes('WKUIDelegate'), 'ContentView should conform to WKUIDelegate so delete confirms work in iOS App');
+    assert.ok(contentView.includes('runJavaScriptConfirmPanelWithMessage'), 'ContentView must implement native JS confirm dialog');
+    assert.ok(contentView.includes('runJavaScriptAlertPanelWithMessage'), 'ContentView must implement native JS alert dialog');
+    assert.ok(contentView.includes('runJavaScriptTextInputPanelWithPrompt'), 'ContentView must implement native JS prompt dialog');
+    assert.ok(contentView.includes('createWebViewWith configuration'), 'ContentView should handle target=_blank links');
 });
 
 test('All Swift files under ios_app have balanced braces and parentheses', () => {
@@ -238,15 +253,21 @@ test('Web mobile layout contracts: live-cards drawer, Astro Boy avatar, finance 
         assert.ok(financeCss.includes(`.${cls}`), `finance.css should define .${cls}`);
     }
 
+    const trashJs = fs.readFileSync(path.join(publicDir, 'js', 'trash-modal.js'), 'utf8');
+    assert.ok(trashJs.includes('window.AtomTrash = window.AtomTrashModal'), 'trash-modal.js must alias window.AtomTrash to window.AtomTrashModal');
+    const voiceJs = fs.readFileSync(path.join(publicDir, 'js', 'voice-assistant.js'), 'utf8');
+    assert.ok(voiceJs.includes('window.AtomVoice = window.AtomVoiceAssistant'), 'voice-assistant.js must alias window.AtomVoice to window.AtomVoiceAssistant');
+
     const indexHtml = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
-    assert.ok(indexHtml.includes('/live-cards.css?v=4'), 'index.html should reference live-cards.css?v=4');
-    assert.ok(indexHtml.includes('/live-cards.js?v=6'), 'index.html should reference live-cards.js?v=6');
+    assert.ok(indexHtml.includes('/live-cards.css?v=5'), 'index.html should reference live-cards.css?v=5');
+    assert.ok(indexHtml.includes('/live-cards.js?v=7'), 'index.html should reference live-cards.js?v=7');
     assert.ok(indexHtml.includes('/finance.css?v=7'), 'index.html should reference finance.css?v=7');
     assert.ok(indexHtml.includes('/finance.js?v=20'), 'index.html should reference finance.js?v=20');
-    assert.ok(indexHtml.includes('/ios-themes.css?v=17'), 'index.html should reference ios-themes.css?v=17');
+    assert.ok(indexHtml.includes('/ios-themes.css?v=18'), 'index.html should reference ios-themes.css?v=18');
+    assert.ok(indexHtml.includes('/app.js?v=84'), 'index.html should reference app.js?v=84');
 
     const swJs = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
-    assert.ok(swJs.includes("CACHE_NAME = 'atom-v119'"), 'sw.js should bump CACHE_NAME to atom-v119');
+    assert.ok(swJs.includes("CACHE_NAME = 'atom-v121'"), 'sw.js should bump CACHE_NAME to atom-v121');
     assert.ok(swJs.includes("'/assets/astro-daozai.png'"), 'sw.js should precache /assets/astro-daozai.png');
 });
 

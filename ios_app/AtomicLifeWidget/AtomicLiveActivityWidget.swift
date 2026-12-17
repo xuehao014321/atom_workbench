@@ -34,20 +34,47 @@ struct AtomicLiveActivityWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
-                        AstroIslandAvatar(assetName: astroName, size: 28)
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: 4) {
-                                Image(systemName: slide.kindSymbol)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(accent)
-                                Text(slide.kindDisplayName)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.92))
-                            }
-                            if slide.isBundle {
-                                Text("共 \(slide.count) 件待处理")
+                        AstroIslandAvatar(assetName: astroName, size: 24)
+                        if slide.kind == "flight" {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(slide.airline.isEmpty ? "航班出行" : slide.airline)
                                     .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                    .lineLimit(1)
+                                Text(slide.flightNo)
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                                    .foregroundStyle(islandAccentColor("#7DD3FC"))
+                                    .lineLimit(1)
+                            }
+                        } else if slide.kind == "train" {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("铁路行程")
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.72))
+                                Text(slide.flightNo)
+                                    .font(.system(size: 13, weight: .bold, design: .rounded))
                                     .foregroundStyle(accent)
+                                    .lineLimit(1)
+                            }
+                        } else {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: slide.kindSymbol)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(accent)
+                                    let leadLabel = (slide.kind == "food" || slide.kind == "queue") && !slide.title.isEmpty
+                                        ? slide.title
+                                        : slide.kindDisplayName
+                                    Text(leadLabel)
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundStyle(.white.opacity(0.95))
+                                        .lineLimit(1)
+                                }
+                                if slide.isBundle {
+                                    Text("共 \(slide.count) 件待处理")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(accent)
+                                }
                             }
                         }
                     }
@@ -55,13 +82,29 @@ struct AtomicLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         if slide.hasFutureCountdown, let target = slide.countdownDate {
                             Text(target, style: .timer)
                                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                                 .foregroundStyle(accent)
                                 .monospacedDigit()
                                 .frame(minWidth: 42, alignment: .trailing)
+                        } else if slide.kind == "flight" || slide.kind == "train" {
+                            VStack(alignment: .trailing, spacing: 0) {
+                                if !slide.eventDateLabel.isEmpty {
+                                    Text(slide.eventDateLabel)
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundStyle(.white.opacity(0.88))
+                                        .lineLimit(1)
+                                }
+                                let rightBadge = !slide.ticketStatus.isEmpty ? slide.ticketStatus : slide.badgeText
+                                if !rightBadge.isEmpty {
+                                    Text(rightBadge)
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .foregroundStyle(islandAccentColor("#7DD3FC"))
+                                        .lineLimit(1)
+                                }
+                            }
                         } else if slide.urgent {
                             Text("加急")
                                 .font(.system(size: 10, weight: .bold))
@@ -69,26 +112,31 @@ struct AtomicLiveActivityWidget: Widget {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Capsule().fill(islandAccentColor("#EF4444")))
+                        } else if !slide.badgeText.isEmpty {
+                            Text(slide.badgeText)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(accent)
+                                .lineLimit(1)
                         }
 
                         if context.state.totalSlides > 1 {
                             HStack(spacing: 3) {
                                 Button(intent: PrevLiveCardIntent()) {
                                     Image(systemName: "chevron.up")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .frame(width: 22, height: 22)
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .frame(width: 20, height: 20)
                                         .background(Circle().fill(.white.opacity(0.14)))
                                 }
                                 .buttonStyle(.plain)
 
                                 Text("\(context.state.safeIndex + 1)/\(context.state.totalSlides)")
-                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(.white.opacity(0.78))
 
                                 Button(intent: NextLiveCardIntent()) {
                                     Image(systemName: "chevron.down")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .frame(width: 22, height: 22)
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .frame(width: 20, height: 20)
                                         .background(Circle().fill(.white.opacity(0.14)))
                                 }
                                 .buttonStyle(.plain)
@@ -103,34 +151,46 @@ struct AtomicLiveActivityWidget: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 3) {
-                    AstroIslandAvatar(assetName: astroName, size: 23)
-                    Circle()
-                        .fill(accent)
-                        .frame(width: 5, height: 5)
+                    AstroIslandAvatar(assetName: astroName, size: 22)
+                    if slide.urgent {
+                        Circle()
+                            .fill(islandAccentColor("#FB7185"))
+                            .frame(width: 5, height: 5)
+                    }
                 }
             } compactTrailing: {
                 if slide.hasFutureCountdown, let target = slide.countdownDate {
                     Text(target, style: .timer)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundStyle(accent)
                         .monospacedDigit()
-                        .frame(maxWidth: 46, alignment: .trailing)
+                        .frame(maxWidth: 48, alignment: .trailing)
                 } else {
-                    let compactText = !slide.primaryCode.isEmpty
-                        ? slide.primaryCode
+                    let routeCode = (slide.kind == "flight" || slide.kind == "train") && !slide.flightNo.isEmpty
+                        ? slide.flightNo
+                        : slide.primaryCode
+                    let compactText = !routeCode.isEmpty
+                        ? routeCode
                         : (!slide.badgeText.isEmpty ? slide.badgeText : slide.kindDisplayName)
+                    let compactColor = (slide.kind == "flight" || slide.kind == "train")
+                        ? islandAccentColor("#7DD3FC")
+                        : accent
                     Text(compactText)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(accent)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(compactColor)
+                        .monospacedDigit()
                         .lineLimit(1)
-                        .frame(maxWidth: 56, alignment: .trailing)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: 62, alignment: .trailing)
                 }
             } minimal: {
                 ZStack(alignment: .bottomTrailing) {
                     AstroIslandAvatar(assetName: astroName, size: 22)
-                    Circle()
-                        .fill(accent)
-                        .frame(width: 5, height: 5)
+                    if slide.urgent {
+                        Circle()
+                            .fill(islandAccentColor("#FB7185"))
+                            .frame(width: 5, height: 5)
+                    }
                 }
             }
             .keylineTint(accent)
@@ -155,107 +215,231 @@ private struct IslandExpandedBottomView: View {
     let accent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(slide.title)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    if !slide.subtitle.isEmpty {
-                        Text(slide.subtitle)
-                            .font(.system(size: 11, weight: .medium))
+        VStack(alignment: .leading, spacing: 7) {
+            if slide.hasRoute {
+                // 航旅 / 携程登机牌两层紧凑排版：上层航线起落时刻，下层预订号+胶囊按钮（绝不超高度被裁切）
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(slide.departTimeText.isEmpty ? "--:--" : slide.departTimeText)
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                        Text(slide.routeFrom.isEmpty ? "出发" : slide.routeFrom)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.86))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.76)
+                    }
+
+                    VStack(spacing: 3) {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 4, height: 4)
+                            Capsule()
+                                .fill(accent.opacity(0.45))
+                                .frame(height: 1.5)
+                            Image(systemName: slide.kind == "flight" ? "airplane" : "tram.fill")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(islandAccentColor("#7DD3FC"))
+                            Capsule()
+                                .fill(accent.opacity(0.45))
+                                .frame(height: 1.5)
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 4, height: 4)
+                        }
+                        Text(slide.durationText.isEmpty ? slide.flightNo : slide.durationText)
+                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.white.opacity(0.72))
                             .lineLimit(1)
                     }
-                }
-                Spacer(minLength: 4)
-                if !slide.primaryCode.isEmpty {
-                    Text(slide.primaryCode)
-                        .font(.system(size: 14, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(accent.opacity(0.24))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(accent.opacity(0.55), lineWidth: 1)
-                                )
-                        )
-                        .lineLimit(1)
-                }
-            }
+                    .frame(maxWidth: .infinity)
 
-            if !slide.metric1Label.isEmpty {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(slide.arriveTimeText.isEmpty ? "--:--" : slide.arriveTimeText)
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                        Text(slide.routeTo.isEmpty ? "到达" : slide.routeTo)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.86))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.76)
+                    }
+                }
+
                 HStack(spacing: 6) {
-                    IslandMetricChip(label: slide.metric1Label, value: slide.metric1Value)
-                    IslandMetricChip(label: slide.metric2Label, value: slide.metric2Value)
-                    IslandMetricChip(label: slide.metric3Label, value: slide.metric3Value)
-                }
-            }
-
-            HStack(spacing: 6) {
-                if let navURL = slide.navAppURL {
-                    Link(destination: navURL) {
-                        Label("导航", systemImage: "location.north.fill")
+                    if let first = slide.nonEmptyMetrics.first, first.label == "登机口" || first.label == "检票口" {
+                        HStack(spacing: 3) {
+                            Text(first.label)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.68))
+                            Text(first.value)
+                                .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
+                                .foregroundStyle(islandAccentColor("#7DD3FC"))
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(.white.opacity(0.10)))
+                        if slide.kind == "train", let second = slide.nonEmptyMetrics.dropFirst().first, second.label == "席位" {
+                            Text(second.value)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.78))
+                                .lineLimit(1)
+                        }
+                    } else if !slide.bookingRef.isEmpty {
+                        HStack(spacing: 3) {
+                            Text("预订号")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.58))
+                            Text(slide.bookingRef)
+                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.95))
+                        }
+                        .lineLimit(1)
+                    } else if let first = slide.nonEmptyMetrics.first {
+                        Text("\(first.label) \(first.value)")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(.white.opacity(0.14)))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
                     }
-                }
 
-                if let openURL = slide.openAppURL {
-                    Link(destination: openURL) {
-                        Label(slide.deepLinkLabel, systemImage: "arrow.up.right.square.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                    if !slide.passenger.isEmpty {
+                        Text("· \(slide.passenger)")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if let openURL = slide.openAppURL {
+                        Link(destination: openURL) {
+                            HStack(spacing: 3) {
+                                Text(slide.compactAppLabel)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                            .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(.black)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
                             .background(Capsule().fill(accent))
+                        }
                     }
-                }
 
-                Spacer(minLength: 2)
-
-                if slide.kind == "food" || slide.kind == "queue" {
-                    Button(intent: RefreshLiveQueueIntent(cardId: slide.representativeId)) {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(.white.opacity(0.14)))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if slide.kind == "companion" {
-                    Button(intent: DismissCompanionIntent()) {
-                        Text("收起")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(.white.opacity(0.14)))
-                    }
-                    .buttonStyle(.plain)
-                } else {
                     Button(intent: CompleteLiveCardIntent(cardId: slide.representativeId)) {
-                        Label("完成", systemImage: "checkmark")
-                            .font(.system(size: 11, weight: .semibold))
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(islandAccentColor("#10B981", opacity: 0.35)))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(islandAccentColor("#10B981", opacity: 0.42)))
                     }
                     .buttonStyle(.plain)
+                }
+            } else {
+                // 非航旅场景紧凑两层排版（确保底部操作栏完整露白不裁切）
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(slide.title)
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        if !slide.subtitle.isEmpty {
+                            Text(slide.subtitle)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.72))
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if !slide.primaryCode.isEmpty {
+                        Text(slide.primaryCode)
+                            .font(.system(size: 15, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(accent.opacity(0.24))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(accent.opacity(0.55), lineWidth: 1)
+                                    )
+                            )
+                            .lineLimit(1)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    if let navURL = slide.navAppURL {
+                        Link(destination: navURL) {
+                            Label("导航", systemImage: "location.north.fill")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(.white.opacity(0.14)))
+                        }
+                    }
+
+                    if let openURL = slide.openAppURL {
+                        Link(destination: openURL) {
+                            HStack(spacing: 3) {
+                                Text(slide.compactAppLabel)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(accent))
+                        }
+                    }
+
+                    Spacer(minLength: 2)
+
+                    if slide.kind == "food" || slide.kind == "queue" {
+                        Button(intent: RefreshLiveQueueIntent(cardId: slide.representativeId)) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 24, height: 24)
+                                .background(Circle().fill(.white.opacity(0.14)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if slide.kind == "companion" {
+                        Button(intent: DismissCompanionIntent()) {
+                            Text("收起")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(.white.opacity(0.14)))
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button(intent: CompleteLiveCardIntent(cardId: slide.representativeId)) {
+                            Label("完成", systemImage: "checkmark")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(islandAccentColor("#10B981", opacity: 0.38)))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
+        .padding(.horizontal, 4)
         .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 }
 
@@ -291,21 +475,36 @@ private struct LiveActivityLockScreenView: View {
         let accent = islandAccentColor(slide.accentHex)
 
         VStack(alignment: .leading, spacing: 10) {
-            // Top bar: Astro Boy mascot + Domain Tag + Countdown / Page switcher
+            // Top bar: Astro Boy mascot + Brand/FlightNo + Date / Timer / Pager
             HStack(spacing: 8) {
-                AstroIslandAvatar(assetName: astroAssetName(for: slide), size: 30)
+                AstroIslandAvatar(assetName: astroAssetName(for: slide), size: 28)
 
-                HStack(spacing: 4) {
-                    Image(systemName: slide.kindSymbol)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(accent)
-                    Text(slide.kindDisplayName)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
+                if slide.kind == "flight" || slide.kind == "train" {
+                    HStack(spacing: 6) {
+                        Text(slide.airline.isEmpty ? slide.kindDisplayName : slide.airline)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(slide.flightNo)
+                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(islandAccentColor("#7DD3FC"))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(accent.opacity(0.20)))
+                    }
+                } else {
+                    HStack(spacing: 4) {
+                        Image(systemName: slide.kindSymbol)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(accent)
+                        Text(slide.kindDisplayName)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(accent.opacity(0.18)))
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(accent.opacity(0.18)))
 
                 Spacer(minLength: 4)
 
@@ -318,6 +517,23 @@ private struct LiveActivityLockScreenView: View {
                             .monospacedDigit()
                     }
                     .foregroundStyle(accent)
+                } else if slide.kind == "flight" || slide.kind == "train" {
+                    HStack(spacing: 5) {
+                        if !slide.eventDateLabel.isEmpty {
+                            Text(slide.eventDateLabel)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.82))
+                        }
+                        let statusTag = !slide.ticketStatus.isEmpty ? slide.ticketStatus : slide.badgeText
+                        if !statusTag.isEmpty {
+                            Text(statusTag)
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundStyle(islandAccentColor("#7DD3FC"))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(.white.opacity(0.10)))
+                        }
+                    }
                 } else if !slide.badgeText.isEmpty {
                     Text(slide.badgeText)
                         .font(.system(size: 11, weight: .bold))
@@ -350,49 +566,109 @@ private struct LiveActivityLockScreenView: View {
             }
 
             // Middle content by domain
-            if (slide.kind == "train" || slide.kind == "flight") && !slide.routeFrom.isEmpty && !slide.routeTo.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .center) {
+            if slide.hasRoute {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .center, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(slide.routeFrom)
-                                .font(.system(size: 16, weight: .bold))
+                            Text(slide.departTimeText.isEmpty ? "--:--" : slide.departTimeText)
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
-                            if !slide.departTimeText.isEmpty {
-                                Text(slide.departTimeText)
-                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(accent)
+                                .monospacedDigit()
+                            Text(slide.routeFrom.isEmpty ? "出发地" : slide.routeFrom)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.88))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        VStack(spacing: 4) {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(accent)
+                                    .frame(width: 4, height: 4)
+                                Capsule()
+                                    .fill(accent.opacity(0.45))
+                                    .frame(height: 1.5)
+                                Image(systemName: slide.kind == "flight" ? "airplane" : "tram.fill")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(islandAccentColor("#7DD3FC"))
+                                Capsule()
+                                    .fill(accent.opacity(0.45))
+                                    .frame(height: 1.5)
+                                Circle()
+                                    .fill(accent)
+                                    .frame(width: 4, height: 4)
                             }
+                            .frame(minWidth: 68, maxWidth: 96)
+
+                            Text(slide.durationText.isEmpty ? slide.flightNo : slide.durationText)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(islandAccentColor("#7DD3FC"))
+                                .lineLimit(1)
                         }
 
-                        Spacer()
-
-                        VStack(spacing: 2) {
-                            Image(systemName: slide.kind == "flight" ? "airplane" : "tram.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(accent)
-                            Text(slide.primaryCode)
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.white.opacity(0.85))
-                        }
-
-                        Spacer()
+                        Spacer(minLength: 4)
 
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(slide.routeTo)
-                                .font(.system(size: 16, weight: .bold))
+                            Text(slide.arriveTimeText.isEmpty ? "--:--" : slide.arriveTimeText)
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
                                 .foregroundStyle(.white)
-                            if !slide.arriveTimeText.isEmpty {
-                                Text(slide.arriveTimeText)
-                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(.white.opacity(0.72))
-                            }
+                                .monospacedDigit()
+                            Text(slide.routeTo.isEmpty ? "目的地" : slide.routeTo)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.88))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
                         }
                     }
 
-                    HStack(spacing: 6) {
-                        IslandMetricChip(label: slide.metric1Label, value: slide.metric1Value)
-                        IslandMetricChip(label: slide.metric2Label, value: slide.metric2Value)
-                        IslandMetricChip(label: slide.metric3Label, value: slide.metric3Value)
+                    // 零空横杠动态信息条：有3+项展示三宫格，1-2项展示携程同款出行人+预订号长条
+                    let metrics = slide.nonEmptyMetrics
+                    if metrics.count >= 3 {
+                        HStack(spacing: 6) {
+                            ForEach(Array(metrics.prefix(3).enumerated()), id: \.offset) { _, m in
+                                IslandMetricChip(label: m.label, value: m.value)
+                            }
+                        }
+                    } else if !metrics.isEmpty {
+                        HStack(spacing: 10) {
+                            if !slide.passenger.isEmpty {
+                                HStack(spacing: 4) {
+                                    Text("出行人")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.56))
+                                    Text(slide.passenger)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(.white.opacity(0.95))
+                                }
+                                .lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            if !slide.bookingRef.isEmpty {
+                                HStack(spacing: 4) {
+                                    Text("预订号")
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.56))
+                                    Text(slide.bookingRef)
+                                        .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(islandAccentColor("#7DD3FC"))
+                                }
+                                .lineLimit(1)
+                            } else if let first = metrics.first {
+                                Text("\(first.label) \(first.value)")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(.white.opacity(0.08))
+                        )
                     }
                 }
             } else if slide.isBundle && !slide.bundleItems.isEmpty {
@@ -480,11 +756,12 @@ private struct LiveActivityLockScreenView: View {
                         }
                     }
 
-                    if !slide.metric1Label.isEmpty {
+                    let metrics = slide.nonEmptyMetrics
+                    if !metrics.isEmpty {
                         HStack(spacing: 6) {
-                            IslandMetricChip(label: slide.metric1Label, value: slide.metric1Value)
-                            IslandMetricChip(label: slide.metric2Label, value: slide.metric2Value)
-                            IslandMetricChip(label: slide.metric3Label, value: slide.metric3Value)
+                            ForEach(Array(metrics.prefix(3).enumerated()), id: \.offset) { _, m in
+                                IslandMetricChip(label: m.label, value: m.value)
+                            }
                         }
                     }
                 }

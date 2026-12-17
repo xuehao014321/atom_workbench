@@ -33,6 +33,10 @@
       text: `【铁路12306】您购买的${new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)} G1234次 深圳北23:10开-广州南23:46到，05车12F号，检票口B12。`
     },
     {
+      label: '✈️ 携程吉祥航班',
+      text: '1月4日 周一 前往 新加坡\nAI行程规划\n吉祥航空 HO1601 已出票\n09:30 15:10\n上海浦东T2 5小时40分 新加坡樟宜T4\n出行人 XUE/HAO 预订号 PHNYJX\n在线选座 行李规定 退改政策'
+    },
+    {
       label: '✈️ 亚航航班',
       text: `【航旅纵横】亚航 AK520 ${new Date(Date.now() + 32 * 3600000).toISOString().slice(0, 10)} 吉隆坡T2 16:40起飞 - 广州T2 20:55到达，登机口 G18，值机柜台 L12，座位 12A。`
     },
@@ -137,6 +141,7 @@
   function notifyToast(msg) {
     if (!msg) return;
     if (window.AtomApp?.toast) window.AtomApp.toast(msg);
+    else if (typeof window.toast === 'function') window.toast(msg);
   }
 
   async function api(url, options = {}) {
@@ -383,41 +388,77 @@
     }
 
     if (item.kind === 'train' || item.kind === 'flight') {
-      const fromName = item.kind === 'train' ? (details.from_station || '出发站') : `${details.from_airport || '出发'}${details.from_terminal ? ' ' + details.from_terminal : ''}`;
-      const toName = item.kind === 'train' ? (details.to_station || '到达站') : `${details.to_airport || '到达'}${details.to_terminal ? ' ' + details.to_terminal : ''}`;
-      const t1Label = item.kind === 'train' ? '检票口' : '登机口';
-      const t1Val = item.kind === 'train' ? (details.check_in_gate || '待分配') : (details.boarding_gate || '待公布');
-      const t2Label = item.kind === 'train' ? '车厢座位' : '值机柜台';
-      const t2Val = item.kind === 'train' ? ([details.carriage, details.seat].filter(Boolean).join(' ') || '待核对') : (details.checkin_counter || '无');
-      const t3Label = item.kind === 'train' ? '席别' : '座位';
-      const t3Val = item.kind === 'train' ? (details.seat_class || details.depart_time || '-') : (details.seat || details.depart_time || '-');
+      const fromName = item.kind === 'train'
+        ? (details.from_station || '出发站')
+        : `${details.from_airport || '出发'}${details.from_terminal && !String(details.from_airport || '').endsWith(details.from_terminal) ? ' ' + details.from_terminal : ''}`;
+      const toName = item.kind === 'train'
+        ? (details.to_station || '到达站')
+        : `${details.to_airport || '到达'}${details.to_terminal && !String(details.to_airport || '').endsWith(details.to_terminal) ? ' ' + details.to_terminal : ''}`;
+
+      const metrics = [];
+      const pushM = (l, v) => {
+        const clean = String(v || '').trim();
+        if (clean && clean !== '—' && clean !== '-') metrics.push({ l, v: clean });
+      };
+      if (item.kind === 'train') {
+        pushM('检票口', details.check_in_gate);
+        pushM('车厢座位', [details.carriage, details.seat].filter(Boolean).join(' '));
+        pushM('席别', details.seat_class);
+        pushM('历时', details.duration);
+      } else {
+        pushM('登机口', details.boarding_gate);
+        pushM('值机柜台', details.checkin_counter);
+        pushM('座位', details.seat);
+        pushM('预订号', details.booking_ref);
+        pushM('出行人', details.passenger);
+      }
+
+      const routeCode = item.kind === 'flight' ? (details.flight_no || item.primary_code) : (details.train_no || item.primary_code);
+      const brandLabel = item.kind === 'flight'
+        ? `${details.airline || '航班出行'}${routeCode ? ' ' + routeCode : ''}`
+        : `${item.title}`;
+      const rightStatus = details.event_date_label
+        ? `${details.event_date_label}${details.ticket_status ? ' · ' + details.ticket_status : ''}`
+        : (item.state_label || item.badge_text);
+
+      let metaHtml = '';
+      if (metrics.length >= 3) {
+        metaHtml = `<div class="lc-metric-trio">${metrics.slice(0, 3).map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
+      } else if (details.passenger || details.booking_ref) {
+        metaHtml = `
+          <div class="lc-boarding-strip">
+            ${details.passenger ? `<span><small>出行人</small><b>${esc(details.passenger)}</b></span>` : '<span></span>'}
+            ${details.booking_ref ? `<span><small>预订号</small><b class="mono">${esc(details.booking_ref)}</b></span>` : ''}
+          </div>`;
+      } else if (metrics.length > 0) {
+        metaHtml = `<div class="lc-metric-trio">${metrics.map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
+      }
 
       return `
         <div class="lc-lock-head">
           <div class="lc-lock-brand">
             <span class="lc-kind-ico ${esc(item.kind)}">${emoji}</span>
-            <strong>${esc(item.title)}</strong>
+            <strong>${esc(brandLabel)}</strong>
           </div>
-          <span class="lc-lock-status ${statusCls}">${esc(item.state_label || item.badge_text)}</span>
+          <span class="lc-lock-status ${statusCls}">${esc(rightStatus)}</span>
         </div>
         <div class="lc-route-track">
           <div class="lc-route-stop">
-            <strong>${esc(fromName)}</strong>
-            <small>${esc(details.depart_time || '')}</small>
+            <div class="lc-route-time">${esc(details.depart_time || '--:--')}</div>
+            <div class="lc-route-place">${esc(fromName)}</div>
           </div>
-          <div class="lc-route-line"><span>${emoji}</span></div>
+          <div class="lc-route-mid">
+            <div class="lc-route-line"><span>${emoji}</span></div>
+            ${details.duration ? `<div class="lc-route-dur">${esc(details.duration)}</div>` : ''}
+          </div>
           <div class="lc-route-stop" style="text-align:right;">
-            <strong>${esc(toName)}</strong>
-            <small>${esc(details.arrive_time || '')}</small>
+            <div class="lc-route-time">${esc(details.arrive_time || '--:--')}</div>
+            <div class="lc-route-place">${esc(toName)}</div>
           </div>
         </div>
-        <div class="lc-metric-trio">
-          <div class="lc-trio-cell"><small>${t1Label}</small><strong>${esc(t1Val)}</strong></div>
-          <div class="lc-trio-cell"><small>${t2Label}</small><strong>${esc(t2Val)}</strong></div>
-          <div class="lc-trio-cell"><small>${t3Label}</small><strong>${esc(t3Val)}</strong></div>
-        </div>
+        ${metaHtml}
         <div class="lc-lock-foot">
-          ${countdown ? `<span class="lc-countdown-val" data-lc-countdown="${esc(item.countdown_target)}">${esc(countdown)}</span>` : `<span style="font-size:11px;color:rgba(246,247,251,0.55);">${esc(details.event_date || '')}</span>`}
+          ${countdown ? `<span class="lc-countdown-val" data-lc-countdown="${esc(item.countdown_target)}">${esc(countdown)}</span>` : `<span style="font-size:11px;color:rgba(246,247,251,0.58);">${esc(details.event_date || '')}</span>`}
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${renderJumpButtons(item, 'lc-lock-btn')}
             <button type="button" class="lc-lock-btn primary" data-lc-action="complete" data-id="${esc(targetId)}">✓ 已完成</button>
@@ -475,30 +516,65 @@
     const total = state.deck.length;
     const emoji = item.meta?.emoji || KIND_INFO[item.kind]?.emoji || '⚡';
     const countdown = item.countdown_target ? formatCountdown(item.countdown_target) : '';
-    const trailing = countdown || item.badge_text || item.primary_code;
+    const d = item.details || {};
+    const isRouteItem = (item.kind === 'flight' || item.kind === 'train') && (d.from_airport || d.from_station || d.to_airport || d.to_station);
+    const routeCode = item.kind === 'flight' ? (d.flight_no || item.primary_code) : (d.train_no || item.primary_code);
+    const leadingText = isRouteItem ? `${d.airline || (item.kind === 'train' ? '高铁' : '航班')} ${routeCode}`.trim() : `${emoji} ${item.title}`;
+    const trailing = countdown || (isRouteItem ? routeCode : (item.badge_text || item.primary_code));
     const targetId = item.representative_id || item.id;
+    const fromPlace = item.kind === 'flight'
+      ? `${d.from_airport || '出发'}${d.from_terminal && !String(d.from_airport || '').endsWith(d.from_terminal) ? ' ' + d.from_terminal : ''}`
+      : (d.from_station || '出发站');
+    const toPlace = item.kind === 'flight'
+      ? `${d.to_airport || '到达'}${d.to_terminal && !String(d.to_airport || '').endsWith(d.to_terminal) ? ' ' + d.to_terminal : ''}`
+      : (d.to_station || '到达站');
 
     return `
       <div class="lc-island-stage">
         <div class="lc-island-pill ${state.islandExpanded ? 'expanded' : ''}" data-lc-action="toggle-island" title="点击切换收起/展开灵动岛">
           <div class="lc-island-compact-row">
-            <span class="lc-island-leading"><img class="lc-island-astro" src="${astroSrc}" alt="阿童木">${emoji} ${esc(item.title)}</span>
+            <span class="lc-island-leading"><img class="lc-island-astro" src="${astroSrc}" alt="阿童木">${esc(leadingText)}</span>
             <span class="lc-island-camera" aria-hidden="true"></span>
             <span class="lc-island-trailing ${item.urgent ? 'urgent' : ''}" ${item.countdown_target ? `data-lc-countdown="${esc(item.countdown_target)}"` : ''}>${esc(trailing)}</span>
           </div>
           ${state.islandExpanded ? `
             <div class="lc-island-expanded-body">
-              <div class="lc-island-exp-top">
-                <span class="lc-island-exp-code">${esc(item.primary_code)}</span>
-                <span class="lc-lock-status ${item.urgent ? 'urgent' : ''}">${esc(item.page_label || `1/${total}`)} · ${esc(item.state_label || item.badge_text)}</span>
-              </div>
-              <div class="lc-island-exp-sub">${esc(item.subtitle || '')}</div>
-              <div class="lc-island-exp-foot">
-                <div style="display:flex;gap:6px;">
-                  ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck" onclick="event.stopPropagation()">▲ 上一张</button><button type="button" class="lc-island-btn" data-lc-action="next-deck" onclick="event.stopPropagation()">▼ 下一张</button>` : ''}
+              ${isRouteItem ? `
+                <div class="lc-island-route">
+                  <div>
+                    <div class="lc-island-rtime">${esc(d.depart_time || '--:--')}</div>
+                    <div class="lc-island-rplace">${esc(fromPlace)}</div>
+                  </div>
+                  <div class="lc-island-rmid">
+                    <span>${emoji}</span>
+                    ${d.duration ? `<small>${esc(d.duration)}</small>` : ''}
+                  </div>
+                  <div style="text-align:right;">
+                    <div class="lc-island-rtime">${esc(d.arrive_time || '--:--')}</div>
+                    <div class="lc-island-rplace">${esc(toPlace)}</div>
+                  </div>
                 </div>
-                <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}" onclick="event.stopPropagation()">✓ 已完成</button>
-              </div>
+                <div class="lc-island-exp-foot">
+                  <span style="font-size:11px;color:rgba(248,249,251,0.78);">${d.boarding_gate ? `登机口 <b>${esc(d.boarding_gate)}</b>` : (d.booking_ref ? `预订号 <b>${esc(d.booking_ref)}</b>` : esc(d.event_date_label || ''))}${d.passenger ? ` · ${esc(d.passenger)}` : ''}</span>
+                  <div style="display:flex;gap:6px;align-items:center;" onclick="event.stopPropagation()">
+                    ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck">▲</button><button type="button" class="lc-island-btn" data-lc-action="next-deck">▼</button>` : ''}
+                    ${renderJumpButtons(item, 'lc-island-btn')}
+                    <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}">✓</button>
+                  </div>
+                </div>
+              ` : `
+                <div class="lc-island-exp-top">
+                  <span class="lc-island-exp-code">${esc(item.primary_code)}</span>
+                  <span class="lc-lock-status ${item.urgent ? 'urgent' : ''}">${esc(item.page_label || `1/${total}`)} · ${esc(item.state_label || item.badge_text)}</span>
+                </div>
+                <div class="lc-island-exp-sub">${esc(item.subtitle || '')}</div>
+                <div class="lc-island-exp-foot">
+                  <div style="display:flex;gap:6px;">
+                    ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck" onclick="event.stopPropagation()">▲ 上一张</button><button type="button" class="lc-island-btn" data-lc-action="next-deck" onclick="event.stopPropagation()">▼ 下一张</button>` : ''}
+                  </div>
+                  <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}" onclick="event.stopPropagation()">✓ 已完成</button>
+                </div>
+              `}
             </div>
           ` : ''}
         </div>
@@ -543,6 +619,14 @@
           const emoji = KIND_INFO[card.kind]?.emoji || '⚡';
           const href = safeHref(card.deep_link);
           const countdown = card.event_time ? formatCountdown(card.event_time) : '';
+          const cd = card.details || {};
+          const hasRouteMini = (card.kind === 'flight' || card.kind === 'train') && (cd.from_airport || cd.from_station);
+          const fromMini = card.kind === 'flight'
+            ? `${cd.from_airport || ''}${cd.from_terminal && !String(cd.from_airport || '').endsWith(cd.from_terminal) ? ' ' + cd.from_terminal : ''}`
+            : (cd.from_station || '');
+          const toMini = card.kind === 'flight'
+            ? `${cd.to_airport || ''}${cd.to_terminal && !String(cd.to_airport || '').endsWith(cd.to_terminal) ? ' ' + cd.to_terminal : ''}`
+            : (cd.to_station || '');
           return `
             <article class="lc-item-card ${card.urgent ? 'urgent' : ''}">
               <div class="lc-item-top">
@@ -553,8 +637,17 @@
                 <span class="lc-item-code">${esc(card.primary_code)}</span>
                 ${countdown ? `<span style="font-size:12px;font-weight:700;color:var(--atom-accent);" data-lc-countdown="${esc(card.event_time)}">${esc(countdown)}</span>` : ''}
               </div>
+              ${hasRouteMini ? `
+                <div class="lc-item-route">
+                  <span><b>${esc(cd.depart_time || '--:--')}</b> ${esc(fromMini)}</span>
+                  <span class="lc-item-route-dur">${esc(cd.duration || emoji)}</span>
+                  <span style="text-align:right;"><b>${esc(cd.arrive_time || '--:--')}</b> ${esc(toMini)}</span>
+                </div>
+              ` : ''}
               <div class="lc-item-sub">${esc(card.subtitle || '暂无补充说明')}</div>
               <div class="lc-item-tags">
+                ${cd.booking_ref ? `<span class="lc-mini-tag">预订号 ${esc(cd.booking_ref)}</span>` : ''}
+                ${cd.passenger ? `<span class="lc-mini-tag">出行人 ${esc(cd.passenger)}</span>` : ''}
                 <span class="lc-mini-tag">优先级 ${esc(card.tier || 'P2')}</span>
                 <span class="lc-mini-tag">${card.parse_method === 'ai' ? 'AI结构化' : card.parse_method === 'plan' ? '周期计划' : card.parse_method === 'manual' ? '手动创建' : '本地秒解析'}</span>
                 ${card.planner_task_id ? `<span class="lc-mini-tag">📅 已联动日程</span>` : ''}

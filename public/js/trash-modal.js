@@ -197,4 +197,5 @@
     };
   }
   window.AtomTrashModal = { init: initTrashModal };
+  window.AtomTrash = window.AtomTrashModal;
 })();

@@ -219,6 +219,8 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let cabinetInfo: String?
     let courier: String?
     let brand: String?
+    let storeName: String?
+    let pickupSpot: String?
     let items: String?
     let cupsAhead: Int?
     let waitMinutes: Int?
@@ -231,9 +233,11 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let toStation: String?
     let departTime: String?
     let arriveTime: String?
+    let duration: String?
     let checkInGate: String?
     let carriage: String?
     let seat: String?
+    let seatClass: String?
     let flightNo: String?
     let airline: String?
     let fromAirport: String?
@@ -242,6 +246,9 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let toTerminal: String?
     let boardingGate: String?
     let checkinCounter: String?
+    let bookingRef: String?
+    let passenger: String?
+    let ticketStatus: String?
     let venue: String?
     let hall: String?
     let validUntil: String?
@@ -250,9 +257,13 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let timingNote: String?
     let platform: String?
     let eventDate: String?
+    let eventDateLabel: String?
 
     enum CodingKeys: String, CodingKey {
-        case location, courier, brand, items, restaurant, carriage, seat, airline, venue, hall, subtype, dosage, platform
+        case location, courier, brand, items, restaurant, carriage, seat, airline, duration, passenger, venue, hall, subtype, dosage, platform
+        case storeName = "store_name"
+        case pickupSpot = "pickup_spot"
+        case seatClass = "seat_class"
         case stationName = "station_name"
         case cabinetInfo = "cabinet_info"
         case cupsAhead = "cups_ahead"
@@ -273,9 +284,12 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
         case toTerminal = "to_terminal"
         case boardingGate = "boarding_gate"
         case checkinCounter = "checkin_counter"
+        case bookingRef = "booking_ref"
+        case ticketStatus = "ticket_status"
         case validUntil = "valid_until"
         case timingNote = "timing_note"
         case eventDate = "event_date"
+        case eventDateLabel = "event_date_label"
     }
 }
 

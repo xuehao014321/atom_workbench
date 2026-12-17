@@ -442,6 +442,11 @@ html[data-atom-theme="kitty"] .annual-card .rating-bar:last-child span { backgro
   #voiceModal .voice-live-textarea { min-height: 120px !important; font-size: 16px !important; }
   #voiceModal .voice-sheet-actions .btn { flex: 1; min-height: 44px; }
 }
+#trashModal { z-index: 10020 !important; }
+@media (max-width: 860px) {
+  #trashModal.voice-modal-backdrop { align-items: flex-end !important; justify-content: center !important; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)) !important; }
+  #trashModal .voice-modal-sheet { position: relative !important; left: auto !important; right: auto !important; bottom: auto !important; top: auto !important; width: 100% !important; max-width: 100% !important; height: 82vh !important; max-height: 84vh !important; min-height: 0 !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; }
+}
 html[data-atom-theme="kitty"] .nav-item.active { position: relative; }
 html[data-atom-theme="kitty"] .nav-item.active::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--atom-cherry); box-shadow: 0 0 0 3px var(--atom-cherry-soft); margin-left: auto; flex-shrink: 0; }
 html[data-atom-theme="kitty"] .score-mood-chip { position: relative; padding-left: 20px; }

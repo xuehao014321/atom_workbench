@@ -14,8 +14,10 @@ const {
   parseLiveCardText,
   parseLiveCardSmart,
   parseQueueHtmlSnapshot,
+  isZeroYuanPayment,
   hasPaymentEvidence
 } = require('../src/services/live-cards-parser');
+const { parseBillText } = require('../src/services/finance-parser');
 const {
   createLiveCardsService,
   computeCardPriority,
@@ -840,6 +842,219 @@ test('Hardening 7: extended domestic & MY/SG App deep links resolve cleanly (Ele
     assert.equal(med.card.kind, 'medicine');
     assert.equal(med.card.deep_link, '');
   } finally {
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Regression: Ctrip flight screenshot OCR (H01601->HO1601, year rollover, terminals, duration, booking_ref, no TNG hijack)', async () => {
+  const rowMajorOcr = [
+    '16:55',
+    '新加坡 添加行程 我的线路 更多',
+    '¥ 外币兑换 WIFI 电话卡 旅游险 免税购物',
+    '1月4日 周一 前往 新加坡',
+    'AI行程规划 根据您的订单，为您生成线路 去规划',
+    '吉祥航空 H01601 已出票',
+    '09:30 15:10',
+    '上海浦东T2 5小时40分 新加坡樟宜T4',
+    '出行人 XUE/HAO 预订号 PHNYJX',
+    '订单详情 在线选座 行李规定 退改政策',
+    '前往上海浦东 T2 新客最高立减 48 元 预订送机',
+    '查看全部订单'
+  ].join('\n');
+
+  const colMajorOcr = [
+    '16:55',
+    '1月4日 周一',
+    '吉祥航空 HO1601',
+    '已出票',
+    '09:30',
+    '上海浦东T2',
+    '5小时40分',
+    '15:10',
+    '新加坡樟宜T4',
+    '出行人',
+    'XUE/HAO',
+    '预订号',
+    'PHNYJX',
+    '在线选座 行李规定 退改政策'
+  ].join('\n');
+
+  for (const ocrText of [rowMajorOcr, colMajorOcr]) {
+    const parsed = parseLiveCardText(ocrText, { fallback_date: '2026-12-17' });
+    assert.ok(parsed);
+    assert.equal(parsed.kind, 'flight');
+    assert.equal(parsed.details.airline, '吉祥航空');
+    assert.equal(parsed.details.flight_no, 'HO1601');
+    assert.equal(parsed.details.event_date, '2027-01-04');
+    assert.equal(parsed.details.event_date_label, '1月4日 周一');
+    assert.equal(parsed.details.from_airport, '上海浦东');
+    assert.equal(parsed.details.from_terminal, 'T2');
+    assert.equal(parsed.details.to_airport, '新加坡樟宜');
+    assert.equal(parsed.details.to_terminal, 'T4');
+    assert.equal(parsed.details.depart_time, '09:30');
+    assert.equal(parsed.details.arrive_time, '15:10');
+    assert.equal(parsed.details.duration, '5小时40分');
+    assert.equal(parsed.details.booking_ref, 'PHNYJX');
+    assert.equal(parsed.details.passenger, 'XUE/HAO');
+    assert.equal(parsed.details.ticket_status, '已出票');
+    assert.equal(parsed.details.platform, '携程');
+  }
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, { widgetDb: testDb, liveCards: svc }));
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    const ing = await svc.ingestInput({ text: rowMajorOcr });
+    assert.equal(ing.card.deep_link, 'CtripWireless://');
+    assert.equal(ing.card.deep_link_label, '打开携程');
+    assert.equal(ing.card.nav_label, '上海浦东 T2');
+    assert.notEqual(ing.card.deep_link, 'tngdwallet://');
+
+    const billRes = await fetch(`${base}/api/shortcut/bill`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ source: 'ocr', text: rowMajorOcr })
+    }).then(r => r.json());
+    assert.equal(billRes.success, true);
+    assert.equal(billRes.mode, 'live_card');
+    assert.equal(billRes.record, null);
+
+    const capRes = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ source: 'ocr', text: rowMajorOcr })
+    }).then(r => r.json());
+    assert.equal(capRes.success, true);
+    assert.equal(capRes.mode, 'live_card');
+    assert.equal(capRes.deep_link, 'CtripWireless://');
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Regression: 0-yuan coupon offset & standalone pickup code 296 never book as CNY 296 expense; multi-line train parses cleanly', async () => {
+  const teaOcr = [
+    '霸王茶姬(万达店)',
+    '296',
+    '取茶码',
+    '制作中，前方还有3杯',
+    '伯牙绝弦(少冰)',
+    '抖音团购抵扣，实付0元'
+  ].join('\n');
+
+  assert.equal(isZeroYuanPayment(teaOcr), true);
+  assert.equal(hasPaymentEvidence(teaOcr), false);
+
+  const billProbe = parseBillText(teaOcr, { source: 'ocr' });
+  assert.equal(billProbe.amount, null);
+  assert.equal(billProbe.status, 'excluded');
+
+  const teaCard = parseLiveCardText(teaOcr);
+  assert.ok(teaCard);
+  assert.equal(teaCard.kind, 'food');
+  assert.equal(teaCard.primary_code, '296');
+  assert.ok(teaCard.details.brand.includes('霸王茶姬'));
+  assert.ok(teaCard.details.items.includes('伯牙绝弦'));
+  assert.equal(teaCard.details.cups_ahead, 3);
+
+  // Multi-line 12306/Ctrip train OCR with iPhone status bar clock 16:55 at top
+  const trainOcr = [
+    '16:55',
+    '1月4日 周一',
+    'G1234',
+    '16:40',
+    '深圳北站',
+    '36分',
+    '17:16',
+    '广州南站',
+    '检票口 B12',
+    '05车 12F号 二等座',
+    '乘车人 张三'
+  ].join('\n');
+  const train = parseLiveCardText(trainOcr, { fallback_date: '2026-12-17' });
+  assert.ok(train);
+  assert.equal(train.kind, 'train');
+  assert.equal(train.details.from_station, '深圳北');
+  assert.equal(train.details.to_station, '广州南');
+  assert.equal(train.details.depart_time, '16:40');
+  assert.equal(train.details.arrive_time, '17:16');
+  assert.equal(train.details.duration, '36分');
+  assert.equal(train.details.check_in_gate, 'B12');
+  assert.equal(train.details.carriage, '05车');
+  assert.equal(train.details.seat, '12F');
+  assert.equal(train.details.seat_class, '二等座');
+  assert.equal(train.details.passenger, '张三');
+  assert.equal(train.details.event_date, '2027-01-04');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, { widgetDb: testDb, liveCards: svc }));
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    const res1 = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ source: 'ocr', text: teaOcr })
+    }).then(r => r.json());
+    assert.equal(res1.success, true);
+    assert.equal(res1.mode, 'live_card');
+    assert.equal(res1.card.primary_code, '296');
+    assert.notEqual(res1.card.deep_link, 'snssdk1128://'); // Douyin coupon-offset text must not hijack tea shop link
+
+    // Simulate image OCR returning is_transaction:false + zero-yuan tea caption via /capture
+    const fakeImgApp = express();
+    fakeImgApp.use(express.json());
+    fakeImgApp.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, {
+      widgetDb: testDb,
+      liveCards: svc,
+      requestAI: async () => ({
+        is_transaction: false,
+        amount: null,
+        merchant: '霸王茶姬',
+        note: '抖音团购抵扣，实付0元',
+        raw_text: teaOcr
+      })
+    }));
+    const imgSrv = await new Promise(resolve => { const s = fakeImgApp.listen(0, '127.0.0.1', () => resolve(s)); });
+    try {
+      const imgRes = await fetch(`http://127.0.0.1:${imgSrv.address().port}/api/shortcut/capture`, {
+        method: 'POST',
+        headers: authHdr,
+        body: JSON.stringify({ source: 'ocr', imageBase64: 'data:image/jpeg;base64,/9j/4AAQ' })
+      }).then(r => r.json());
+      assert.equal(imgRes.success, true);
+      assert.equal(imgRes.mode, 'live_card');
+      assert.equal(imgRes.card.primary_code, '296');
+    } finally {
+      await new Promise(resolve => imgSrv.close(resolve));
+    }
+
+    const moneyCount = await getSql(testDb, 'SELECT COUNT(*) AS c FROM money_records WHERE deleted_at IS NULL');
+    assert.equal(Number(moneyCount.c), 0, '0-yuan pickup code screenshot must NEVER create a money_records row');
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
     await new Promise(resolve => testDb.close(resolve));
   }
 });

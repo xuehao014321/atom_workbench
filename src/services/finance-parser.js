@@ -173,7 +173,12 @@ function parseBillText(rawText, options = {}) {
   if (flow !== 'refund' && /top[ -]?up|reload|cash withdrawal|还款|充值|提现|取现|own accounts?|本人账户/i.test(flowText)) { flow = 'transfer'; warnings.push('请确认转出和转入账户'); }
 
   const amounts = [], re = /(?:(SGD|S\$|MYR|RM|CNY|RMB|USD|US\$|HKD|HK\$|AUD|EUR|GBP|JPY|人民币|新加坡元|新币|马币|[¥￥$])\s*[-−+]?\s*([\d,]+(?:\.\d{1,2})?)(?![\d.])|(?<![\d.])[-−+]?\s*([\d,]+(?:\.\d{1,2})?)\s*(SGD|MYR|CNY|RMB|USD|HKD|AUD|EUR|GBP|JPY|元|新币|马币))/gi;
-  const badAmtRe = /balance|available|limit|余额|可用额度|积分|已优惠|优惠|立减|满减|抵扣|减免|原价|省了|返现|红包抵扣|积分抵扣|discount|saved|coupon|voucher/i;
+  const badAmtRe = /balance|available|limit|余额|可用额度|积分|已优惠|优惠|立减|满减|抵扣|减免|原价|省了|返现|红包抵扣|积分抵扣|discount|saved|coupon|voucher|取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|排号|排队号|核销码|取票码|券码|预订号|预定号|单号|桌号|前方|前面|还有|共\s*\d+\s*杯/i;
+  const isZeroPay = /(?:(?:实付|实付款|实际支付|合计实付|实付金额|支付金额|已支付|付款金额|应付金额|需付)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*0+(?:\.0{1,2})?(?=\s|$|元|块|[^\d.])|(?:团购抵扣|券抵扣|优惠券抵扣|免单|0元购|全额抵扣|积分全额抵扣)[\s\S]{0,24}(?:[¥￥]\s*0+(?:\.0{1,2})?|0+(?:\.0{1,2})?\s*元))/i.test(text)
+    && !/(?:实付|实付款|实际支付|已支付|支付金额|扣款金额|已扣款)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*(?!0+(?:\.0{1,2})?(?:\s|$|元|块|[^\d.]))\d+(?:,\d{3})*(?:\.\d{1,2})?/i.test(text);
+  const sanitizedForBareAmt = text
+    .replace(/(?:^|\n)\s*[A-Za-z]?\d{2,6}(?:-\d{1,3})?\s*\n+\s*(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|排号|排队号|等位号|核销码|取票码|券码|预订号|预定号)\b[^\n]*/g, '\n')
+    .replace(/[^\n]*(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|排号|排队号|等位号|核销码|取票码|券码|预订号|预定号|航班号|车次|检票口|登机口|桌号|座位)[^\n]*/gi, '');
   const fallbackOcrCur = currencyCode(options.currency) || (['ocr', 'shortcut'].includes(options.source) && /[\u4e00-\u9fa5]/.test(text) && !/(?:SGD|MYR|USD|EUR|GBP|AUD|JPY|RM|S\$)\b/i.test(text) ? 'CNY' : null);
   const pushAmount = (rawAmt, cur, score) => {
     if (!rawAmt) return;
@@ -199,7 +204,7 @@ function parseBillText(rawText, options = {}) {
     if (!badAmtRe.test(prefix.slice(-28))) pushAmount(m[1], fallbackOcrCur, 6);
   }
   if (!amounts.length) {
-    const m = text.match(/(?:^|\n)\s*[-−+]?\s*(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?=\n|$)/) || text.match(/(?:交易金额|支付金额|实付金额|退款金额|实付|消费|扣款|付款|退款|amount|paid|spent|debited|refunded)[ \t]*[:：·]?[ \t]*[-−+]?[ \t]*(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?![\d./-])/i);
+    const m = sanitizedForBareAmt.match(/(?:^|\n)\s*[-−+]?\s*(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?=\n|$)/) || sanitizedForBareAmt.match(/(?:交易金额|支付金额|实付金额|退款金额|实付|消费|扣款|付款|退款|amount|paid|spent|debited|refunded)[ \t]*[:：·]?[ \t]*[-−+]?[ \t]*(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?![\d./-])/i);
     if (m) pushAmount(m[1], currencyCode(options.currency), 0);
   }
   const dedupMap = new Map();
@@ -210,9 +215,10 @@ function parseBillText(rawText, options = {}) {
   }
   const candidates = [...dedupMap.values()].filter(a => a.score > -10).sort((a, b) => b.score - a.score), best = candidates[0];
   if (new Set(candidates.filter(a => best && a.score === best.score).map(a => `${a.currency}:${a.amount}`)).size > 1) warnings.push('存在多个交易金额，请核对');
-  let amount = best?.amount || null, currency = best?.currency || currencyCode(options.currency);
+  let amount = isZeroPay ? null : (best?.amount || null), currency = best?.currency || currencyCode(options.currency);
   if (!currency && ['ocr', 'shortcut'].includes(options.source) && /[\u4e00-\u9fa5]/.test(text) && !/[¥￥$]|(?:SGD|MYR|USD|EUR|GBP|AUD|JPY|RM|S\$)\b/i.test(text)) currency = 'CNY';
-  if (!amount) warnings.push('没有识别到交易金额');
+  if (isZeroPay) warnings.push('实付 0 元（团购/优惠抵扣），无需记账');
+  else if (!amount) warnings.push('没有识别到交易金额');
   if (!currency) warnings.push('币种不明确，请选择');
   try { if (amount && currency && toMinor(amount, currency) <= 0) { amount = null; warnings.push('交易金额必须大于零'); } } catch { amount = null; warnings.push('金额格式需要核对'); }
   if (/one.time.password|verification code|\bOTP\b|验证码/i.test(text)) warnings.push('内容含验证码，请改用交易详情');
@@ -255,7 +261,7 @@ function parseBillText(rawText, options = {}) {
   return {
     flow, amount, currency, merchant, category: guessCategorySmart({ merchant, product_desc: '', note: '', flow }), date: explicitDate || fallbackDate || today(),
     institution, external_id: external?.[1] || '', source: options.source || 'ocr', note: '', raw_text: text,
-    status: failed ? 'excluded' : warnings.length ? 'needs_review' : /pending|处理中|待入账/i.test(text) ? 'pending' : 'confirmed',
+    status: (failed || isZeroPay) ? 'excluded' : warnings.length ? 'needs_review' : /pending|处理中|待入账/i.test(text) ? 'pending' : 'confirmed',
     warnings: failed ? ['交易未成功，未计入收支'] : warnings
   };
 }
@@ -362,14 +368,14 @@ function callDeepSeekBill(text, options = {}) {
 用户会提供手机付款后通过 OCR 识别出的文本（可能来自微信支付、支付宝、PayNow、DBS、OCBC、Grab、美团、淘宝、TNG 等）。
 你的任务是从杂乱的 OCR 文字中精准提取记账要素，必须输出严格的 JSON 格式：
 {
-  "amount": 浮点数字（如 298.00，绝不要带货币符号，必须提取实际消费/支出/收入金额，排除余额、银行卡号、手机号、时间等数字。如果是余额查询或无有效交易，返回 null）,
+  "amount": 浮点数字（如 298.00，绝不要带货币符号，必须提取实际消费/支出/收入金额，排除余额、银行卡号、手机号、时间等数字；严禁把取茶码/取餐码/取件码/排号/桌号/核销码/航班号/车次号如 296、A086 当成金额！若页面写明实付0元、¥0.00、团购抵扣0元、免单、全额抵扣或无有效消费，必须返回 null）,
   "currency": "币种代码，大写，仅限 SGD / CNY / MYR / USD / EUR / GBP / HKD / JPY / AUD。如果文字中没有直接写币种，根据应用和上下文智能推断：微信/支付宝/美团/淘宝/拼多多/银联默认为 CNY；PayNow/DBS/OCBC/UOB/Grab SG/NETS 默认为 SGD；TNG/Touch n Go/DuitNow/Maybank 默认为 MYR",
   "merchant": "商户或收款方名称，去除无用前缀如'商户全称'、'向...付款'等，保持干净简短（如'喜茶'、'全家便利店'、'海底捞'）",
   "category": "智能归类，仅限：吃饭 / 交通 / 购物 / 日用 / 娱乐 / 房租 / 看病 / 学习 / 理财 / 其他",
   "date": "YYYY-MM-DD，若文本中有明确交易日期请提取，若无则输出 null",
   "flow": "收支类型，仅限：expense（支出）/ income（收入）/ transfer（转账）/ refund（退款）。重要规则：微信/支付宝/银行中带负号如'-280.00'、或者页面含有'收款方'、'二维码收款'、'已入账'、'申请退款'字样但属于消费扣款的，收支类型必须是 expense（支出），切勿识别为 income 或 refund！",
   "note": "简要备注或商品说明，可为空字符串",
-  "is_transaction": true/false（是否属于真实有效的记账交易，若是银行余额通知、还款提醒、验证码等请填 false）
+  "is_transaction": true/false（是否属于真实有效的记账交易；若为实付0元/团购全额抵扣/免单、取餐码/取茶码/取件码/排队号/机票火车票页面、银行余额通知、验证码等，必须填 false）
 }
 注意：只输出合法的 JSON 对象，不要输出任何额外的解释或 Markdown 标记。`);
     const dsCfg = getDeepSeekConfig();
@@ -426,7 +432,14 @@ async function enrichTransactionsBatchAI(rows) {
 }
 
 function mergeBillInterpretation(base, ai, options = {}) {
-  if (!ai || typeof ai !== 'object' || ai.is_transaction === false) return base;
+  if (!ai || typeof ai !== 'object') return base;
+  const rawNote = String(ai.note || base.note || '');
+  const aiZeroOrNonTx = ai.is_transaction === false
+    || (ai.amount != null && ai.amount !== '' && Number(ai.amount) <= 0)
+    || (!base.amount && /实付\s*[¥￥]?\s*0+(?:\.0{1,2})?(?:\s|$|元|块)|全额抵扣|免单|0元购/i.test(rawNote));
+  if (aiZeroOrNonTx) {
+    return { ...base, amount: null, note: rawNote.slice(0, 200), status: 'excluded', warnings: ['实付 0 元或非有效收支交易，未计入账本'] };
+  }
   const cur = base.currency || currencyCode(ai.currency) || currencyCode(options.currency) || (/[\u4e00-\u9fa5]/.test(base.raw_text) ? 'CNY' : null);
   let validAmt = false;
   try { validAmt = Boolean(cur && toMinor(String(ai.amount), cur) > 0); } catch {}
@@ -435,7 +448,7 @@ function mergeBillInterpretation(base, ai, options = {}) {
   const warnings = base.warnings.filter(w => !(w === '交易对象未识别' && merchant) && !(w === '没有识别到交易金额' && (base.amount || validAmt)) && !(w === '币种不明确，请选择' && cur));
   return {
     ...base, amount: base.amount || (validAmt ? String(ai.amount) : base.amount), currency: cur, merchant, category,
-    note: String(ai.note || base.note || '').slice(0, 200),
+    note: rawNote.slice(0, 200),
     status: ['pending', 'excluded'].includes(base.status) ? base.status : warnings.length ? 'needs_review' : 'confirmed', warnings
   };
 }
@@ -446,7 +459,7 @@ async function parseBillImage(imageBase64, options = {}) {
   const mimeType = options.mimeType || (cleanB64.match(/^data:(image\/[a-z0-9.+-]+);base64,/i)?.[1]) || 'image/jpeg';
   const systemPrompt = `你是手机付款截图与账单图片解析专家。请仔细查看截图（微信支付、支付宝、TNG、银行App、消费小票等），提取实际交易明细并输出严格 JSON：
 {"is_transaction":true,"flow":"expense|income|transfer|refund","amount":18.50,"currency":"CNY|SGD|MYR|USD|EUR|GBP|HKD|AUD|JPY","merchant":"商户或收款方名称","product_desc":"购买的商品或备注","category":"吃饭|交通|日用|购物|住宿|娱乐|房租|看病|学习|理财|账户转账|退款|其他收入|其他","date":"YYYY-MM-DD或null","payment_method":"支付方式如零钱/银行卡","external_id":"交易单号或空字符串","note":"补充说明","raw_text":"截图上的核心可见文字摘要"}
-规则：必须区分真实付款金额与优惠/原价/余额；微信/支付宝中文页面默认币种为 CNY；"已支付/付款成功/支付成功/-金额"为 expense；退款/退回为 refund；充值/提现/还款为 transfer；非交易页面（聊天、广告、验证码）填 is_transaction:false。只返回纯 JSON 对象。`;
+规则：必须区分真实付款金额与优惠/原价/余额；严禁将取茶码/取餐码/取件码/排号/桌号/核销码（如 296、A086）当成交易金额！若实付为0元、团购全额抵扣、免单（如"实付0元"/"抖音团购抵扣，实付0元"），必须设 is_transaction:false, amount:null。微信/支付宝中文页面默认币种为 CNY；"已支付/付款成功/支付成功/-金额"为 expense；退款/退回为 refund；充值/提现/还款为 transfer；非交易页面（聊天、广告、验证码、以及纯机票/高铁/快递/取餐/排队/团购券行程页）填 is_transaction:false，并在 raw_text 中完整抄录可见的来源App（如携程/飞猪/12306/霸王茶姬/瑞幸/美团/大众点评/菜鸟）、品牌门店、饮品名称、前方杯数/桌数、航班号/车次号、出发到达机场与航站楼、起落时间、总时长、预订号/取件码/取茶码/取餐码/排号、出行人姓名与状态（如已出票）。只返回纯 JSON 对象。`;
   try {
     if (!options.requestAI && isTestEnv()) {
       if (options.text && String(options.text).trim()) return parseBillText(options.text, options);
@@ -456,10 +469,16 @@ async function parseBillImage(imageBase64, options = {}) {
     const ai = await (options.requestAI || callDeepSeekBill)(hint, { systemPrompt, imageBase64: cleanB64, mimeType, maxTokens: 900 });
     if (!ai || typeof ai !== 'object') throw new Error('模型未返回有效 JSON');
     const warnings = [];
-    if (ai.is_transaction === false) {
-      return { flow: 'expense', amount: null, currency: currencyCode(options.currency) || 'CNY', merchant: '', product_desc: '', category: '未分类', date: validDate(options.fallback_date) ? options.fallback_date : today(), institution: '', external_id: '', payment_method: '', source: options.source || 'ocr', note: '非有效交易截图', raw_text: String(ai.raw_text || options.text || '').slice(0, 5000), status: 'excluded', warnings: ['截图非交易记录，未计入收支'], parse_method: 'deepseek' };
+    const aiRawText = String(ai.raw_text || options.text || '').slice(0, 5000);
+    const aiNote = String(ai.note || '');
+    const zeroOrPickupBlocked = ai.is_transaction === false
+      || (ai.amount != null && ai.amount !== '' && Number(ai.amount) <= 0)
+      || (/实付\s*[¥￥]?\s*0+(?:\.0{1,2})?(?:\s|$|元|块)|团购抵扣[\s\S]{0,16}0+(?:\.0{1,2})?\s*元?|全额抵扣|免单/i.test(`${aiNote}\n${aiRawText}`)
+          && !/(?:实付|实付款|已支付|支付金额)[：:\s]*[¥￥]?\s*[1-9]/.test(aiRawText));
+    if (zeroOrPickupBlocked) {
+      return { flow: 'expense', amount: null, currency: currencyCode(options.currency) || 'CNY', merchant: String(ai.merchant || '').trim().slice(0, 100), product_desc: '', category: '未分类', date: validDate(options.fallback_date) ? options.fallback_date : today(), institution: '', external_id: '', payment_method: '', source: options.source || 'ocr', note: '实付0元抵扣或非交易截图', raw_text: aiRawText, status: 'excluded', warnings: ['实付 0 元或非有效交易截图，未计入收支'], parse_method: 'deepseek' };
     }
-    const rawText = String(ai.raw_text || options.text || '').slice(0, 5000);
+    const rawText = aiRawText;
     const cur = currencyCode(ai.currency) || currencyCode(options.currency) || (/MYR|\bRM\b/i.test(rawText) ? 'MYR' : /SGD|S\$/i.test(rawText) ? 'SGD' : 'CNY');
     let amount = null;
     try { if (ai.amount != null && ai.amount !== '' && toMinor(String(ai.amount), cur) > 0) amount = (toMinor(String(ai.amount), cur) / 10 ** CURRENCIES[cur]).toFixed(CURRENCIES[cur]); } catch {}

@@ -429,4 +429,5 @@
     setInterval(() => { if (!document.hidden && isOnline()) refreshFromRemote(); }, 20000);
   }
   window.AtomVoiceAssistant = { setup: setupVoiceAssistant };
+  window.AtomVoice = window.AtomVoiceAssistant;
 })();

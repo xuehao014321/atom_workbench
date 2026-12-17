@@ -18,7 +18,7 @@ const DEFAULT_BRAND_LINKS = [
   { brand_key: 'meituan', display_name: '美团', kind: 'food', link_type: 'app_scheme', target_url: 'imeituan://', keywords: '美团,美团团购,美团核销,美团外卖' },
   { brand_key: 'douyin', display_name: '抖音', kind: 'ticket', link_type: 'app_scheme', target_url: 'snssdk1128://', keywords: '抖音,抖音团购,抖音生活服务,抖音核销,douyin' },
   { brand_key: 'xiaohongshu', display_name: '小红书', kind: 'ticket', link_type: 'app_scheme', target_url: 'xhsdiscover://', keywords: '小红书,红书,薯店,xhs' },
-  { brand_key: 'ctrip', display_name: '携程旅行', kind: 'flight', link_type: 'app_scheme', target_url: 'CtripWireless://', keywords: '携程,携程旅行,ctrip' },
+  { brand_key: 'ctrip', display_name: '携程旅行', kind: 'flight', link_type: 'app_scheme', target_url: 'CtripWireless://', keywords: '携程,携程旅行,ctrip,trip.com' },
   { brand_key: 'fliggy', display_name: '飞猪旅行', kind: 'flight', link_type: 'app_scheme', target_url: 'fliggy://', keywords: '飞猪,fliggy' },
   { brand_key: '12306', display_name: '铁路12306', kind: 'train', link_type: 'app_scheme', target_url: 'cn.12306://', keywords: '12306,铁路12306,铁路,高铁,动车,火车' },
   { brand_key: 'didi', display_name: '滴滴出行', kind: 'any', link_type: 'app_scheme', target_url: 'diditaxi://', keywords: '滴滴,滴滴出行,滴滴打车,didi' },
@@ -52,7 +52,7 @@ const DEFAULT_BRAND_LINKS = [
   { brand_key: 'lazada', display_name: 'Lazada', kind: 'parcel', link_type: 'app_scheme', target_url: 'lazada://', keywords: 'lazada,来赞达' },
   { brand_key: 'foodpanda', display_name: 'Foodpanda', kind: 'food', link_type: 'app_scheme', target_url: 'foodpanda://', keywords: 'foodpanda,空腹熊猫' },
   { brand_key: 'klook', display_name: 'Klook客路', kind: 'ticket', link_type: 'app_scheme', target_url: 'klook://', keywords: 'klook,客路' },
-  { brand_key: 'tng', display_name: 'TNG电子钱包', kind: 'any', link_type: 'app_scheme', target_url: 'tngdwallet://', keywords: 'tng,touch n go,touchngo,tngd' }
+  { brand_key: 'tng', display_name: 'TNG电子钱包', kind: 'any', link_type: 'app_scheme', target_url: 'tngdwallet://', keywords: "tng,touch n go,touch 'n go,touchngo,tngd,一触即通" }
 ];
 
 function inferDeepLinkLabel(url, kind = '') {
@@ -123,7 +123,10 @@ function buildAmapNavLink(kind, details = {}) {
     const st = String(details.from_station || '').trim();
     loc = st ? (st.endsWith('站') ? st : `${st}站`) : '';
   } else if (kind === 'flight') {
-    loc = details.from_airport || '';
+    const term = details.from_terminal && !String(details.from_airport || '').endsWith(details.from_terminal)
+      ? ` ${details.from_terminal}`
+      : '';
+    loc = details.from_airport ? `${details.from_airport}${term}` : '';
   }
   loc = String(loc || '').trim();
   if (!loc) return { nav_link: '', nav_label: '' };
@@ -389,6 +392,12 @@ function buildLiveDeck(cards = [], now = new Date()) {
       const extra = item.items.length > 1 ? ` (+${item.items.length - 1}件)` : '';
       return `${emoji} ${top.details?.station_name || top.title} · ${top.primary_code}${extra}`;
     }
+    if (item.kind === 'flight' && item.details?.from_airport && item.details?.to_airport) {
+      const fTerm = item.details.from_terminal && !item.details.from_airport.endsWith(item.details.from_terminal) ? item.details.from_terminal : '';
+      const tTerm = item.details.to_terminal && !item.details.to_airport.endsWith(item.details.to_terminal) ? item.details.to_terminal : '';
+      const timeTag = item.details.depart_time ? ` ${item.details.depart_time}` : '';
+      return `${emoji} ${item.details.flight_no || item.primary_code} ${item.details.from_airport}${fTerm}→${item.details.to_airport}${tTerm}${timeTag}`;
+    }
     if (item.kind === 'train' || item.kind === 'flight') {
       return `${emoji} ${item.title} · ${item.primary_code}`;
     }
@@ -520,7 +529,7 @@ function createLiveCardsService(db) {
         await ready;
         const countRow = await get('SELECT COUNT(*) AS count FROM live_brand_links');
         const seedMeta = await get(`SELECT v FROM live_meta WHERE k = 'brand_seed_version'`);
-        if (!countRow || Number(countRow.count) === 0 || !seedMeta || Number(seedMeta.v) < 4) {
+        if (!countRow || Number(countRow.count) === 0 || !seedMeta || Number(seedMeta.v) < 5) {
           const placeholders = DEFAULT_BRAND_LINKS.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
           const insertParams = DEFAULT_BRAND_LINKS.flatMap(b => [`blink_${b.brand_key}`, b.brand_key, b.display_name, b.kind, b.link_type, b.target_url, b.keywords]);
           await run(
@@ -533,7 +542,7 @@ function createLiveCardsService(db) {
             insertParams
           );
           await run(`UPDATE live_brand_links SET target_url = 'CtripWireless://', updated_at = CURRENT_TIMESTAMP WHERE brand_key = 'ctrip' AND target_url = 'ctrip://'`);
-          await run(`INSERT OR REPLACE INTO live_meta (k, v) VALUES ('brand_seed_version', '4')`);
+          await run(`INSERT OR REPLACE INTO live_meta (k, v) VALUES ('brand_seed_version', '5')`);
         }
       })().catch(err => {
         brandSeedPromise = null;
@@ -570,35 +579,79 @@ function createLiveCardsService(db) {
     return new Set(cols.map(c => String(c.name || '').toLowerCase()));
   }
 
+  function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function matchesBrandKeyword(hay, rawKw) {
+    const kw = String(rawKw || '').trim().toLowerCase();
+    if (!kw || kw.length < 2) return false;
+    if (/^[a-z0-9 ._'/-]+$/i.test(kw)) {
+      return new RegExp(`(?<![a-z0-9])${escapeRegExp(kw)}(?![a-z0-9])`, 'i').test(hay);
+    }
+    return hay.includes(kw);
+  }
+
   async function resolveDeepLink({ kind, title, source_app, details, subtitle, raw_text, track_url, explicit_deep_link }) {
     if (explicit_deep_link) return String(explicit_deep_link).trim();
     if (track_url && isSafePublicHttpUrl(track_url)) return String(track_url).trim();
 
     await ensureBrandSeeded();
     const links = await all('SELECT * FROM live_brand_links ORDER BY CASE WHEN link_type = \'wechat_miniprogram\' THEN 0 ELSE 1 END, id ASC');
+    const tier0 = [details?.platform, source_app]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
     const tier1 = [details?.platform, source_app, details?.brand, title]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
-    const tier2 = [details?.restaurant, details?.station_name, details?.airline, details?.venue, subtitle, raw_text]
+    let tier2 = [details?.restaurant, details?.station_name, details?.airline, details?.venue, subtitle, raw_text]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
+    if (kind === 'food') {
+      tier2 = tier2.replace(/(?:抖音|美团|大众点评|小红书)?(?:团购|优惠券|代金券)?(?:全额)?抵扣/g, '');
+    }
 
-    // 1. 优先匹配核心身份字段（平台 / source_app / 品牌 / 标题），再扫描详情文本兜底
-    for (const hay of [tier1, tier2]) {
-      if (!hay) continue;
-      for (const passType of ['wechat_miniprogram', 'app_scheme', 'h5']) {
-        for (const link of links) {
-          if (link.link_type !== passType) continue;
-          const kws = String(link.keywords || link.display_name || '')
-            .split(/[,，\s]+/)
-            .map(s => s.trim().toLowerCase())
-            .filter(Boolean);
-          if (kws.some(kw => hay.includes(kw))) {
-            return link.target_url;
+    const PAYMENT_WALLET_KEYS = new Set(['tng', 'alipay', 'wechat']);
+    const NON_WALLET_TRAVEL_KINDS = new Set(['flight', 'train', 'parcel', 'medicine']);
+
+    const tryMatchPass = (hay, passType, skipPaymentWallets) => {
+      let bestUrl = '';
+      let bestRank = -1;
+      for (const link of links) {
+        if (link.link_type !== passType) continue;
+        if (skipPaymentWallets && PAYMENT_WALLET_KEYS.has(link.brand_key)) continue;
+        const kws = String(link.keywords || link.display_name || '')
+          .split(/[,，]+/)
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean);
+        let maxKwLen = 0;
+        for (const kw of kws) {
+          if (matchesBrandKeyword(hay, kw) && kw.length > maxKwLen) {
+            maxKwLen = kw.length;
           }
         }
+        if (maxKwLen > 0) {
+          // 优先最长精确品牌关键词，其次同场景 App，再其次 generic 'any'
+          const rank = maxKwLen * 10 + (link.kind === kind ? 2 : (link.kind === 'any' ? 1 : 0));
+          if (rank > bestRank) {
+            bestRank = rank;
+            bestUrl = link.target_url;
+          }
+        }
+      }
+      return bestUrl;
+    };
+
+    // 1. 先查核心平台/source_app，再查品牌/标题，最后扫描详情文本兜底
+    for (const [tierIdx, hay] of [tier0, tier1, tier2].entries()) {
+      if (!hay) continue;
+      const skipWallets = tierIdx === 2 && NON_WALLET_TRAVEL_KINDS.has(kind);
+      for (const passType of ['wechat_miniprogram', 'app_scheme', 'h5']) {
+        const hit = tryMatchPass(hay, passType, passType === 'app_scheme' && skipWallets);
+        if (hit) return hit;
       }
     }
 
@@ -1021,6 +1074,7 @@ function createLiveCardsService(db) {
            SET title = ?, subtitle = ?, primary_code = ?, badge_text = ?, urgent = ?,
                event_time = COALESCE(?, event_time), end_time = COALESCE(?, end_time),
                expires_at = COALESCE(?, expires_at), details_json = ?,
+               source_app = COALESCE(NULLIF(?, ''), source_app),
                deep_link = COALESCE(NULLIF(?, ''), deep_link),
                track_url = COALESCE(NULLIF(?, ''), track_url),
                raw_text = ?, updated_at = CURRENT_TIMESTAMP
@@ -1035,6 +1089,7 @@ function createLiveCardsService(db) {
             parsed.end_time,
             parsed.expires_at,
             JSON.stringify(mergedDetails),
+            parsed.source_app || '',
             resolvedDeepLink,
             parsed.track_url || '',
             combinedText || existing.raw_text,
