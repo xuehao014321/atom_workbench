@@ -64,6 +64,32 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             .filter { !$0.0.isEmpty && !$0.1.isEmpty && $0.1 != "—" }
     }
 
+    var cleanDetailLine: String {
+        let genericFillers: Set<String> = [
+            "待取件", "待核销", "取餐待领取", "排队进展中", "团购/消费券待核销",
+            "记得按时服药", "点击右侧直达或完成后打勾消卡", "快递驿站"
+        ]
+        var rawParts = subtitle.components(separatedBy: " · ")
+        if !hasRoute {
+            rawParts.append(contentsOf: nonEmptyMetrics.map(\.value))
+        }
+
+        var kept: [String] = []
+        for raw in rawParts {
+            let frag = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if frag.isEmpty || frag == "—" || frag == "-" { continue }
+            if !primaryCode.isEmpty && frag.caseInsensitiveCompare(primaryCode) == .orderedSame { continue }
+            if frag == title || (frag.count >= 3 && title.contains(frag)) { continue }
+            if !badgeText.isEmpty && frag == badgeText { continue }
+            if genericFillers.contains(frag) { continue }
+            if kept.contains(where: { $0 == frag || $0.contains(frag) }) { continue }
+            kept.removeAll { frag.count > $0.count && frag.contains($0) }
+            kept.append(frag)
+            if kept.count >= 3 { break }
+        }
+        return kept.joined(separator: " · ")
+    }
+
     var compactAppLabel: String {
         let trimmed = deepLinkLabel.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "打开微信小程序" { return "小程序" }
@@ -166,11 +192,23 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         var arrT = ""
         var pairs: [(String, String)] = []
 
+        var resolvedTitle = item.title
+        if item.kind == "parcel", isGenericNotificationTitle(item.title),
+           let st = d?.stationName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !st.isEmpty, st != "快递驿站" {
+            resolvedTitle = st
+        }
+
         func appendMetric(_ label: String, _ raw: String?) {
             let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !clean.isEmpty, clean != "—", clean != "-" {
-                pairs.append((label, clean))
+            guard !clean.isEmpty, clean != "—", clean != "-" else { return }
+            if !item.primaryCode.isEmpty, clean.caseInsensitiveCompare(item.primaryCode) == .orderedSame {
+                return
             }
+            if clean == resolvedTitle || (item.kind == "parcel" && label == "驿站" && resolvedTitle.contains(clean)) {
+                return
+            }
+            pairs.append((label, clean))
         }
 
         switch item.kind {
@@ -201,6 +239,9 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 appendMetric("平台", d?.platform)
                 appendMetric("有效期", d?.validUntil)
                 appendMetric("门店", d?.venue)
+                if pairs.isEmpty {
+                    appendMetric("有效期", "待核销")
+                }
             } else {
                 appendMetric("影院", d?.venue)
                 appendMetric("影厅", d?.hall)
@@ -271,7 +312,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             kind: item.kind,
             isBundle: (item.isBundle ?? false) && subs.count > 1,
             count: max(1, item.count ?? 1),
-            title: clamp(item.title, max: 32),
+            title: clamp(resolvedTitle, max: 32),
             subtitle: clamp(item.subtitle ?? "", max: 46),
             primaryCode: clamp(item.primaryCode, max: 22),
             badgeText: clamp(item.badgeText ?? "", max: 16),
@@ -347,6 +388,19 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             metric3Value: stepsLabel,
             bundleItems: []
         )
+    }
+
+    private static func isGenericNotificationTitle(_ raw: String) -> Bool {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t == "快递驿站" || t == "菜鸟驿站" || t == "丰巢" {
+            return true
+        }
+        return t.hasSuffix("取件通知")
+            || t.hasSuffix("到件通知")
+            || t.hasSuffix("快递通知")
+            || t.hasSuffix("取餐通知")
+            || t.hasSuffix("排队通知")
+            || t.hasSuffix("系统通知")
     }
 
     private static func combineAirport(_ airport: String?, _ terminal: String?) -> String {

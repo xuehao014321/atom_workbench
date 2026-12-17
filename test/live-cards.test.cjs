@@ -1331,4 +1331,29 @@ test('Regression: parcel Taobao/PDD/JD/Cainiao/HiveBox UI fingerprints, address 
   assert.equal(parcelEnriched.primary_code, '4-3-1099');
   assert.equal(parcelEnriched.details.station_name, '菜鸟驿站(北苑店)');
   assert.equal(parcelEnriched.details.location, '北苑5栋102室');
+
+  // Lock screen declutter: full station name extracted, boilerplate "菜鸟驿站取件通知" rejected, cabinet_info never duplicates pickup_code
+  const notifSample = '菜鸟驿站取件通知\n您的包裹已到盐城盐都文浩便利店菜鸟驿站，取件码 C2-1594';
+  const localStation = parseLiveCardText(notifSample);
+  assert.equal(localStation.title, '盐城盐都文浩便利店菜鸟驿站');
+  assert.equal(localStation.primary_code, 'C2-1594');
+  assert.equal(localStation.details.cabinet_info, '');
+
+  const smartStation = await parseLiveCardSmart(notifSample, {
+    callAI: async () => ({
+      kind: 'parcel',
+      title: '菜鸟驿站取件通知',
+      subtitle: '盐城盐都文浩便利店菜鸟驿站',
+      primary_code: 'C2-1594',
+      details: {
+        pickup_code: 'C2-1594',
+        station_name: '盐城盐都文浩便利店菜鸟驿站',
+        cabinet_info: 'C2-1594'
+      }
+    })
+  });
+  assert.equal(smartStation.title, '盐城盐都文浩便利店菜鸟驿站');
+  assert.equal(smartStation.primary_code, 'C2-1594');
+  assert.equal(smartStation.details.cabinet_info, '');
+  assert.equal(smartStation.subtitle.includes('盐城盐都文浩便利店菜鸟驿站'), false);
 });

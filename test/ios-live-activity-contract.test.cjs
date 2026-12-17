@@ -185,13 +185,14 @@ test('WidgetBundle registers all 3 widgets and App router handles live-open/live
     assert.equal(island.includes('.clipShape(Circle())'), false, 'AstroIslandAvatar must stay unclipped so Astro Boy hair blends into Dynamic Island');
     assert.ok(island.includes('style: .timer'), 'Dynamic Island should use native live countdown timer');
     assert.ok(island.includes('slide.hasRoute'), 'Dynamic Island & Lock Screen should use boarding-pass slide.hasRoute layout');
+    assert.ok(island.includes('Label("导航", systemImage: "location.north.fill")'), 'Lock Screen bottom bar must keep short crisp 导航 capsule');
 
     const widgetModels = fs.readFileSync(path.join(SHARED_DIR, 'WidgetModels.swift'), 'utf8');
     for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration', 'start_time', 'schedule_time']) {
         assert.ok(widgetModels.includes(key), `WidgetModels should decode ${key}`);
     }
     const liveModels = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityModels.swift'), 'utf8');
-    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle']) {
+    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var cleanDetailLine: String', 'isGenericNotificationTitle', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle']) {
         assert.ok(liveModels.includes(sym), `LiveActivityModels should define ${sym}`);
     }
 

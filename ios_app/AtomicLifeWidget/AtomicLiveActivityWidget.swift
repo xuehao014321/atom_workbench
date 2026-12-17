@@ -341,33 +341,30 @@ private struct IslandExpandedBottomView: View {
                 }
             } else {
                 // 非航旅场景紧凑两层排版（确保底部操作栏完整露白不裁切）
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slide.title)
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        if !slide.subtitle.isEmpty {
-                            Text(slide.subtitle)
+                        let islandSub = slide.cleanDetailLine.isEmpty ? slide.subtitle : slide.cleanDetailLine
+                        if !islandSub.isEmpty && islandSub != slide.title {
+                            Text(islandSub)
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.72))
+                                .foregroundStyle(.white.opacity(0.68))
                                 .lineLimit(1)
                         }
                     }
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 6)
                     if !slide.primaryCode.isEmpty {
                         Text(slide.primaryCode)
                             .font(.system(size: 15, weight: .heavy, design: .monospaced))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(accent)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(accent.opacity(0.24))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .stroke(accent.opacity(0.55), lineWidth: 1)
-                                    )
+                                    .fill(accent.opacity(0.16))
                             )
                             .lineLimit(1)
                     }
@@ -474,10 +471,10 @@ private struct LiveActivityLockScreenView: View {
         let slide = state.currentSlide
         let accent = islandAccentColor(slide.accentHex)
 
-        VStack(alignment: .leading, spacing: 10) {
-            // Top bar: Astro Boy mascot + Brand/FlightNo + Date / Timer / Pager
+        VStack(alignment: .leading, spacing: 12) {
+            // Top bar: Astro Boy mascot + Lightweight Scenario Title + Date / Timer / Pager
             HStack(spacing: 8) {
-                AstroIslandAvatar(assetName: astroAssetName(for: slide), size: 28)
+                AstroIslandAvatar(assetName: astroAssetName(for: slide), size: 24)
 
                 if slide.kind == "flight" || slide.kind == "train" {
                     HStack(spacing: 6) {
@@ -490,20 +487,17 @@ private struct LiveActivityLockScreenView: View {
                             .foregroundStyle(islandAccentColor("#7DD3FC"))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(Capsule().fill(accent.opacity(0.20)))
+                            .background(Capsule().fill(accent.opacity(0.18)))
                     }
                 } else {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 5) {
                         Image(systemName: slide.kindSymbol)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(accent)
                         Text(slide.kindDisplayName)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.76))
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(accent.opacity(0.18)))
                 }
 
                 Spacer(minLength: 4)
@@ -672,38 +666,38 @@ private struct LiveActivityLockScreenView: View {
                     }
                 }
             } else if slide.isBundle && !slide.bundleItems.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     Text(slide.title)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 15.5, weight: .bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
 
                     ForEach(slide.bundleItems.prefix(4)) { sub in
-                        HStack(spacing: 8) {
+                        HStack(spacing: 9) {
                             Text(sub.primaryCode)
                                 .font(.system(size: 13, weight: .heavy, design: .monospaced))
                                 .foregroundStyle(accent)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(accent.opacity(0.16))
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(accent.opacity(0.15))
                                 )
 
-                            VStack(alignment: .leading, spacing: 1) {
+                            VStack(alignment: .leading, spacing: 1.5) {
                                 Text(sub.title)
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                 if !sub.stationLabel.isEmpty {
                                     Text(sub.stationLabel)
-                                        .font(.system(size: 10, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.65))
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.64))
                                         .lineLimit(1)
                                 }
                             }
 
-                            Spacer(minLength: 4)
+                            Spacer(minLength: 6)
 
                             Button(intent: CompleteLiveCardIntent(cardId: sub.id)) {
                                 Image(systemName: "checkmark.circle.fill")
@@ -712,57 +706,46 @@ private struct LiveActivityLockScreenView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6.5)
                         .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(.white.opacity(0.06))
                         )
                     }
                 }
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(slide.title)
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                            if !slide.subtitle.isEmpty {
-                                Text(slide.subtitle)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(.white.opacity(0.75))
-                                    .lineLimit(2)
-                            }
-                        }
-
-                        Spacer(minLength: 6)
-
-                        if !slide.primaryCode.isEmpty {
-                            Text(slide.primaryCode)
-                                .font(.system(size: 18, weight: .black, design: .monospaced))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(accent.opacity(0.24))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                                .stroke(accent.opacity(0.6), lineWidth: 1)
-                                        )
-                                )
+                // 清爽苹果原生三层聚焦区：左标题(+去重单行补充)，右柔光大码，彻底拿掉灰色堆砌方框
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(slide.title)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.88)
+                        let detailLine = slide.cleanDetailLine
+                        if !detailLine.isEmpty {
+                            Text(detailLine)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundStyle(.white.opacity(0.65))
                                 .lineLimit(1)
                         }
                     }
 
-                    let metrics = slide.nonEmptyMetrics
-                    if !metrics.isEmpty {
-                        HStack(spacing: 6) {
-                            ForEach(Array(metrics.prefix(3).enumerated()), id: \.offset) { _, m in
-                                IslandMetricChip(label: m.label, value: m.value)
-                            }
-                        }
+                    Spacer(minLength: 12)
+
+                    if !slide.primaryCode.isEmpty {
+                        Text(slide.primaryCode)
+                            .font(.system(size: 20, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(accent.opacity(0.14))
+                            )
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                 }
             }
@@ -771,36 +754,39 @@ private struct LiveActivityLockScreenView: View {
             HStack(spacing: 8) {
                 if let navURL = slide.navAppURL {
                     Link(destination: navURL) {
-                        Label(slide.navLabel.isEmpty ? "导航" : slide.navLabel, systemImage: "location.north.fill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(.white.opacity(0.14)))
+                        Label("导航", systemImage: "location.north.fill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.92))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6.5)
+                            .background(Capsule().fill(.white.opacity(0.11)))
                     }
                 }
 
                 if let openURL = slide.openAppURL {
                     Link(destination: openURL) {
-                        Label(slide.deepLinkLabel, systemImage: "arrow.up.right.square.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.black)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(accent))
+                        HStack(spacing: 4) {
+                            Text(slide.deepLinkLabel)
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6.5)
+                        .background(Capsule().fill(accent))
                     }
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 10)
 
                 if slide.kind == "food" || slide.kind == "queue" {
                     Button(intent: RefreshLiveQueueIntent(cardId: slide.representativeId)) {
-                        Label("刷新", systemImage: "arrow.clockwise")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(.white.opacity(0.14)))
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(.white.opacity(0.11)))
                     }
                     .buttonStyle(.plain)
                 }
@@ -808,27 +794,27 @@ private struct LiveActivityLockScreenView: View {
                 if slide.kind == "companion" {
                     Button(intent: DismissCompanionIntent()) {
                         Text("收起")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(.white.opacity(0.14)))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6.5)
+                            .background(Capsule().fill(.white.opacity(0.11)))
                     }
                     .buttonStyle(.plain)
                 } else {
                     Button(intent: CompleteLiveCardIntent(cardId: slide.representativeId)) {
-                        Label("已完成", systemImage: "checkmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Capsule().fill(islandAccentColor("#10B981", opacity: 0.32)))
+                        Label("完成", systemImage: "checkmark")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(islandAccentColor("#6EE7B7"))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6.5)
+                            .background(Capsule().fill(islandAccentColor("#10B981", opacity: 0.20)))
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
 }

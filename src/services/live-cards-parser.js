@@ -264,6 +264,7 @@ function parseParcelText(text, options = {}) {
   let stationName = '';
   const stationPatterns = [
     /(菜鸟驿站(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
+    /([\u4e00-\u9fa5A-Za-z0-9]{2,20}菜鸟驿站(?:\([^)）\n]{1,24}\)|（[^）\n]{1,24}）)?)/,
     /(丰巢(?:智能)?(?:快递)?柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
     /(兔喜生活(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
     /(妈妈驿站(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
@@ -280,7 +281,7 @@ function parseParcelText(text, options = {}) {
   for (const re of stationPatterns) {
     const m = bodyText.match(re);
     if (m && m[1]) {
-      const cand = m[1].replace(/^您的|^已到|^已到达|^存放于|^存入|^位于|^至|^到/, '').trim();
+      const cand = m[1].replace(/^(?:您的|快件|包裹|快递|已到达|已到|到达|存放于|存入|位于|至|到|的)+/, '').trim();
       if (cand && cand.length >= 2 && cand.length <= 42) {
         stationName = cand.replace(/（/g, '(').replace(/）/g, ')');
         break;
@@ -368,9 +369,15 @@ function parseParcelText(text, options = {}) {
     }
   }
 
-  // 清理 location 中混入的柜号
+  // 清理 location / cabinet_info 与标题、取件码的重复
   if (location && cabinetInfo && location.includes(cabinetInfo)) {
     location = location.replace(cabinetInfo, '').replace(/[，,\s]+$/, '').trim();
+  }
+  if (cabinetInfo && pickupCode && cabinetInfo.toUpperCase() === pickupCode.toUpperCase()) {
+    cabinetInfo = '';
+  }
+  if (location && stationName && location === stationName) {
+    location = '';
   }
 
   const tailMatch = bodyText.match(/尾号\s*[:：]?\s*(\d{4})/);
@@ -1505,7 +1512,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   if (!cfg.apiKey && !options.callAI) return null;
 
   const systemPrompt = `你是手机生活通知、截图OCR文本与订单卡片结构化专家。把输入的文字归类为以下 7 种之一，并返回严格纯 JSON（不要 markdown）：
-- parcel（快递）：必须尽可能完整提取 pickup_code（取件码）、station_name（驿站全称）、location（具体地点/楼栋）、cabinet_info（柜号/货架/格口）、courier（快递公司）、platform（如淘宝/拼多多/京东/闲鱼/菜鸟/丰巢）
+- parcel（快递）：必须尽可能完整提取 pickup_code（取件码）、station_name（驿站全称）、location（具体地点/楼栋）、cabinet_info（柜号/货架/格口）、courier（快递公司）、platform（如淘宝/拼多多/京东/闲鱼/菜鸟/丰巢）；title 必须填驿站全称（绝不填“取件通知”）；cabinet_info 仅填柜号/货架/格口（若原文没有则填空，绝不把取件码重复填进 cabinet_info）
 - food（餐饮取餐）：提取 brand（品牌门店）、pickup_code（取餐码）、items（饮品/餐品）、cups_ahead（前方杯数整数或null）、pickup_spot（取餐口/外卖柜）
 - queue（餐厅排队）：提取 restaurant（店名）、queue_no（排号）、table_type（桌型）、tables_ahead（前方桌数整数或null）、wait_minutes（预计分钟整数或null）、location（商场楼层或门店地址）、platform（如大众点评/美味不用等/美团）
 - train（高铁火车）：提取 train_no、event_date（YYYY-MM-DD）、from_station、to_station、depart_time（HH:MM）、arrive_time（HH:MM）、check_in_gate（检票口）、carriage、seat
@@ -1613,7 +1620,9 @@ const GENERIC_PLACEHOLDER_VALUES = new Set([
 
 function isMeaningfulField(val) {
   const s = String(val ?? '').trim();
-  return Boolean(s) && !GENERIC_PLACEHOLDER_VALUES.has(s);
+  if (!s || GENERIC_PLACEHOLDER_VALUES.has(s)) return false;
+  if (/(?:取件通知|到件通知|快递通知|取餐通知|排队通知|系统通知)$/.test(s)) return false;
+  return true;
 }
 
 function mergeLocalAndAiCard(local, normalized) {
@@ -1634,7 +1643,17 @@ function mergeLocalAndAiCard(local, normalized) {
 
   const resolvedTitle = pickVal(local.title, normalized.title);
   const resolvedCode = pickVal(local.primary_code, normalized.primary_code);
-  const resolvedSubtitle = cleanStr(normalized.subtitle || local.subtitle || '', 120);
+  if (mergedDetails.cabinet_info && resolvedCode && String(mergedDetails.cabinet_info).trim().toUpperCase() === String(resolvedCode).trim().toUpperCase()) {
+    mergedDetails.cabinet_info = '';
+  }
+  if (mergedDetails.location && mergedDetails.station_name && String(mergedDetails.location).trim() === String(mergedDetails.station_name).trim()) {
+    mergedDetails.location = '';
+  }
+
+  let resolvedSubtitle = cleanStr(normalized.subtitle || local.subtitle || '', 120);
+  if (local.kind === 'parcel' && resolvedTitle === mergedDetails.station_name && (!resolvedSubtitle || resolvedSubtitle === resolvedTitle)) {
+    resolvedSubtitle = cleanStr([mergedDetails.location, mergedDetails.cabinet_info, mergedDetails.courier].filter(Boolean).join(' · '), 120);
+  }
   const resolvedBadge = pickVal(local.badge_text, normalized.badge_text);
   const resolvedSourceApp = local.source_app || normalized.source_app || mergedDetails.platform || '';
 
