@@ -1,6 +1,6 @@
 const { currencyCode, dollarCurrency, hasBareDollar, validDate, guessCategory, toMinor } = require('./finance-parser');
 const { interpretNotification } = require('./finance-notification-ai');
-const { matchNotificationFormat } = require('./finance-notification-rules');
+const { matchNotificationFormat, normalizeCaptureChannel } = require('./finance-notification-rules');
 
 const fail = message => Object.assign(new Error(message), { status: 400 });
 const securityNotice = /验证码|动态口令|登录验证|one[ -]?time[ -]?(?:password|code)|verification code|security code|\b(?:OTP|TAC)\b/i;
@@ -14,10 +14,14 @@ const paymentReminder = /\b(?:reminder|due|scheduled|upcoming|awaiting)\b|还款
 
 function notificationTime(value) {
     const raw = String(value || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(raw) || !validDate(raw.slice(0, 10)) || !Number.isFinite(Date.parse(raw))) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/.test(raw) || !validDate(raw.slice(0, 10))) {
         throw fail('通知需要带时区的 received_at；失败重试请沿用首次收到通知的时间');
     }
-    const date = new Date(raw);
+    const iso = raw.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+    if (!Number.isFinite(Date.parse(iso))) {
+        throw fail('通知需要带时区的 received_at；失败重试请沿用首次收到通知的时间');
+    }
+    const date = new Date(iso);
     return {
         captured_at: date.toISOString(),
         fallback_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
@@ -35,11 +39,13 @@ async function prepareNotification(finance, input, dependencies = {}) {
     });
     const text = fields.filter(Boolean).join('\n');
     if (text.length > 20000) throw fail('通知文字不能超过 20000 字符');
-    const ignored = (reason, message) => ({ ignored: true, reason, message });
-    if (!text) return ignored('empty', '通知没有可用文字，已跳过');
+    let matchedFormat = null;
+    const detectedChannel = normalizeCaptureChannel(app, text);
+    const ignored = (reason, message) => ({ ignored: true, reason, message, matched_rule: matchedFormat?.id || '', channel: matchedFormat?.channel || detectedChannel });
+    if (!text) return ignored('empty', '通知标题与正文均为空（请检查快捷指令变量映射或微信通知详情开关）');
     if (securityNotice.test(text)) return ignored('security', '验证码或安全通知，已跳过');
     if (failedPayment.test(text)) return ignored('unsuccessful', '未成功的付款，未计入收支');
-    const format = matchNotificationFormat({ app, title: fields[0], subtitle: fields[1], body: fields[2] });
+    const format = matchedFormat = matchNotificationFormat({ app, title: fields[0], subtitle: fields[1], body: fields[2] });
     if (format.ignored) return ignored(format.reason, format.message);
     let completed = format.completed || completedPayment.test(text);
     // A valid receipt can end with a promotion, e.g. Alipay's "成功收款…优惠券".
@@ -134,7 +140,7 @@ async function prepareNotification(finance, input, dependencies = {}) {
     if (completed && row.status !== 'pending' && !blocking.length) row.status = 'confirmed';
     else if (blocking.length) row.status = 'needs_review';
     if (!row.merchant && row.status === 'confirmed') row.note = `${app}${row.flow === 'income' ? '收入' : '付款'}，交易对象待补`;
-    return { row };
+    return { row, matched_rule: format.id || '', channel: format.channel || '' };
 }
 
 module.exports = { prepareNotification };

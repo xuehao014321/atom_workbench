@@ -67,52 +67,86 @@
     } catch(e){ goLocalOnly("删除异常"); }
   }
 
+  function applyHabitDefinitionsRows(rows, { skipRender = false } = {}) {
+    if (Array.isArray(rows) && rows.length > 0) {
+      const modeToType = { 'boolean': 'check', 'check': 'check', 'counter': 'counter', 'duration': 'number', 'number': 'number' };
+      const validTones = new Set(['sage', 'terracotta', 'sand', 'plum']);
+      const existingById = new Map((state.habits || []).map(h => [h.id, h]));
+      const existingByName = new Map((state.habits || []).map(h => [h.name, h]));
+      const nextHabits = [];
+      const seenIds = new Set();
+      rows.forEach((rh, idx) => {
+        if (!rh || rh.deleted_at) return;
+        const existing = existingById.get(rh.id) || existingByName.get(rh.name);
+        const defMatch = HABIT_DEFS.find(d => d.name === rh.name || `habit-${d.key}` === rh.id);
+        const tone = validTones.has(rh.icon) ? rh.icon : (existing?.tone || defMatch?.tone || 'sage');
+        const merged = {
+          ...(defMatch || {}),
+          ...(existing || {}),
+          id: rh.id,
+          key: existing?.key || defMatch?.key || `custom-${rh.id || idx}`,
+          name: rh.name || existing?.name || '习惯',
+          type: modeToType[rh.mode] || existing?.type || defMatch?.type || 'check',
+          target: Number(rh.target) > 0 ? Number(rh.target) : (existing?.target || defMatch?.target || 1),
+          unit: rh.unit || existing?.unit || defMatch?.unit || '次',
+          tone,
+          entries: existing?.entries || {},
+          sample: false
+        };
+        nextHabits.push(merged);
+        seenIds.add(merged.id);
+      });
+      // 保留仅在本地新建但尚未同步的自定义习惯
+      (state.habits || []).forEach(h => {
+        if (h && h._syncPending && !seenIds.has(h.id)) {
+          nextHabits.push(h);
+        }
+      });
+      state.habits = nextHabits;
+    }
+    if (!skipRender) {
+      saveState();
+      renderHabits();
+      renderHabitManageList();
+    }
+  }
+
   async function syncHabitDefinitions() {
     try {
       const res = await fetch('/api/habits');
       if (res.ok) {
         const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          const modeToType = { 'boolean': 'check', 'check': 'check', 'counter': 'counter', 'duration': 'number', 'number': 'number' };
-          const validTones = new Set(['sage', 'terracotta', 'sand', 'plum']);
-          const existingById = new Map((state.habits || []).map(h => [h.id, h]));
-          const existingByName = new Map((state.habits || []).map(h => [h.name, h]));
-          const nextHabits = [];
-          const seenIds = new Set();
-          rows.forEach((rh, idx) => {
-            if (!rh || rh.deleted_at) return;
-            const existing = existingById.get(rh.id) || existingByName.get(rh.name);
-            const defMatch = HABIT_DEFS.find(d => d.name === rh.name || `habit-${d.key}` === rh.id);
-            const tone = validTones.has(rh.icon) ? rh.icon : (existing?.tone || defMatch?.tone || 'sage');
-            const merged = {
-              ...(defMatch || {}),
-              ...(existing || {}),
-              id: rh.id,
-              key: existing?.key || defMatch?.key || `custom-${rh.id || idx}`,
-              name: rh.name || existing?.name || '习惯',
-              type: modeToType[rh.mode] || existing?.type || defMatch?.type || 'check',
-              target: Number(rh.target) > 0 ? Number(rh.target) : (existing?.target || defMatch?.target || 1),
-              unit: rh.unit || existing?.unit || defMatch?.unit || '次',
-              tone,
-              entries: existing?.entries || {},
-              sample: false
-            };
-            nextHabits.push(merged);
-            seenIds.add(merged.id);
-          });
-          // 保留仅在本地新建但尚未同步的自定义习惯
-          (state.habits || []).forEach(h => {
-            if (h && h._syncPending && !seenIds.has(h.id)) {
-              nextHabits.push(h);
-            }
-          });
-          state.habits = nextHabits;
-        }
+        applyHabitDefinitionsRows(rows);
+      } else {
+        saveState();
+        renderHabits();
+        renderHabitManageList();
       }
-      saveState();
-      renderHabits();
-      renderHabitManageList();
     } catch(e) {}
+  }
+
+  function applyRemoteSettingsPayload(s, { skipRender = false } = {}) {
+    if (!s || typeof s !== 'object') return;
+    state.settings = state.settings || {};
+    if (s.brand_name || s.brand_tagline) {
+      state.settings.brand = {
+        ...(state.settings.brand || { name: '日常集', avatar: '日', tagline: '生活有迹可循', theme: 'plum' }),
+        ...(s.brand_name ? { name: s.brand_name } : {}),
+        ...(s.brand_tagline ? { tagline: s.brand_tagline } : {})
+      };
+    }
+    const fp = s.fitness_profile;
+    if (fp && typeof fp === 'object' && Object.keys(fp).length > 0) {
+      state.settings.fitnessProfile = {
+        ...(state.settings.fitnessProfile || {}),
+        ...fp
+      };
+    }
+    if (!skipRender) {
+      saveState();
+      applyBrand();
+      renderFitness();
+    }
   }
 
   async function syncRemoteSettings() {
@@ -120,25 +154,7 @@
       const res = await fetch('/api/settings');
       if (!res.ok) return;
       const s = await res.json();
-      if (!s || typeof s !== 'object') return;
-      state.settings = state.settings || {};
-      if (s.brand_name || s.brand_tagline) {
-        state.settings.brand = {
-          ...(state.settings.brand || { name: '日常集', avatar: '日', tagline: '生活有迹可循', theme: 'plum' }),
-          ...(s.brand_name ? { name: s.brand_name } : {}),
-          ...(s.brand_tagline ? { tagline: s.brand_tagline } : {})
-        };
-      }
-      const fp = s.fitness_profile;
-      if (fp && typeof fp === 'object' && Object.keys(fp).length > 0) {
-        state.settings.fitnessProfile = {
-          ...(state.settings.fitnessProfile || {}),
-          ...fp
-        };
-      }
-      saveState();
-      applyBrand();
-      renderFitness();
+      applyRemoteSettingsPayload(s);
     } catch(e) {}
   }
 
@@ -162,6 +178,31 @@
   }
 
   function pullAllRemote(cb){
+    if (!ONLINE || LOCAL_ONLY) { if(cb) cb(false); return; }
+    if (typeof db.bootstrap === 'function' && typeof db.transformRows === 'function') {
+      db.bootstrap().then(function(payload) {
+        if (payload.settings) applyRemoteSettingsPayload(payload.settings, { skipRender: true });
+        if (Array.isArray(payload.habits)) applyHabitDefinitionsRows(payload.habits, { skipRender: true });
+        if (Array.isArray(payload.anniversaries) && typeof applyAnniversariesRows === 'function') {
+          applyAnniversariesRows(payload.anniversaries, { skipRender: true });
+        }
+        if (Array.isArray(payload.money_records)) mergeMoney(db.transformRows('money_records', payload.money_records));
+        if (Array.isArray(payload.habit_logs)) mergeHabit(db.transformRows('habit_logs', payload.habit_logs));
+        if (Array.isArray(payload.planner_tasks)) mergePlan(db.transformRows('planner_tasks', payload.planner_tasks));
+        if (Array.isArray(payload.fitness_logs)) mergeFitness(db.transformRows('fitness_logs', payload.fitness_logs));
+        if (Array.isArray(payload.shopping_items)) mergeShopping(db.transformRows('shopping_items', payload.shopping_items));
+        if (Array.isArray(payload.media_records)) mergeMedia(db.transformRows('media_records', payload.media_records));
+        syncPendingQueue();
+        if (cb) cb(true);
+      }).catch(function() {
+        pullAllRemoteLegacy(cb);
+      });
+      return;
+    }
+    pullAllRemoteLegacy(cb);
+  }
+
+  function pullAllRemoteLegacy(cb){
     if (!ONLINE || LOCAL_ONLY) { if(cb) cb(false); return; }
     if (typeof syncAnniversaries === 'function') syncAnniversaries();
     syncRemoteSettings();
@@ -445,265 +486,118 @@
     } });
   }
 
-  function pushMoney(rec, cb){
-    if (!ONLINE || LOCAL_ONLY) {
-      rec._syncPending = true;
-      if (cb) cb(false);
-      return;
-    }
-    var props = {};
-    props["日期"] = { date: rec.date };
-    props["分类"] = { text: rec.data.category || "" };
-    props["金额"] = { currency: rec.data.amount || 0 };
-    props["备注"] = { text: (rec.data.flow==='income'?'收入：':'') + (rec.data.note||"") };
-    props.__money = { ...rec.data, id: rec.remoteId || rec.id, date: rec.date, currency: rec.data.currency || 'CNY' };
+  function pushEntity(dbId, rec, props, cb) {
+    if (!ONLINE || LOCAL_ONLY) { rec._syncPending = true; if (cb) cb(false); return; }
     props.id = rec.remoteId || rec.id;
-    dbAdd(DB_MONEY, props, function(rid){
-      if(rid) {
-        rec.remoteId = rid;
-        rec._syncPending = false;
-        saveState();
-        if (cb) cb(true, rid);
-      } else {
-        rec._syncPending = true;
-        saveState();
-        if (cb) cb(false);
-      }
+    dbAdd(dbId, props, rid => {
+      rec._syncPending = !rid;
+      if (rid) rec.remoteId = rid;
+      saveState();
+      if (cb) cb(Boolean(rid), rid);
     });
   }
 
-  function pushHabit(h, date){
+  function pushMoney(rec, cb) {
+    const d = rec.data || {};
+    pushEntity(DB_MONEY, rec, {
+      "日期": { date: rec.date }, "分类": { text: d.category || "" }, "金额": { currency: d.amount || 0 },
+      "备注": { text: (d.flow === 'income' ? '收入：' : '') + (d.note || "") },
+      __money: { ...d, id: rec.remoteId || rec.id, date: rec.date, currency: d.currency || 'CNY' }
+    }, cb);
+  }
+
+  function pushHabit(h, date) {
     if (!ONLINE || LOCAL_ONLY) return;
-    var props = {};
-    props["habit_id"] = h.id || ('habit-' + h.key);
-    props["日期"] = { date: date };
-    props["习惯"] = { text: h.name || "" };
-    props["数值"] = { number: Number(h.entries[date]||0) };
-    props["目标"] = { number: Number(h.target||1) };
-    props["备注"] = { text: h.unit || "" };
-    dbAdd(DB_HABIT, props);
-  }
-
-  function pushPlan(rec, cb){
-    if (!ONLINE || LOCAL_ONLY) {
-      rec._syncPending = true;
-      if (cb) cb(false);
-      return;
-    }
-    var props = {};
-    props["日期"] = { date: rec.date };
-    props["内容"] = { text: rec.data.title || "" };
-    props["类型"] = { text: rec.data.list || "生活" };
-    props["状态"] = { text: rec.data.done ? "已完成" : (rec.data.status === 'skipped' ? "已翻篇" : "待完成") };
-    props["时间"] = { text: rec.data.time || "" };
-    props["开始时间"] = { text: rec.data.start_time || rec.data.time || "" };
-    props["结束时间"] = { text: rec.data.end_time || "" };
-    props["持续时长"] = { number: rec.data.duration || 0 };
-    props["备注"] = { text: rec.data.note || "" };
-    props["优先级"] = { text: rec.data.priority || "normal" };
-    props["提醒"] = { checkbox: Boolean(rec.data.remind) };
-    if (rec.data.repeat_type) props["重复"] = { text: rec.data.repeat_type };
-    if (rec.data.recurring_id) props["周期ID"] = { text: rec.data.recurring_id };
-    if (rec.data.status) props["status"] = rec.data.status;
-    if (rec.data.skip_reason) props["skip_reason"] = rec.data.skip_reason;
-    if (rec.data.skip_type) props["skip_type"] = rec.data.skip_type;
-    props.id = rec.remoteId || rec.id;
-    dbAdd(DB_PLAN, props, function(rid){
-      if(rid) {
-        rec.remoteId = rid;
-        rec._syncPending = false;
-        saveState();
-        if (cb) cb(true, rid);
-      } else {
-        rec._syncPending = true;
-        saveState();
-        if (cb) cb(false);
-      }
+    dbAdd(DB_HABIT, {
+      habit_id: h.id || ('habit-' + h.key), "日期": { date }, "习惯": { text: h.name || "" },
+      "数值": { number: Number(h.entries[date] || 0) }, "目标": { number: Number(h.target || 1) }, "备注": { text: h.unit || "" }
     });
   }
 
-  function pushFitness(rec, cb){
-    if (!ONLINE || LOCAL_ONLY) {
-      rec._syncPending = true;
-      if (cb) cb(false);
-      return;
-    }
-    var props = {};
-    props["日期"] = { date: rec.date };
-    props["体重"] = { number: (rec.data.weight && Number(rec.data.weight) > 0) ? Number(rec.data.weight) : null };
-    props["体脂率"] = { number: (rec.data.bodyFat && Number(rec.data.bodyFat) > 0) ? Number(rec.data.bodyFat) : null };
-    props["备注"] = { text: rec.data.note || "" };
-    props["热量"] = { number: rec.data.calories || 0 };
-    props["burn_calories"] = rec.data.burn_calories || 0;
-    props["intake_calories"] = rec.data.intake_calories || 0;
-    props["steps"] = rec.data.steps || 0;
-    props["meals"] = JSON.stringify(rec.data.meals || []);
-    props["运动"] = { number: rec.data.duration || 0 };
-    props.id = rec.remoteId || rec.id;
-    dbAdd(DB_FITNESS, props, function(rid){
-      if(rid) {
-        rec.remoteId = rid;
-        rec._syncPending = false;
-        saveState();
-        if (cb) cb(true, rid);
-      } else {
-        rec._syncPending = true;
-        saveState();
-        if (cb) cb(false);
-      }
-    });
+  function pushPlan(rec, cb) {
+    const d = rec.data || {};
+    const props = {
+      "日期": { date: rec.date }, "内容": { text: d.title || "" }, "类型": { text: d.list || "生活" },
+      "状态": { text: d.done ? "已完成" : (d.status === 'skipped' ? "已翻篇" : "待完成") },
+      "时间": { text: d.time || "" }, "开始时间": { text: d.start_time || d.time || "" }, "结束时间": { text: d.end_time || "" },
+      "持续时长": { number: d.duration || 0 }, "备注": { text: d.note || "" }, "优先级": { text: d.priority || "normal" },
+      "提醒": { checkbox: Boolean(d.remind) }
+    };
+    if (d.repeat_type) props["重复"] = { text: d.repeat_type };
+    if (d.recurring_id) props["周期ID"] = { text: d.recurring_id };
+    if (d.status) props["status"] = d.status;
+    if (d.skip_reason) props["skip_reason"] = d.skip_reason;
+    if (d.skip_type) props["skip_type"] = d.skip_type;
+    pushEntity(DB_PLAN, rec, props, cb);
   }
 
-  function pushShopping(rec, cb){
-    if (!ONLINE || LOCAL_ONLY) {
-      rec._syncPending = true;
-      if (cb) cb(false);
-      return;
-    }
-    var qty = parseInt(rec.data.quantity) || 0;
-    var props = {};
-    props["物品名称"] = { text: rec.data.name || "" };
-    props["数量"] = { number: qty };
-    props["预估价格"] = { currency: rec.data.price || 0 };
-    props["是否已买"] = { select: rec.data.bought ? "已买" : "待买" };
-    props["备注"] = { text: rec.data.note || "" };
-    props.id = rec.remoteId || rec.id;
-    dbAdd(DB_SHOPPING, props, function(rid){
-      if(rid) {
-        rec.remoteId = rid;
-        rec._syncPending = false;
-        saveState();
-        if (cb) cb(true, rid);
-      } else {
-        rec._syncPending = true;
-        saveState();
-        if (cb) cb(false);
-      }
-    });
+  const fitnessProps = rec => ({
+    "日期": { date: rec.date },
+    "体重": { number: (rec.data.weight && Number(rec.data.weight) > 0) ? Number(rec.data.weight) : null },
+    "体脂率": { number: (rec.data.bodyFat && Number(rec.data.bodyFat) > 0) ? Number(rec.data.bodyFat) : null },
+    "备注": { text: rec.data.note || "" }, "热量": { number: rec.data.calories || 0 },
+    "burn_calories": rec.data.burn_calories || 0, "intake_calories": rec.data.intake_calories || 0,
+    "steps": rec.data.steps || 0, "meals": JSON.stringify(rec.data.meals || []), "运动": { number: rec.data.duration || 0 }
+  });
+  function pushFitness(rec, cb) { pushEntity(DB_FITNESS, rec, fitnessProps(rec), cb); }
+
+  function pushShopping(rec, cb) {
+    pushEntity(DB_SHOPPING, rec, {
+      "物品名称": { text: rec.data.name || "" }, "数量": { number: parseInt(rec.data.quantity) || 0 },
+      "预估价格": { currency: rec.data.price || 0 }, "是否已买": { select: rec.data.bought ? "已买" : "待买" },
+      "备注": { text: rec.data.note || "" }
+    }, cb);
   }
 
-  function pushMedia(item, cb){
-    if (!ONLINE || LOCAL_ONLY) {
-      item._syncPending = true;
-      if (cb) cb(false);
-      return;
-    }
-    var typeMap = {'书':'书籍','电影':'电影','剧':'电视剧','番':'动漫'};
-    var statusMap = {'想看':'想看','在看':'在看','看完':'看过','弃了':'在看'};
-    var props = {};
-    props["标题"] = { text: item.name || "" };
-    props["类型"] = { select: typeMap[item.type] || "电影" };
-    props["状态"] = { select: statusMap[item.status] || "想看" };
-    props["评分"] = { number: item.rating || 0 };
-    props["短评"] = { text: item.review || "" };
-    props.id = item.remoteId || item.id;
-    dbAdd(DB_MEDIA, props, function(rid){
-      if(rid) {
-        item.remoteId = rid;
-        item._syncPending = false;
-        saveState();
-        if (cb) cb(true, rid);
-      } else {
-        item._syncPending = true;
-        saveState();
-        if (cb) cb(false);
-      }
-    });
+  function pushMedia(item, cb) {
+    const typeMap = {'书':'书籍','电影':'电影','剧':'电视剧','番':'动漫'};
+    const statusMap = {'想看':'想看','在看':'在看','看完':'看过','弃了':'在看'};
+    pushEntity(DB_MEDIA, item, {
+      "标题": { text: item.name || "" }, "类型": { select: typeMap[item.type] || "电影" },
+      "状态": { select: statusMap[item.status] || "想看" }, "评分": { number: item.rating || 0 }, "短评": { text: item.review || "" }
+    }, cb);
   }
 
   function syncPendingQueue() {
-    if (!ONLINE || LOCAL_ONLY) return;
-    if (!window.ATOM_AUTH || !window.ATOM_AUTH.authenticated || window.ATOM_AUTH.isGuest) return;
-    if (Array.isArray(state.records)) {
-      state.records.forEach(function(rec) {
-        if (!rec.sample && (!rec.remoteId || rec._syncPending)) {
-          if (rec.type === 'planner') pushPlan(rec);
-          else if (rec.type === 'money') pushMoney(rec);
-          else if (rec.type === 'fitness') pushFitness(rec);
-          else if (rec.type === 'home') pushShopping(rec);
-        }
-      });
-    }
-    if (Array.isArray(state.mediaItems)) {
-      state.mediaItems.forEach(function(item) {
-        if (!item.sample && (!item.remoteId || item._syncPending)) {
-          pushMedia(item);
-        }
-      });
-    }
+    if (!ONLINE || LOCAL_ONLY || !window.ATOM_AUTH?.authenticated || window.ATOM_AUTH?.isGuest) return;
+    const pushMap = { planner: pushPlan, money: pushMoney, fitness: pushFitness, home: pushShopping };
+    (state.records || []).forEach(rec => { if (!rec.sample && (!rec.remoteId || rec._syncPending)) pushMap[rec.type]?.(rec); });
+    (state.mediaItems || []).forEach(item => { if (!item.sample && (!item.remoteId || item._syncPending)) pushMedia(item); });
   }
 
-  function updateRemoteMoney(rec){
-    if (!ONLINE || LOCAL_ONLY || !rec.remoteId) return;
-    var props = {};
-    props["分类"] = { text: rec.data.category || "" };
-    props["金额"] = { currency: rec.data.amount || 0 };
-    props["备注"] = { text: (rec.data.flow==='income'?'收入：':'') + (rec.data.note||"") };
-    props.__money = { ...rec.data, date: rec.date, currency: rec.data.currency || 'CNY' };
-    dbUpdate(DB_MONEY, rec.remoteId, props);
-  }
-  function deleteRemoteMoney(rid){ if(rid) dbDelete(DB_MONEY, rid); }
+  const updRemote = (dbId, rec, props, useIdFallback = true) => {
+    const rid = useIdFallback ? (rec.remoteId || rec.id) : rec.remoteId;
+    if (ONLINE && !LOCAL_ONLY && rid) dbUpdate(dbId, rid, props);
+  };
+  const delRemote = (dbId, rid) => { if (rid) dbDelete(dbId, rid); };
 
-  function updateRemotePlan(rec){ const rid = rec.remoteId || rec.id; if (!ONLINE || LOCAL_ONLY || !rid) return; const isSk = !rec.data.done && rec.data.status === 'skipped'; dbUpdate(DB_PLAN, rid, { "状态": { text: rec.data.done ? "已完成" : (isSk ? "已翻篇" : "待完成") }, done: rec.data.done ? 1 : 0, status: rec.data.done ? 'done' : (isSk ? 'skipped' : 'pending'), skip_reason: isSk ? (rec.data.skip_reason || '') : '', skip_type: isSk ? (rec.data.skip_type || 'objective') : '', date: rec.date }); return;
-    if (!ONLINE || LOCAL_ONLY || !rec.remoteId) return;
-    var props = {};
-    props["状态"] = { text: rec.data.done ? "已完成" : "待完成" };
-    dbUpdate(DB_PLAN, rec.remoteId, props);
+  function updateRemoteMoney(rec) {
+    const d = rec.data || {};
+    updRemote(DB_MONEY, rec, { "分类": { text: d.category || "" }, "金额": { currency: d.amount || 0 }, "备注": { text: (d.flow === 'income' ? '收入：' : '') + (d.note || "") }, __money: { ...d, date: rec.date, currency: d.currency || 'CNY' } }, false);
   }
-  function deleteRemotePlan(rid){ if(rid) dbDelete(DB_PLAN, rid); }
+  function deleteRemoteMoney(rid) { delRemote(DB_MONEY, rid); }
 
-  function updateRemoteFitness(rec){
-    if (!ONLINE || LOCAL_ONLY) return;
-    const rid = rec.remoteId || rec.id;
-    if (!rid) return;
-    var props = {};
-    props["体重"] = { number: (rec.data.weight && Number(rec.data.weight) > 0) ? Number(rec.data.weight) : null };
-    props["体脂率"] = { number: (rec.data.bodyFat && Number(rec.data.bodyFat) > 0) ? Number(rec.data.bodyFat) : null };
-    props["热量"] = { number: rec.data.calories || 0 };
-    props["burn_calories"] = rec.data.burn_calories || 0;
-    props["intake_calories"] = rec.data.intake_calories || 0;
-    props["steps"] = rec.data.steps || 0;
-    props["meals"] = JSON.stringify(rec.data.meals || []);
-    props["运动"] = { number: rec.data.duration || 0 };
-    props["日期"] = { date: rec.date };
-    props["备注"] = { text: rec.data.note || "" };
-    dbUpdate(DB_FITNESS, rid, props);
+  function updateRemotePlan(rec) {
+    const isSk = !rec.data.done && rec.data.status === 'skipped';
+    updRemote(DB_PLAN, rec, { "状态": { text: rec.data.done ? "已完成" : (isSk ? "已翻篇" : "待完成") }, done: rec.data.done ? 1 : 0, status: rec.data.done ? 'done' : (isSk ? 'skipped' : 'pending'), skip_reason: isSk ? (rec.data.skip_reason || '') : '', skip_type: isSk ? (rec.data.skip_type || 'objective') : '', date: rec.date });
   }
-  function deleteRemoteFitness(rid){ if(rid) dbDelete(DB_FITNESS, rid); }
+  function deleteRemotePlan(rid) { delRemote(DB_PLAN, rid); }
 
-  function updateRemoteShopping(rec){
-    if (!ONLINE || LOCAL_ONLY) return;
-    const rid = rec.remoteId || rec.id;
-    if (!rid) return;
-    var props = {};
-    props["是否已买"] = { select: rec.data.bought ? "已买" : "待买" };
-    props["bought"] = rec.data.bought ? 1 : 0;
-    props["物品名称"] = { text: rec.data.name || "" };
-    props["数量"] = { text: String(rec.data.quantity || "") };
-    props["预估价格"] = { number: rec.data.price || 0 };
-    props["分类"] = { text: rec.data.category || "日用品" };
-    props["优先级"] = { text: rec.data.priority || "normal" };
-    props["备注"] = { text: rec.data.note || "" };
-    dbUpdate(DB_SHOPPING, rid, props);
-  }
-  function deleteRemoteShopping(rid){ if(rid) dbDelete(DB_SHOPPING, rid); }
+  function updateRemoteFitness(rec) { updRemote(DB_FITNESS, rec, fitnessProps(rec)); }
+  function deleteRemoteFitness(rid) { delRemote(DB_FITNESS, rid); }
 
-  function updateRemoteMedia(item){
-    if (!ONLINE || LOCAL_ONLY) return;
-    const rid = item.remoteId || item.id;
-    if (!rid) return;
-    var statusMap = {'想看':'想看','在看':'在看','看完':'看完','看过':'看完','弃了':'弃了'};
-    var props = {};
-    props["状态"] = { select: statusMap[item.status] || item.status || "想看" };
-    props["status"] = statusMap[item.status] || item.status || "想看";
-    props["评分"] = { number: item.rating || 0 };
-    props["rating"] = item.rating || 0;
-    props["短评"] = { text: item.review || "" };
-    props["review"] = item.review || "";
-    props["标题"] = { text: item.name || "" };
-    dbUpdate(DB_MEDIA, rid, props);
+  function updateRemoteShopping(rec) {
+    const d = rec.data || {};
+    updRemote(DB_SHOPPING, rec, { "是否已买": { select: d.bought ? "已买" : "待买" }, bought: d.bought ? 1 : 0, "物品名称": { text: d.name || "" }, "数量": { text: String(d.quantity || "") }, "预估价格": { number: d.price || 0 }, "分类": { text: d.category || "日用品" }, "优先级": { text: d.priority || "normal" }, "备注": { text: d.note || "" } });
   }
-  function deleteRemoteMedia(rid){ if(rid) dbDelete(DB_MEDIA, rid); }
+  function deleteRemoteShopping(rid) { delRemote(DB_SHOPPING, rid); }
+
+  function updateRemoteMedia(item) {
+    const statusMap = {'想看':'想看','在看':'在看','看完':'看完','看过':'看完','弃了':'弃了'};
+    const st = statusMap[item.status] || item.status || "想看";
+    updRemote(DB_MEDIA, item, { "状态": { select: st }, status: st, "评分": { number: item.rating || 0 }, rating: item.rating || 0, "短评": { text: item.review || "" }, review: item.review || "", "标题": { text: item.name || "" } });
+  }
+  function deleteRemoteMedia(rid) { delRemote(DB_MEDIA, rid); }
 
   // Modular i18n runtime loaded from /js/i18n.js
   const { LANG, EN_I18N, I18N, t, translateText, localizeSubtree, startI18n } = window.AtomI18n;
@@ -934,20 +828,56 @@
   });
   let toastTimer;
   let pendingMediaCover='';
-  function saveState(showSaved=false){
-    try{
+  let saveStateTimer = null;
+  let hasPendingSave = false;
+
+  function flushSaveStateNow() {
+    if (saveStateTimer) {
+      clearTimeout(saveStateTimer);
+      saveStateTimer = null;
+    }
+    hasPendingSave = false;
+    try {
       STORAGE_KEY = getActiveStorageKey();
-      localStorage.setItem(STORAGE_KEY,JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       document.querySelector('.save-state')?.classList.remove('error');
-      document.getElementById('saveText').textContent='已自动保存';
-      if(showSaved) pulseSaved();
+      const saveTextEl = document.getElementById('saveText');
+      if (saveTextEl) saveTextEl.textContent = '已自动保存';
       return true;
-    }catch(error){
+    } catch (error) {
       document.querySelector('.save-state')?.classList.add('error');
-      document.getElementById('saveText').textContent='保存失败';
+      const saveTextEl = document.getElementById('saveText');
+      if (saveTextEl) saveTextEl.textContent = '保存失败';
       toast('存储空间不足，无法保存');
       return false;
     }
+  }
+
+  function saveState(showSaved = false, immediate = false) {
+    document.querySelector('.save-state')?.classList.remove('error');
+    const saveTextEl = document.getElementById('saveText');
+    if (saveTextEl) saveTextEl.textContent = '已自动保存';
+    if (showSaved) pulseSaved();
+
+    if (immediate || window.__ATOM_SYNC_SAVE__) {
+      return flushSaveStateNow();
+    }
+
+    hasPendingSave = true;
+    if (saveStateTimer) clearTimeout(saveStateTimer);
+    saveStateTimer = setTimeout(() => {
+      flushSaveStateNow();
+    }, 80);
+    return true;
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => { if (hasPendingSave) flushSaveStateNow(); });
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && hasPendingSave) flushSaveStateNow();
+    });
   }
   function pulseSaved(){const el=document.querySelector('.save-state');if(!el)return;el.animate?.([{opacity:.5},{opacity:1}],{duration:350});}
   function toast(message){const el=document.getElementById('toast');el.textContent=translateText(message);el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2400);}
@@ -1083,7 +1013,41 @@
     renderAll();
     if(saved)toast('已移入数据回收站');
   }
-  function switchView(view){const target=document.getElementById(`view-${view}`);if(!target)return;document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el===target));document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===view));document.getElementById('viewTitle').textContent=target.dataset.title||'日常集';if(location.hash!==`#${view}`)history.replaceState(null,'',`#${view}`);scrollTo({top:0,behavior:'smooth'});}
+  const dirtyViews = new Set();
+  const VIEW_RENDERERS = {
+    dashboard: () => renderDashboard(),
+    money: () => renderMoney(),
+    habits: () => { renderHabits(); renderHabitManageList(); },
+    fitness: () => renderFitness(),
+    planner: () => renderPlanner(),
+    home: () => renderHome(),
+    media: () => renderMedia(),
+    archive: () => { renderArchive(); renderBackupStatus(); }
+  };
+
+  function getActiveViewName() {
+    const activeEl = document.querySelector?.('.view.active');
+    return activeEl && activeEl.id ? activeEl.id.replace(/^view-/, '') : null;
+  }
+
+  function flushViewRender(view) {
+    const fn = VIEW_RENDERERS[view];
+    if (fn) {
+      fn();
+      dirtyViews.delete(view);
+    }
+  }
+
+  function switchView(view){
+    const target=document.getElementById(`view-${view}`);
+    if(!target)return;
+    document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el===target));
+    document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===view));
+    document.getElementById('viewTitle').textContent=target.dataset.title||'日常集';
+    if (dirtyViews.has(view)) flushViewRender(view);
+    if(location.hash!==`#${view}`)history.replaceState(null,'',`#${view}`);
+    scrollTo({top:0,behavior:'smooth'});
+  }
   function formatDateHeading(value){if(value===isoDate())return t('今天');if(value===shiftDate(-1))return t('昨天');const date=new Date(`${value}T00:00:00`);return LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric'}).format(date):`${date.getMonth()+1} 月 ${date.getDate()} 日`;}
   function titleFor(record){const d=record.data||{},local=value=>record.sample?translateText(value):value;if(record.type==='money')return d.note?local(d.note):t(d.category||'一笔收支');if(record.type==='planner')return d.title?local(d.title):t('一项日程');if(record.type==='fitness')return d.note?local(d.note):t('身体记录');if(record.type==='home')return d.name?local(d.name):t('待买物品');return t('生活记录');}
   function formatTaskTime(d){
@@ -1137,92 +1101,56 @@
   function habitStreak(habit){let streak=0;const cursor=new Date();while(habitDone(habit,isoDate(cursor))){streak++;cursor.setDate(cursor.getDate()-1);}return streak;}
   function habitBestStreak(habit){let best=0,current=0;Object.keys(habit.entries||{}).sort().forEach((date,index,dates)=>{if(!habitDone(habit,date)){current=0;return;}const previous=dates[index-1];current=previous&&Math.round((new Date(date)-new Date(previous))/86400000)===1?current+1:1;best=Math.max(best,current);});return best;}
 
-  function renderDashboard(){
-    const today=isoDate(),month=today.slice(0,7);
-    const monthExpense=sum(state.records.filter(r=>r.type==='money'&&r.date.startsWith(month)&&r.data.flow==='expense'),r=>r.data.amount);
-    const todayTasks=sortedRecords('planner').filter(r=>r.date===today),doneTasks=todayTasks.filter(r=>r.data.done).length;
-    const completed=state.habits.filter(h=>habitDone(h)).length;
-    const fitnessToday=state.records.some(r=>r.type==='fitness'&&r.date===today);
-    const habitRatio=state.habits.length?completed/state.habits.length:0;
-    const taskRatio=todayTasks.length?doneTasks/todayTasks.length:0;
-    const score=Math.min(100,Math.max(60,Math.round(60+habitRatio*20+taskRatio*12+(fitnessToday?8:0))));
-    document.getElementById('lifeScore').textContent=score;
-    document.getElementById('heroSummary').textContent=t(score>=85?'今天的节奏很好，也记得留一点空白。':score>=70?'已经在稳稳推进，继续保持自己的节奏。':'今天先从一件小事开始，慢慢来就好。');
-    const displayCur = (window.FinanceWorkbench?.getDisplayCurrency && window.FinanceWorkbench.getDisplayCurrency()) || localStorage.getItem('atom_display_currency') || 'CNY';
-    document.querySelectorAll('#dashboardCurrencyPills .pill-btn').forEach(function(btn){
-      btn.classList.toggle('active', btn.dataset.currency === displayCur);
-    });
-    if(window.FinanceWorkbench){
-      const summary=window.FinanceWorkbench.dashboard(state.records);
-      document.getElementById('monthExpense').textContent=summary.text;
-      document.getElementById('budgetHint').textContent=summary.hint;
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  function renderDashboard() {
+    const today = isoDate(), month = today.slice(0, 7);
+    const monthExpense = sum(state.records.filter(r => r.type === 'money' && r.date.startsWith(month) && r.data.flow === 'expense'), r => r.data.amount);
+    const todayTasks = sortedRecords('planner').filter(r => r.date === today), doneTasks = todayTasks.filter(r => r.data.done).length;
+    const completed = state.habits.filter(h => habitDone(h)).length;
+    const fitnessToday = state.records.some(r => r.type === 'fitness' && r.date === today);
+    const score = Math.min(100, Math.max(60, Math.round(60 + (state.habits.length ? completed / state.habits.length : 0) * 20 + (todayTasks.length ? doneTasks / todayTasks.length : 0) * 12 + (fitnessToday ? 8 : 0))));
+    setTxt('lifeScore', score);
+    setTxt('heroSummary', t(score >= 85 ? '今天的节奏很好，也记得留一点空白。' : score >= 70 ? '已经在稳稳推进，继续保持自己的节奏。' : '今天先从一件小事开始，慢慢来就好。'));
+    const displayCur = window.FinanceWorkbench?.getDisplayCurrency?.() || localStorage.getItem('atom_display_currency') || 'CNY';
+    document.querySelectorAll('#dashboardCurrencyPills .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.currency === displayCur));
+    if (window.FinanceWorkbench) {
+      const summary = window.FinanceWorkbench.dashboard(state.records);
+      setTxt('monthExpense', summary.text); setTxt('budgetHint', summary.hint);
     } else {
-      document.getElementById('monthExpense').textContent=money(monthExpense);
-      document.getElementById('budgetHint').textContent=monthExpense>state.settings.budget?'已超出本月预算':`还可安排 ${money(Math.max(0,state.settings.budget-monthExpense))}`;
+      setTxt('monthExpense', money(monthExpense));
+      setTxt('budgetHint', monthExpense > state.settings.budget ? '已超出本月预算' : `还可安排 ${money(Math.max(0, state.settings.budget - monthExpense))}`);
     }
-    document.getElementById('habitProgress').textContent=`${completed} / ${state.habits.length}`;
-    document.getElementById('habitHint').textContent=completed===state.habits.length?'今天全部完成':'从一件小事开始';
-    document.getElementById('taskProgress').textContent=`${todayTasks.filter(r=>!r.data.done&&r.data.status!=='skipped').length} 件`;
-    document.getElementById('taskHint').textContent=doneTasks?`已经完成 ${doneTasks} 件`:'节奏刚刚好';
-    document.getElementById('dashboardTasks').innerHTML=todayTasks.length?todayTasks.slice(0,4).map(r=>taskRow(r)).join(''):empty('今天还没有待办，给自己留点空间');
+    setTxt('habitProgress', `${completed} / ${state.habits.length}`);
+    setTxt('habitHint', completed === state.habits.length ? '今天全部完成' : '从一件小事开始');
+    setTxt('taskProgress', `${todayTasks.filter(r => !r.data.done && r.data.status !== 'skipped').length} 件`);
+    setTxt('taskHint', doneTasks ? `已经完成 ${doneTasks} 件` : '节奏刚刚好');
+    document.getElementById('dashboardTasks').innerHTML = todayTasks.length ? todayTasks.slice(0, 4).map(r => taskRow(r)).join('') : empty('今天还没有待办，给自己留点空间');
     renderDashboardAiBrief(today);
-    document.getElementById('dashboardHabits').innerHTML=state.habits.slice(0,5).map(h=>`<div class="habit-pill"><span class="habit-dot ${h.tone}"></span><strong>${habitNameHtml(h)}</strong><small>${t(habitDone(h)?'已完成':'待打卡')}</small><button class="check-btn ${habitDone(h)?'checked':''}" data-action="habit-quick" data-id="${h.id}">${habitDone(h)?icon('i-check'):''}</button></div>`).join('');
-    const recent=sortedRecords().slice(0,5);document.getElementById('recentRecords').innerHTML=recent.length?recent.map(r=>{const meta=TYPE_META[r.type]||TYPE_META.home;return`<div class="timeline-item"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${escapeHtml(formatDateHeading(r.date))} · ${t(meta.label)}</small></span><span class="record-value">${escapeHtml(valueFor(r))}</span></div>`;}).join(''):empty('第一条记录，会从这里开始');
-    document.getElementById('insightText').textContent=completed?'你不是在追赶完美，而是在让好习惯慢慢变得自然。':'规律不是把每天塞满，而是知道什么值得留下。';
+    document.getElementById('dashboardHabits').innerHTML = state.habits.slice(0, 5).map(h => `<div class="habit-pill"><span class="habit-dot ${h.tone}"></span><strong>${habitNameHtml(h)}</strong><small>${t(habitDone(h) ? '已完成' : '待打卡')}</small><button class="check-btn ${habitDone(h) ? 'checked' : ''}" data-action="habit-quick" data-id="${h.id}">${habitDone(h) ? icon('i-check') : ''}</button></div>`).join('');
+    const recent = sortedRecords().slice(0, 5);
+    document.getElementById('recentRecords').innerHTML = recent.length ? recent.map(r => { const meta = TYPE_META[r.type] || TYPE_META.home; return `<div class="timeline-item"><span class="record-icon ${meta.tone}">${icon(meta.icon)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${escapeHtml(formatDateHeading(r.date))} · ${t(meta.label)}</small></span><span class="record-value">${escapeHtml(valueFor(r))}</span></div>`; }).join('') : empty('第一条记录，会从这里开始');
+    setTxt('insightText', completed ? '你不是在追赶完美，而是在让好习惯慢慢变得自然。' : '规律不是把每天塞满，而是知道什么值得留下。');
   }
-  function renderDashboardAiBrief(today = isoDate()){
-    const listEl = document.getElementById('dashboardAiBriefList');
-    const badgeEl = document.getElementById('aiBriefDateBadge');
-    if(!listEl || !badgeEl) return;
-    const yesterday = shiftDate(-1);
-    const aiRows = sortedRecords('planner').filter(r => (r.data?.list === 'AI日报' || r.data?.category === 'AI日报'));
-    const yestRows = aiRows.filter(r => r.date === yesterday);
-    const pastRows = aiRows.filter(r => r.date < today);
-    let targetDate = yesterday;
-    let targetItems = yestRows;
-    let prefix = '昨天';
-    if (!targetItems.length && pastRows.length) {
-      targetDate = pastRows[0].date;
-      targetItems = pastRows.filter(r => r.date === targetDate);
-      prefix = '最近';
-    } else if (!targetItems.length && aiRows.length) {
-      targetDate = aiRows[0].date;
-      targetItems = aiRows.filter(r => r.date === targetDate);
-      prefix = targetDate === today ? '今日预览' : '最近';
-    }
-    if (!targetItems.length) {
-      badgeEl.textContent = '等待同步';
-      listEl.innerHTML = empty('昨日暂无 AI 协作记录；电脑开启后会自动汇总并推入日程。');
-      return;
-    }
+  function renderDashboardAiBrief(today = isoDate()) {
+    const listEl = document.getElementById('dashboardAiBriefList'), badgeEl = document.getElementById('aiBriefDateBadge');
+    if (!listEl || !badgeEl) return;
+    const yesterday = shiftDate(-1), aiRows = sortedRecords('planner').filter(r => r.data?.list === 'AI日报' || r.data?.category === 'AI日报');
+    const yestRows = aiRows.filter(r => r.date === yesterday), pastRows = aiRows.filter(r => r.date < today);
+    let targetDate = yesterday, targetItems = yestRows, prefix = '昨天';
+    if (!targetItems.length && pastRows.length) { targetDate = pastRows[0].date; targetItems = pastRows.filter(r => r.date === targetDate); prefix = '最近'; }
+    else if (!targetItems.length && aiRows.length) { targetDate = aiRows[0].date; targetItems = aiRows.filter(r => r.date === targetDate); prefix = targetDate === today ? '今日预览' : '最近'; }
+    if (!targetItems.length) { badgeEl.textContent = '等待同步'; listEl.innerHTML = empty('昨日暂无 AI 协作记录；电脑开启后会自动汇总并推入日程。'); return; }
     badgeEl.textContent = `${prefix} · ${targetDate.slice(5)}`;
     listEl.innerHTML = targetItems.map(r => {
-      const title = escapeHtml(r.data?.title || 'AI日报');
       const hasNote = Boolean(String(r.data?.note || r.data?.detail || '').trim());
-      const noteFlag = hasNote ? '<span class="ai-brief-note-flag" title="有详细备注 · 点击查看">📝</span>' : '';
-      const notePreview = inlineNoteHtml(r.data?.note || r.data?.detail, r.sample);
-      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="${hasNote ? '含详细备注 · 点击查看或编辑' : '点击编辑这条 AI 日报'}"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${title}</strong><span class="ai-brief-meta-group">${noteFlag}<span class="ai-brief-item-tag">AI日报</span></span></div>${notePreview}</div>`;
+      return `<div class="ai-brief-item" data-action="edit-task" data-id="${escapeHtml(r.id)}" title="${hasNote ? '含详细备注 · 点击查看或编辑' : '点击编辑这条 AI 日报'}"><div class="ai-brief-item-head"><strong class="ai-brief-item-title">${escapeHtml(r.data?.title || 'AI日报')}</strong><span class="ai-brief-meta-group">${hasNote ? '<span class="ai-brief-note-flag" title="有详细备注 · 点击查看">📝</span>' : ''}<span class="ai-brief-item-tag">AI日报</span></span></div>${inlineNoteHtml(r.data?.note || r.data?.detail, r.sample)}</div>`;
     }).join('');
   }
   window.renderDashboard = renderDashboard;
   window.getFitnessProfile = function() {
-    const p = state.settings?.fitnessProfile || {};
-    const latestRec = sortedRecords('fitness', false).find(r => Number(r.data?.weight) > 0);
-    const curWeight = Number(latestRec?.data?.weight) || Number(p.startWeight) || 65.0;
-    const h = Number(p.height) || 170;
-    const a = Number(p.age) || 25;
-    const sex = p.sex === 'female' ? 'female' : 'male';
-    return {
-      height: h,
-      weight: curWeight,
-      startWeight: Number(p.startWeight) || curWeight,
-      target: Number(p.target) || curWeight,
-      age: a,
-      birthday: typeof p.birthday === 'string' ? p.birthday : '',
-      sex: sex,
-      bmr: Math.round(10 * curWeight + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5)),
-      activity: Number(p.activity) || 1.55
-    };
+    const p = state.settings?.fitnessProfile || {}, latestRec = sortedRecords('fitness', false).find(r => Number(r.data?.weight) > 0);
+    const curWeight = Number(latestRec?.data?.weight) || Number(p.startWeight) || 65.0, h = Number(p.height) || 170, a = Number(p.age) || 25, sex = p.sex === 'female' ? 'female' : 'male';
+    return { height: h, weight: curWeight, startWeight: Number(p.startWeight) || curWeight, target: Number(p.target) || curWeight, age: a, birthday: typeof p.birthday === 'string' ? p.birthday : '', sex, bmr: Math.round(10 * curWeight + 6.25 * h - 5 * a + (sex === 'female' ? -161 : 5)), activity: Number(p.activity) || 1.55 };
   };
 
   function previousMonthKey(){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return isoDate(d).slice(0,7);}
@@ -1266,447 +1194,192 @@
 
   function computeDayEnergyBalance(dateStr, bmrVal, activity = 1.55) {
     const daySummary = getDayFitnessSummary(dateStr);
-    const dayIntake = daySummary.intakeCalories;
-    const dayBurn = daySummary.totalBurn;
+    const dayIntake = daySummary.intakeCalories, dayBurn = daySummary.totalBurn;
     const hasAppleHealth = daySummary.appleHealthBurn > 0 || daySummary.steps > 0 || Boolean(daySummary.appleHealthNote);
-    // 若已同步 Apple Health，其 Active Energy 已覆盖日常走动与活动消耗，避免再叠加日常活动系数造成重复计算；
-    // 若未同步 Apple Health，则计入久坐基础日常活动（0.2 × BMR，不含专项运动）再叠加已完成专项运动消耗。
     const neatVal = hasAppleHealth ? 0 : Math.round(bmrVal * 0.2);
     const totalExp = bmrVal + neatVal + dayBurn;
-    const netDeficit = totalExp - dayIntake;
-    return {
-      dateStr,
-      daySummary,
-      dayIntake,
-      dayBurn,
-      hasAppleHealth,
-      neatVal,
-      bmrVal,
-      tdeeVal: Math.round(bmrVal * Number(activity || 1.55)),
-      totalExp,
-      netDeficit
-    };
+    return { dateStr, daySummary, dayIntake, dayBurn, hasAppleHealth, neatVal, bmrVal, tdeeVal: Math.round(bmrVal * Number(activity || 1.55)), totalExp, netDeficit: totalExp - dayIntake };
   }
 
   function getFitnessRecordIntake(r) {
     if (!r || !r.data) return 0;
     const meals = parseMealsArray(r.data.meals);
-    if (meals.length > 0) return sum(meals, m => Number(m.calories) || 0);
-    return Number(r.data.intake_calories) || 0;
+    return meals.length > 0 ? sum(meals, m => Number(m.calories) || 0) : (Number(r.data.intake_calories) || 0);
   }
 
-  function fitnessStats(){
-    const rawWeightRecords = sortedRecords('fitness', true).filter(r => Number(r.data?.weight) > 0);
-    const seenDates = new Set();
-    const records = [];
-    rawWeightRecords.forEach(r => {
-      if (seenDates.has(r.date)) return;
-      seenDates.add(r.date);
-      records.push(pickCanonicalDayFitnessRecord(r.date) || r);
+  function fitnessStats() {
+    const seenDates = new Set(), records = [];
+    sortedRecords('fitness', true).filter(r => Number(r.data?.weight) > 0).forEach(r => {
+      if (!seenDates.has(r.date)) { seenDates.add(r.date); records.push(pickCanonicalDayFitnessRecord(r.date) || r); }
     });
     const profile = state.settings.fitnessProfile || {};
     const current = Number(records.at(-1)?.data?.weight) || Number(profile.startWeight) || 80.0;
     const start = Number(profile.startWeight) || Number(records[0]?.data?.weight) || current;
-    const target = Number(profile.target) || 72.0;
-    const height = Number(profile.height) || 180;
-    const age = Number(profile.age) || 21;
-    const sex = profile.sex === 'female' ? 'female' : 'male';
-    const activity = Number(profile.activity) || 1.55;
-    const bmi = height > 0 ? current / ((height / 100) ** 2) : 22.0;
-    const isGain = target > start;
-    let dailyRate = 0;
-    let spanDays = 0;
+    const target = Number(profile.target) || 72.0, height = Number(profile.height) || 180, age = Number(profile.age) || 21;
+    const sex = profile.sex === 'female' ? 'female' : 'male', activity = Number(profile.activity) || 1.55;
+    const bmi = height > 0 ? current / ((height / 100) ** 2) : 22.0, isGain = target > start;
+    let dailyRate = 0, spanDays = 0;
     if (records.length >= 2) {
       const first = records[0], last = records.at(-1);
       spanDays = Math.max(1, Math.round((new Date(last.date) - new Date(first.date)) / 86400000));
-      dailyRate = isGain ? (last.data.weight - first.data.weight) / spanDays : (first.data.weight - last.data.weight) / spanDays;
+      dailyRate = (isGain ? last.data.weight - first.data.weight : first.data.weight - last.data.weight) / spanDays;
     }
-    const bmr = Math.round(10 * current + 6.25 * height - 5 * age + (sex === 'female' ? -161 : 5));
-    const tdee = Math.round(bmr * activity);
-
-    // 统一口径：按有完整饮食记录的日期（>= 600 kcal）结合当日真实总消耗计算平均缺口，避免单餐零食误算成极端缺口
+    const bmr = Math.round(10 * current + 6.25 * height - 5 * age + (sex === 'female' ? -161 : 5)), tdee = Math.round(bmr * activity);
     const fitnessDates = [...new Set((state.records || []).filter(r => r.type === 'fitness' && !isSampleBogusFitness(r)).map(r => r.date))];
     const dayBalances = fitnessDates.map(d => computeDayEnergyBalance(d, bmr, activity));
-    const intakeDays = dayBalances.filter(b => b.dayIntake > 0);
-    const fullIntakeDays = dayBalances.filter(b => b.dayIntake >= 600);
+    const intakeDays = dayBalances.filter(b => b.dayIntake > 0), fullIntakeDays = dayBalances.filter(b => b.dayIntake >= 600);
     const hasPartialIntakeOnly = fullIntakeDays.length === 0 && intakeDays.length > 0;
     const avgIntake = fullIntakeDays.length ? Math.round(sum(fullIntakeDays, b => b.dayIntake) / fullIntakeDays.length) : 0;
     const avgExpenditure = fullIntakeDays.length ? Math.round(sum(fullIntakeDays, b => b.totalExp) / fullIntakeDays.length) : tdee;
     const deficit = fullIntakeDays.length ? (avgExpenditure - avgIntake) : 0;
     if (!isGain && dailyRate <= 0 && deficit > 0) dailyRate = deficit / 7700;
     if (isGain && dailyRate <= 0 && deficit < 0) dailyRate = Math.abs(deficit) / 7700;
-
-    const remaining = Math.abs(current - target);
-    const totalDiff = Math.abs(target - start);
-    let progress = 0;
-    if (totalDiff === 0) {
-      progress = 100;
-    } else if (isGain) {
-      progress = clamp(((current - start) / totalDiff) * 100, 0, 100);
-    } else {
-      progress = clamp(((start - current) / totalDiff) * 100, 0, 100);
-    }
-
-    const days = remaining > 0.05 && dailyRate > 0 ? Math.ceil(remaining / dailyRate) : null;
-    const healthyMinDays = remaining > 0.05 ? Math.ceil((remaining * 7700) / 750) : 0;
-    const healthyMaxDays = remaining > 0.05 ? Math.ceil((remaining * 7700) / 500) : 0;
+    const remaining = Math.abs(current - target), totalDiff = Math.abs(target - start);
+    const progress = totalDiff === 0 ? 100 : clamp(((isGain ? current - start : start - current) / totalDiff) * 100, 0, 100);
     return {
-      records, profile, current, start, target, height, age, sex, activity, bmi,
-      bmr, tdee, avgIntake, avgExpenditure, deficit, hasPartialIntakeOnly,
-      fullIntakeDaysCount: fullIntakeDays.length, remaining, days, spanDays, dailyRate,
-      healthyMinDays, healthyMaxDays, isGain, progress
+      records, profile, current, start, target, height, age, sex, activity, bmi, bmr, tdee, avgIntake, avgExpenditure, deficit,
+      hasPartialIntakeOnly, fullIntakeDaysCount: fullIntakeDays.length, remaining,
+      days: remaining > 0.05 && dailyRate > 0 ? Math.ceil(remaining / dailyRate) : null, spanDays, dailyRate,
+      healthyMinDays: remaining > 0.05 ? Math.ceil((remaining * 7700) / 750) : 0,
+      healthyMaxDays: remaining > 0.05 ? Math.ceil((remaining * 7700) / 500) : 0, isGain, progress
     };
   }
-  function drawWeightChart(records){
-    const svg=document.getElementById('weightChart'),points=records.slice(-30);
-    if(points.length<2){svg.innerHTML='<text x="380" y="140" text-anchor="middle" fill="#8f8579" font-size="14" font-family="Inter, PingFang SC, sans-serif">再记录一天，就能看到趋势</text>';return;}
-    const values=points.map(r=>Number(r.data.weight)),averages=values.map((_,i)=>{const slice=values.slice(Math.max(0,i-6),i+1);return sum(slice,x=>x)/slice.length;});
-    const rawMin=Math.min(...values,...averages),rawMax=Math.max(...values,...averages),step=Math.max(.2,Math.ceil((rawMax-rawMin)/4*10)/10),axisMin=Math.floor((rawMin-step)*10)/10,axisMax=Math.ceil((rawMax+step)*10)/10;
-    const w=760,h=280,pad={l:62,r:24,t:20,b:42},x=i=>pad.l+i*(w-pad.l-pad.r)/(points.length-1),y=v=>pad.t+(axisMax-v)*(h-pad.t-pad.b)/(axisMax-axisMin),path=arr=>arr.map((v,i)=>`${i?'L':'M'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
-    const ticks=4,grid=Array.from({length:ticks+1},(_,i)=>{const gy=pad.t+i*(h-pad.t-pad.b)/ticks,val=axisMax-i*(axisMax-axisMin)/ticks;return`<line x1="${pad.l}" x2="${w-pad.r}" y1="${gy}" y2="${gy}" stroke="#e7dfd5" stroke-width="1"/><text x="${pad.l-12}" y="${gy+4}" text-anchor="end" fill="#81776d" font-size="11" font-weight="500" font-family="Inter, PingFang SC, sans-serif">${val.toFixed(1)}</text>`;}).join('');
-    const labelEvery=Math.max(1,Math.ceil(points.length/5)),labels=points.map((r,i)=>(i%labelEvery===0||i===points.length-1)?`<text x="${x(i)}" y="${h-12}" text-anchor="middle" fill="#81776d" font-size="10" font-weight="500" font-family="Inter, PingFang SC, sans-serif">${r.date.slice(5).replace('-','/')}</text>`:'').join('');
-    svg.innerHTML=`${grid}<path d="${path(values)}" fill="none" stroke="var(--plum)" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="${path(averages)}" fill="none" stroke="#b65f42" stroke-width="2.5" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/>${values.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="var(--plum)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}${labels}`;
+  function drawWeightChart(records) {
+    const svg = document.getElementById('weightChart'), points = records.slice(-30);
+    if (points.length < 2) { svg.innerHTML = '<text x="380" y="140" text-anchor="middle" fill="#8f8579" font-size="14" font-family="Inter, PingFang SC, sans-serif">再记录一天，就能看到趋势</text>'; return; }
+    const values = points.map(r => Number(r.data.weight));
+    const averages = values.map((_, i) => { const s = values.slice(Math.max(0, i - 6), i + 1); return sum(s, x => x) / s.length; });
+    const rawMin = Math.min(...values, ...averages), rawMax = Math.max(...values, ...averages), step = Math.max(.2, Math.ceil((rawMax - rawMin) / 4 * 10) / 10);
+    const axisMin = Math.floor((rawMin - step) * 10) / 10, axisMax = Math.ceil((rawMax + step) * 10) / 10;
+    const w = 760, h = 280, pad = { l: 62, r: 24, t: 20, b: 42 }, x = i => pad.l + i * (w - pad.l - pad.r) / (points.length - 1), y = v => pad.t + (axisMax - v) * (h - pad.t - pad.b) / (axisMax - axisMin);
+    const path = arr => arr.map((v, i) => `${i ? 'L' : 'M'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+    const grid = Array.from({ length: 5 }, (_, i) => { const gy = pad.t + i * (h - pad.t - pad.b) / 4, val = axisMax - i * (axisMax - axisMin) / 4; return `<line x1="${pad.l}" x2="${w - pad.r}" y1="${gy}" y2="${gy}" stroke="#e7dfd5" stroke-width="1"/><text x="${pad.l - 12}" y="${gy + 4}" text-anchor="end" fill="#81776d" font-size="11" font-weight="500" font-family="Inter, PingFang SC, sans-serif">${val.toFixed(1)}</text>`; }).join('');
+    const every = Math.max(1, Math.ceil(points.length / 5));
+    const labels = points.map((r, i) => (i % every === 0 || i === points.length - 1) ? `<text x="${x(i)}" y="${h - 12}" text-anchor="middle" fill="#81776d" font-size="10" font-weight="500" font-family="Inter, PingFang SC, sans-serif">${r.date.slice(5).replace('-', '/')}</text>` : '').join('');
+    svg.innerHTML = `${grid}<path d="${path(values)}" fill="none" stroke="var(--plum)" stroke-width="3" vector-effect="non-scaling-stroke"/><path d="${path(averages)}" fill="none" stroke="#b65f42" stroke-width="2.5" stroke-dasharray="7 5" vector-effect="non-scaling-stroke"/>${values.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="var(--plum)" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join('')}${labels}`;
   }
-  // Modular workout slider dock & tri-linkage loaded from /js/workout-dock.js
   const workoutDock = window.AtomWorkoutDock.create({
     WORKOUT_PRESETS, DB_PLAN, getState: () => state, getCalState: () => calState,
     dbAdd, saveState, renderAll, celebrate, toast, isoDate, uid, escapeHtml
   });
-  const {
-    scheduleWorkoutToDay, renderWorkoutSliderDock, renderWorkoutWeekBoard,
-    bindWorkoutSlideEvents, bindPlannerWorkoutChipEvents, bindCalendarCellDropEvents, cleanWorkoutTitle
-  } = workoutDock;
+  const { scheduleWorkoutToDay, renderWorkoutSliderDock, renderWorkoutWeekBoard, bindWorkoutSlideEvents, bindPlannerWorkoutChipEvents, bindCalendarCellDropEvents, cleanWorkoutTitle } = workoutDock;
 
   function getDayFitnessSummary(dateStr = isoDate()) {
     const dayRecords = (state.records || []).filter(r => r.type === 'fitness' && r.date === dateStr);
-    const primaryRec = pickCanonicalDayFitnessRecord(dateStr);
-    const todayHasWeight = dayRecords.some(r => Number(r.data?.weight) > 0);
+    const primaryRec = pickCanonicalDayFitnessRecord(dateStr), todayHasWeight = dayRecords.some(r => Number(r.data?.weight) > 0);
     const meals = mergeMealsList(dayRecords);
-    const intakeCalories = meals.length
-      ? sum(meals, m => Number(m.calories) || 0)
-      : dayRecords.reduce((maxVal, r) => Math.max(maxVal, Number(r.data?.intake_calories) || 0), 0);
-
-    const planWorkouts = (state.records || []).filter(r =>
-      r.type === 'planner' &&
-      r.date === dateStr &&
-      (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name)))
-    );
+    const intakeCalories = meals.length ? sum(meals, m => Number(m.calories) || 0) : dayRecords.reduce((m, r) => Math.max(m, Number(r.data?.intake_calories) || 0), 0);
+    const planWorkouts = (state.records || []).filter(r => r.type === 'planner' && r.date === dateStr && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
     const donePlanWorkouts = planWorkouts.filter(w => w.data.done);
-    const planBurnCal = sum(donePlanWorkouts, w =>
-      Number(w.data.calories || (WORKOUT_PRESETS.find(p => (w.data.title || '').includes(p.name))?.calories || 500))
-    );
+    const planBurnCal = sum(donePlanWorkouts, w => Number(w.data.calories || (WORKOUT_PRESETS.find(p => (w.data.title || '').includes(p.name))?.calories || 500)));
     const planDoneDur = sum(donePlanWorkouts, w => Number(w.data.duration || 90));
-
-    let appleHealthBurn = 0;
-    let steps = 0;
-    let appleHealthNote = '';
+    let appleHealthBurn = 0, steps = 0, appleHealthNote = '', extraWorkoutBurn = 0;
     const logWorkouts = [];
-    let extraWorkoutBurn = 0;
-
     dayRecords.forEach(r => {
-      const d = r.data || {};
-      const noteStr = String(d.note || '');
-      const ahLine = noteStr.split('\n').map(l => l.trim()).find(l => l.includes('Apple Health'));
+      const d = r.data || {}, noteStr = String(d.note || ''), ahLine = noteStr.split('\n').map(l => l.trim()).find(l => l.includes('Apple Health'));
       if (ahLine) appleHealthNote = ahLine;
-
       let rSteps = Number(d.steps) || 0;
-      if (!rSteps && ahLine) {
-        const sm = ahLine.match(/步数\s*([\d,]+)\s*步/);
-        if (sm) rSteps = Number(sm[1].replace(/,/g, '')) || 0;
-      }
+      if (!rSteps && ahLine) rSteps = Number(ahLine.match(/步数\s*([\d,]+)\s*步/)?.[1]?.replace(/,/g, '') || 0);
       if (rSteps > steps) steps = rSteps;
-
       const rBurn = Number(d.burn_calories) || 0;
       if (rBurn > 0) {
-        if (noteStr.includes('Apple Health') || rSteps > 0) {
-          appleHealthBurn = Math.max(appleHealthBurn, rBurn);
-        } else {
-          extraWorkoutBurn += rBurn;
-          logWorkouts.push({
-            id: r.id,
-            title: cleanWorkoutTitle(noteStr),
-            duration: Number(d.duration) || 0,
-            calories: rBurn
-          });
-        }
-      } else if (ahLine && !(Number(d.intake_calories) > 0) && Number(d.calories) > 0) {
-        appleHealthBurn = Math.max(appleHealthBurn, Number(d.calories) || 0);
-      } else if (ahLine) {
-        const cm = ahLine.match(/活动消耗\s*([\d,]+)\s*kcal/i);
-        if (cm) appleHealthBurn = Math.max(appleHealthBurn, Number(cm[1].replace(/,/g, '')) || 0);
-      }
-
-      // 兼容习惯打卡/历史手动运动日志（在无已完成日程专项运动且不与 burn_calories/intake_calories 冲突时计入）
-      const nonAhLines = noteStr.split('\n').map(l => l.trim()).filter(l => l && !l.includes('Apple Health') && !l.includes('[完成]'));
+        if (noteStr.includes('Apple Health') || rSteps > 0) appleHealthBurn = Math.max(appleHealthBurn, rBurn);
+        else { extraWorkoutBurn += rBurn; logWorkouts.push({ id: r.id, title: cleanWorkoutTitle(noteStr), duration: Number(d.duration) || 0, calories: rBurn }); }
+      } else if (ahLine && !(Number(d.intake_calories) > 0) && Number(d.calories) > 0) appleHealthBurn = Math.max(appleHealthBurn, Number(d.calories) || 0);
+      else if (ahLine) { const cm = ahLine.match(/活动消耗\s*([\d,]+)\s*kcal/i); if (cm) appleHealthBurn = Math.max(appleHealthBurn, Number(cm[1].replace(/,/g, '')) || 0); }
+      const nonAh = noteStr.split('\n').map(l => l.trim()).filter(l => l && !l.includes('Apple Health') && !l.includes('[完成]'));
       const legacyCal = Number(d.calories) || 0;
-      const hasHabitTag = nonAhLines.some(l => l.includes('[习惯打卡]'));
-      const looksLikeWorkout = hasHabitTag || (!(Number(d.intake_calories) > 0) && ((Number(d.duration) > 0) || nonAhLines.some(l => /运动|训练|健身|跑|球|有氧|胸|背|腿/.test(l))));
-      if (donePlanWorkouts.length === 0 && legacyCal > 0 && legacyCal !== rBurn && looksLikeWorkout) {
+      const looksLikeWo = nonAh.some(l => l.includes('[习惯打卡]')) || (!(Number(d.intake_calories) > 0) && ((Number(d.duration) > 0) || nonAh.some(l => /运动|训练|健身|跑|球|有氧|胸|背|腿/.test(l))));
+      if (donePlanWorkouts.length === 0 && legacyCal > 0 && legacyCal !== rBurn && looksLikeWo) {
         extraWorkoutBurn += legacyCal;
-        logWorkouts.push({
-          id: r.id,
-          title: cleanWorkoutTitle(noteStr) || '专项运动打卡',
-          duration: Number(d.duration) || 0,
-          calories: legacyCal
-        });
+        logWorkouts.push({ id: r.id, title: cleanWorkoutTitle(noteStr) || '专项运动打卡', duration: Number(d.duration) || 0, calories: legacyCal });
       }
     });
-
     const fitnessDur = dayRecords.reduce((m, r) => Math.max(m, Number(r.data?.duration) || 0), 0);
-    const totalBurn = planBurnCal + appleHealthBurn + extraWorkoutBurn;
-    const totalDur = Math.max(planDoneDur, fitnessDur);
-
-    return {
-      dayRecords,
-      primaryRec,
-      todayHasWeight,
-      meals,
-      intakeCalories,
-      planWorkouts,
-      donePlanWorkouts,
-      planBurnCal,
-      appleHealthBurn,
-      steps,
-      appleHealthNote,
-      logWorkouts,
-      totalBurn,
-      totalDur
-    };
+    return { dayRecords, primaryRec, todayHasWeight, meals, intakeCalories, planWorkouts, donePlanWorkouts, planBurnCal, appleHealthBurn, steps, appleHealthNote, logWorkouts, totalBurn: planBurnCal + appleHealthBurn + extraWorkoutBurn, totalDur: Math.max(planDoneDur, fitnessDur) };
   }
 
-  function renderFitness(){
-    const s=fitnessStats();
-    const allFitness = sortedRecords('fitness', false);
-    const todayStr = isoDate();
+  function renderFitness() {
+    const s = fitnessStats(), allFitness = sortedRecords('fitness', false), todayStr = isoDate();
     if (!selectedEnergyDate) selectedEnergyDate = todayStr;
-    const todaySummary = getDayFitnessSummary(todayStr);
-    const todayRec = todaySummary.primaryRec;
-    const today = todaySummary.todayHasWeight;
-    const isViewingToday = selectedEnergyDate === todayStr;
-    const viewDateLabel = isViewingToday ? '今日' : `${selectedEnergyDate.slice(5).replace('-', '月')}日`;
-    const eb = computeDayEnergyBalance(selectedEnergyDate, s.bmr, s.activity);
-    const daySummary = eb.daySummary;
-    document.getElementById('latestWeight').textContent=`${Number(s.current).toFixed(1)} kg`;
-    
-    // Remaining weight description
-    if (s.remaining <= 0.05) {
-      document.getElementById('weightRemain').textContent = '已达成';
-    } else {
-      const remainVal = LANG==='en' ? `${s.remaining.toFixed(1)} kg` : `${(s.remaining*2).toFixed(1)} 斤`;
-      const actionText = s.isGain ? (LANG==='en'?'to gain ':'还需增 ') : (LANG==='en'?'to lose ':'还需减 ');
-      document.getElementById('weightRemain').textContent = `${actionText}${remainVal}`;
-    }
-    
-    // Auto calculate BMI with category label
-    let bmiLabel = '';
-    if (s.bmi < 18.5) bmiLabel = LANG==='en'?' (Underweight)':' (偏瘦)';
-    else if (s.bmi < 24) bmiLabel = LANG==='en'?' (Normal)':' (正常)';
-    else if (s.bmi < 28) bmiLabel = LANG==='en'?' (Overweight)':' (偏重)';
-    else bmiLabel = LANG==='en'?' (Obese)':' (超重)';
-    document.getElementById('currentBmi').textContent = `${s.bmi.toFixed(1)}${bmiLabel}`;
-    
-    document.getElementById('fitnessPercent').textContent = `${Math.round(s.progress)}%`;
+    const todaySummary = getDayFitnessSummary(todayStr), todayRec = todaySummary.primaryRec, today = todaySummary.todayHasWeight;
+    const isViewingToday = selectedEnergyDate === todayStr, viewDateLabel = isViewingToday ? '今日' : `${selectedEnergyDate.slice(5).replace('-', '月')}日`;
+    const eb = computeDayEnergyBalance(selectedEnergyDate, s.bmr, s.activity), daySummary = eb.daySummary;
+    setTxt('latestWeight', `${Number(s.current).toFixed(1)} kg`);
+    setTxt('weightRemain', s.remaining <= 0.05 ? '已达成' : `${s.isGain ? (LANG === 'en' ? 'to gain ' : '还需增 ') : (LANG === 'en' ? 'to lose ' : '还需减 ')}${LANG === 'en' ? `${s.remaining.toFixed(1)} kg` : `${(s.remaining * 2).toFixed(1)} 斤`}`);
+    const bmiLabel = s.bmi < 18.5 ? (LANG === 'en' ? ' (Underweight)' : ' (偏瘦)') : s.bmi < 24 ? (LANG === 'en' ? ' (Normal)' : ' (正常)') : s.bmi < 28 ? (LANG === 'en' ? ' (Overweight)' : ' (偏重)') : (LANG === 'en' ? ' (Obese)' : ' (超重)');
+    setTxt('currentBmi', `${s.bmi.toFixed(1)}${bmiLabel}`);
+    setTxt('fitnessPercent', `${Math.round(s.progress)}%`);
     document.getElementById('fitnessProgressBar').style.width = `${s.progress}%`;
-    document.getElementById('fitnessStartText').textContent = `起点 ${s.start} kg`;
-    document.getElementById('fitnessTargetText').textContent = `目标 ${s.target} kg`;
-    
-    if (s.remaining <= 0.05) {
-      document.getElementById('fitnessEstimate').textContent = '目标已达成，进入稳定期';
-    } else if (s.days) {
-      const fastNote = !s.isGain && s.dailyRate > 0.15 && s.healthyMinDays
-        ? `（近 ${s.spanDays || 1} 天波动较快；按健康缺口 500–750 kcal 约需 ${s.healthyMinDays}–${s.healthyMaxDays} 天）`
-        : '';
-      document.getElementById('fitnessEstimate').textContent = `按当前趋势，约还需 ${s.days} 天${fastNote}`;
-    } else {
-      const goalType = s.isGain ? '增肌' : '减脂';
-      document.getElementById('fitnessEstimate').textContent = `稳稳向 ${s.target} kg ${goalType}前进`;
-    }
-    
-    const advice=document.getElementById('calorieAdvice');
-    if (s.hasPartialIntakeOnly) {
-      advice.className = 'health-note';
-      advice.textContent = `按 Mifflin–St Jeor 公式，静息 BMR ${s.bmr} kcal · 日常维持 TDEE ${s.tdee} kcal。检测到历史仅有单餐零星饮食（<600 kcal），暂不估算全天平均缺口，记全三餐后自动核算。`;
-    } else if (!s.avgIntake) {
-      advice.className = 'health-note';
-      advice.textContent = `按 Mifflin–St Jeor 公式，静息 BMR ${s.bmr} kcal · 日常维持 TDEE ${s.tdee} kcal。记录完整饮食（或同步 Apple Health）后可核算热量缺口。`;
-    } else if (!s.isGain && (s.deficit < 500 || s.deficit > 750)) {
-      advice.className = 'health-note warning';
-      advice.textContent = `近 ${s.fullIntakeDaysCount} 个完整记录日平均总消耗 ${s.avgExpenditure} kcal − 平均摄入 ${s.avgIntake} kcal = 日均缺口 ${Math.round(s.deficit)} kcal，不在减脂推荐的 500–750 kcal 范围内。`;
-    } else if (s.isGain && s.deficit > 0) {
-      advice.className = 'health-note warning';
-      advice.textContent = `近 ${s.fullIntakeDaysCount} 个完整记录日平均处于热量缺口 ${Math.round(s.deficit)} kcal（总消耗 ${s.avgExpenditure} − 摄入 ${s.avgIntake}），增肌建议维持 200–400 kcal 盈余。`;
-    } else {
-      advice.className = 'health-note';
-      advice.textContent = s.isGain
-        ? `近 ${s.fullIntakeDaysCount} 个完整记录日平均处于热量盈余（摄入 ${s.avgIntake} vs 总消耗 ${s.avgExpenditure} kcal），配合训练有助增肌。`
-        : `近 ${s.fullIntakeDaysCount} 个完整记录日日均热量缺口 ${Math.round(s.deficit)} kcal（总消耗 ${s.avgExpenditure} − 摄入 ${s.avgIntake}），在建议的 500–750 kcal 范围内。`;
-    }
-    
-    const alert=document.getElementById('fitnessAlert'),planLeft=state.settings.weeklyPlan.filter(x=>!x.done).length;
-    alert.className=`module-alert ${today&&planLeft===0?'good':''}`;
-    alert.innerHTML=!today?'<div><strong>今天还没称重</strong><span>尽量在相似时间、相似状态下记录，关注 7 天平均线。</span></div>':planLeft?`<div><strong>本周计划还有 ${planLeft} 项</strong><span>不用追赶，选一项适合今天状态的完成。</span></div>`:'<div><strong>今天已记录，本周计划也完成了</strong><span>做得很好，记得给身体留恢复时间。</span></div>';
-    
-    drawWeightChart(s.records);
-    renderWorkoutSliderDock(); renderWorkoutWeekBoard();
+    setTxt('fitnessStartText', `起点 ${s.start} kg`);
+    setTxt('fitnessTargetText', `目标 ${s.target} kg`);
+    if (s.remaining <= 0.05) setTxt('fitnessEstimate', '目标已达成，进入稳定期');
+    else if (s.days) setTxt('fitnessEstimate', `按当前趋势，约还需 ${s.days} 天${!s.isGain && s.dailyRate > 0.15 && s.healthyMinDays ? `（近 ${s.spanDays || 1} 天波动较快；按健康缺口 500–750 kcal 约需 ${s.healthyMinDays}–${s.healthyMaxDays} 天）` : ''}`);
+    else setTxt('fitnessEstimate', `稳稳向 ${s.target} kg ${s.isGain ? '增肌' : '减脂'}前进`);
+
+    const advice = document.getElementById('calorieAdvice');
+    if (s.hasPartialIntakeOnly) { advice.className = 'health-note'; advice.textContent = `按 Mifflin–St Jeor 公式，静息 BMR ${s.bmr} kcal · 日常维持 TDEE ${s.tdee} kcal。检测到历史仅有单餐零星饮食（<600 kcal），暂不估算全天平均缺口，记全三餐后自动核算。`; }
+    else if (!s.avgIntake) { advice.className = 'health-note'; advice.textContent = `按 Mifflin–St Jeor 公式，静息 BMR ${s.bmr} kcal · 日常维持 TDEE ${s.tdee} kcal。记录完整饮食（或同步 Apple Health）后可核算热量缺口。`; }
+    else if (!s.isGain && (s.deficit < 500 || s.deficit > 750)) { advice.className = 'health-note warning'; advice.textContent = `近 ${s.fullIntakeDaysCount} 个完整记录日平均总消耗 ${s.avgExpenditure} kcal − 平均摄入 ${s.avgIntake} kcal = 日均缺口 ${Math.round(s.deficit)} kcal，不在减脂推荐的 500–750 kcal 范围内。`; }
+    else if (s.isGain && s.deficit > 0) { advice.className = 'health-note warning'; advice.textContent = `近 ${s.fullIntakeDaysCount} 个完整记录日平均处于热量缺口 ${Math.round(s.deficit)} kcal（总消耗 ${s.avgExpenditure} − 摄入 ${s.avgIntake}），增肌建议维持 200–400 kcal 盈余。`; }
+    else { advice.className = 'health-note'; advice.textContent = s.isGain ? `近 ${s.fullIntakeDaysCount} 个完整记录日平均处于热量盈余（摄入 ${s.avgIntake} vs 总消耗 ${s.avgExpenditure} kcal），配合训练有助增肌。` : `近 ${s.fullIntakeDaysCount} 个完整记录日日均热量缺口 ${Math.round(s.deficit)} kcal（总消耗 ${s.avgExpenditure} − 摄入 ${s.avgIntake}），在建议的 500–750 kcal 范围内。`; }
+
+    const alert = document.getElementById('fitnessAlert'), planLeft = state.settings.weeklyPlan.filter(x => !x.done).length;
+    alert.className = `module-alert ${today && planLeft === 0 ? 'good' : ''}`;
+    alert.innerHTML = !today ? '<div><strong>今天还没称重</strong><span>尽量在相似时间、相似状态下记录，关注 7 天平均线。</span></div>' : planLeft ? `<div><strong>本周计划还有 ${planLeft} 项</strong><span>不用追赶，选一项适合今天状态的完成。</span></div>` : '<div><strong>今天已记录，本周计划也完成了</strong><span>做得很好，记得给身体留恢复时间。</span></div>';
+    drawWeightChart(s.records); renderWorkoutSliderDock(); renderWorkoutWeekBoard();
     const thisWeekWorkouts = state.records.filter(r => r.type === 'planner' && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
     const doneWorkouts = thisWeekWorkouts.filter(x => x.data.done).length;
-    const progressEl = document.getElementById('planProgress');
-    if (progressEl) {
-      progressEl.textContent = thisWeekWorkouts.length > 0
-        ? `专项运动 · 已完成 ${doneWorkouts} / ${thisWeekWorkouts.length} 次 (每次90m)`
-        : `专项运动 · 已达成 ${doneWorkouts} 次 (各90m)`;
-    }
+    setTxt('planProgress', thisWeekWorkouts.length > 0 ? `专项运动 · 已完成 ${doneWorkouts} / ${thisWeekWorkouts.length} 次 (每次90m)` : `专项运动 · 已达成 ${doneWorkouts} 次 (各90m)`);
     if (document.getElementById('weeklyPlan')) document.getElementById('weeklyPlan').style.display = 'none';
-    
-    // 渲染【🔥 今日/指定日能量与热量缺口天平】看板（全页面统一公式口径）
-    const todayIntake = eb.dayIntake;
-    const todayPlanWorkouts = daySummary.planWorkouts;
-    const todayBurn = eb.dayBurn;
-    const bmrVal = eb.bmrVal;
-    const totalExp = eb.totalExp;
-    const netDeficit = eb.netDeficit;
 
+    const todayIntake = eb.dayIntake, todayPlanWorkouts = daySummary.planWorkouts, todayBurn = eb.dayBurn, bmrVal = eb.bmrVal, totalExp = eb.totalExp, netDeficit = eb.netDeficit;
     const ebDatePickerEl = document.getElementById('ebDatePicker');
     if (ebDatePickerEl && ebDatePickerEl.value !== selectedEnergyDate) ebDatePickerEl.value = selectedEnergyDate;
     const ebTodayBtnEl = document.getElementById('ebTodayBtn');
     if (ebTodayBtnEl) ebTodayBtnEl.style.display = isViewingToday ? 'none' : 'inline-flex';
-    const ebPanelTitleEl = document.getElementById('ebPanelTitle');
-    if (ebPanelTitleEl) ebPanelTitleEl.textContent = `🔥 ${viewDateLabel}能量与热量缺口`;
-    const ebIntakeLabelEl = document.getElementById('ebIntakeLabel');
-    if (ebIntakeLabelEl) ebIntakeLabelEl.textContent = `🥗 ${viewDateLabel}饮食摄入`;
-    const mealPanelTitleEl = document.getElementById('mealPanelTitle');
-    if (mealPanelTitleEl) mealPanelTitleEl.textContent = `🥗 ${viewDateLabel}饮食摄入清单`;
-    const workoutPanelTitleEl = document.getElementById('workoutPanelTitle');
-    if (workoutPanelTitleEl) workoutPanelTitleEl.textContent = `🏃 ${viewDateLabel}运动消耗清单`;
+    setTxt('ebPanelTitle', `🔥 ${viewDateLabel}能量与热量缺口`);
+    setTxt('ebIntakeLabel', `🥗 ${viewDateLabel}饮食摄入`);
+    setTxt('mealPanelTitle', `🥗 ${viewDateLabel}饮食摄入清单`);
+    setTxt('workoutPanelTitle', `🏃 ${viewDateLabel}运动消耗清单`);
+    setTxt('ebTodayIntake', `${todayIntake} kcal`);
+    setTxt('ebTodayBurn', `${todayBurn} kcal`);
+    setTxt('ebTodayBmr', `${bmrVal} kcal`);
+    setTxt('ebBmrMeta', `日常维持 TDEE ${eb.tdeeVal} kcal (×${s.activity})`);
+    setTxt('ebTodayDeficit', (todayIntake > 0 || todayBurn > 0) ? `${netDeficit > 0 ? '-' : '+'}${Math.abs(netDeficit)} kcal` : '-- kcal');
 
-    const ebIntakeEl = document.getElementById('ebTodayIntake');
-    if (ebIntakeEl) ebIntakeEl.textContent = `${todayIntake} kcal`;
-    const ebBurnEl = document.getElementById('ebTodayBurn');
-    if (ebBurnEl) ebBurnEl.textContent = `${todayBurn} kcal`;
-    const ebBmrEl = document.getElementById('ebTodayBmr');
-    if (ebBmrEl) ebBmrEl.textContent = `${bmrVal} kcal`;
-    const ebBmrMetaEl = document.getElementById('ebBmrMeta');
-    if (ebBmrMetaEl) ebBmrMetaEl.textContent = `日常维持 TDEE ${eb.tdeeVal} kcal (×${s.activity})`;
-    const ebDeficitEl = document.getElementById('ebTodayDeficit');
-    if (ebDeficitEl) {
-      ebDeficitEl.textContent = (todayIntake > 0 || todayBurn > 0) ? `${netDeficit > 0 ? '-' : '+'}${Math.abs(netDeficit)} kcal` : '-- kcal';
-    }
     const ebFormulaEl = document.getElementById('ebFormulaNote');
     if (ebFormulaEl) {
-      const expBreakdown = eb.hasAppleHealth
-        ? `总消耗 ${totalExp} kcal（静息 BMR ${bmrVal} + 运动/Apple Health ${todayBurn}，已含日常步数活动）`
-        : `总消耗 ${totalExp} kcal（静息 BMR ${bmrVal} + 日常基础活动 ${eb.neatVal} + 运动 ${todayBurn}）`;
-      if (todayIntake === 0 && todayBurn === 0) {
-        ebFormulaEl.textContent = `公式自洽：${expBreakdown}；录入饮食或同步 Apple Health 后即自动核算实时净缺口。`;
-      } else {
-        const resLabel = netDeficit >= 0 ? `净缺口 -${netDeficit} kcal` : `热量盈余 +${Math.abs(netDeficit)} kcal`;
-        ebFormulaEl.textContent = `公式自洽：${expBreakdown} − 饮食摄入 ${todayIntake} kcal = ${resLabel}`;
-      }
+      const expB = eb.hasAppleHealth ? `总消耗 ${totalExp} kcal（静息 BMR ${bmrVal} + 运动/Apple Health ${todayBurn}，已含日常步数活动）` : `总消耗 ${totalExp} kcal（静息 BMR ${bmrVal} + 日常基础活动 ${eb.neatVal} + 运动 ${todayBurn}）`;
+      ebFormulaEl.textContent = (todayIntake === 0 && todayBurn === 0) ? `公式自洽：${expB}；录入饮食或同步 Apple Health 后即自动核算实时净缺口。` : `公式自洽：${expB} − 饮食摄入 ${todayIntake} kcal = ${netDeficit >= 0 ? `净缺口 -${netDeficit} kcal` : `热量盈余 +${Math.abs(netDeficit)} kcal`}`;
     }
     const defBadgeEl = document.getElementById('deficitBadge');
     if (defBadgeEl) {
-      if (todayIntake === 0 && todayBurn === 0) {
-        defBadgeEl.style.background = 'rgba(115,79,104,0.08)';
-        defBadgeEl.style.color = '#734f68';
-        defBadgeEl.style.borderColor = 'rgba(115,79,104,0.2)';
-        defBadgeEl.innerHTML = `<span>⏳ 等待${viewDateLabel}饮食与运动打卡</span>`;
-      } else if (netDeficit >= 500 && netDeficit <= 750) {
-        defBadgeEl.style.background = 'rgba(91,130,102,0.15)';
-        defBadgeEl.style.color = '#1b4324';
-        defBadgeEl.style.borderColor = 'rgba(91,130,102,0.4)';
-        defBadgeEl.innerHTML = '<span>🎯 完美黄金减脂期 (-500~-750 kcal)</span>';
-      } else if (netDeficit > 750) {
-        defBadgeEl.style.background = 'rgba(196,104,73,0.12)';
-        defBadgeEl.style.color = '#87351a';
-        defBadgeEl.style.borderColor = 'rgba(196,104,73,0.35)';
-        defBadgeEl.innerHTML = `<span>⚡ 强力缺口 (-${netDeficit} kcal) · 注意补充蛋白质</span>`;
-      } else if (netDeficit > 0) {
-        defBadgeEl.style.background = 'rgba(91,130,102,0.1)';
-        defBadgeEl.style.color = '#2d5337';
-        defBadgeEl.style.borderColor = 'rgba(91,130,102,0.25)';
-        defBadgeEl.innerHTML = `<span>🌱 温和缺口 (-${netDeficit} kcal)</span>`;
-      } else {
-        defBadgeEl.style.background = 'rgba(239,68,68,0.1)';
-        defBadgeEl.style.color = '#b91c1c';
-        defBadgeEl.style.borderColor = 'rgba(239,68,68,0.3)';
-        defBadgeEl.innerHTML = `<span>🍰 热量盈余 (+${Math.abs(netDeficit)} kcal) · 建议增加运动</span>`;
-      }
+      const st = (todayIntake === 0 && todayBurn === 0) ? ['rgba(115,79,104,0.08)', '#734f68', 'rgba(115,79,104,0.2)', `⏳ 等待${viewDateLabel}饮食与运动打卡`]
+        : (netDeficit >= 500 && netDeficit <= 750) ? ['rgba(91,130,102,0.15)', '#1b4324', 'rgba(91,130,102,0.4)', '🎯 完美黄金减脂期 (-500~-750 kcal)']
+        : netDeficit > 750 ? ['rgba(196,104,73,0.12)', '#87351a', 'rgba(196,104,73,0.35)', `⚡ 强力缺口 (-${netDeficit} kcal) · 注意补充蛋白质`]
+        : netDeficit > 0 ? ['rgba(91,130,102,0.1)', '#2d5337', 'rgba(91,130,102,0.25)', `🌱 温和缺口 (-${netDeficit} kcal)`]
+        : ['rgba(239,68,68,0.1)', '#b91c1c', 'rgba(239,68,68,0.3)', `🍰 热量盈余 (+${Math.abs(netDeficit)} kcal) · 建议增加运动`];
+      Object.assign(defBadgeEl.style, { background: st[0], color: st[1], borderColor: st[2] });
+      defBadgeEl.innerHTML = `<span>${st[3]}</span>`;
     }
 
-    // 渲染【🥗 今日饮食摄入清单】专栏
     const mealIntakeEl = document.getElementById('mealIntakeContainer');
     if (mealIntakeEl) {
       let meals = daySummary.meals.slice();
       if (!meals.length && todayIntake > 0) {
         const manualNote = cleanWorkoutTitle(daySummary.primaryRec?.data?.note || '');
-        const mealName = (manualNote && !/习惯打卡|专项运动|每日运动/.test(manualNote)) ? manualNote : `${viewDateLabel}手动录入饮食`;
-        meals = [{
-          id: 'manual-' + selectedEnergyDate,
-          name: mealName,
-          mealType: '手动摄入',
-          time: viewDateLabel,
-          calories: todayIntake,
-          macros: { protein: 0, carbs: 0, fat: 0 },
-          items: []
-        }];
+        meals = [{ id: 'manual-' + selectedEnergyDate, name: (manualNote && !/习惯打卡|专项运动|每日运动/.test(manualNote)) ? manualNote : `${viewDateLabel}手动录入饮食`, mealType: '手动摄入', time: viewDateLabel, calories: todayIntake, macros: { protein: 0, carbs: 0, fat: 0 }, items: [] }];
       }
-      if (!meals.length) {
-        mealIntakeEl.innerHTML = `
-          <div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-soft,#faf7f2); border-radius:12px; border:1px dashed var(--border,#eee7df);">
-            <span style="font-size:32px; display:block; margin-bottom:6px;">🍽️</span>
-            <strong style="color:var(--text); font-size:13.5px;">${isViewingToday ? '今天' : viewDateLabel}还没有记录饮食摄入</strong>
-            <p style="margin:4px 0 10px; font-size:11.5px; opacity:0.85;">点击上方【📸 拍照记餐】一键拍照识别菜品与食物克重</p>
-          </div>
-        `;
-      } else {
-        mealIntakeEl.innerHTML = meals.map(m => {
-          const itemsHtml = Array.isArray(m.items) && m.items.length ? `
-            <div class="meal-items-wrap">
-              ${m.items.map(it => `
-                <div class="meal-item-chip">
-                  <span>${escapeHtml(it.name)}</span>
-                  <b>${escapeHtml(it.portion || (it.grams ? it.grams + 'g' : ''))}</b>
-                  ${it.calories ? `<span class="cal">${it.calories}kcal</span>` : ''}
-                </div>
-              `).join('')}
-            </div>
-          ` : '';
-
+      mealIntakeEl.innerHTML = !meals.length
+        ? `<div style="padding:28px 16px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-soft,#faf7f2); border-radius:12px; border:1px dashed var(--border,#eee7df);"><span style="font-size:32px; display:block; margin-bottom:6px;">🍽️</span><strong style="color:var(--text); font-size:13.5px;">${isViewingToday ? '今天' : viewDateLabel}还没有记录饮食摄入</strong><p style="margin:4px 0 10px; font-size:11.5px; opacity:0.85;">点击上方【📸 拍照记餐】一键拍照识别菜品与食物克重</p></div>`
+        : meals.map(m => {
+          const itemsHtml = Array.isArray(m.items) && m.items.length ? `<div class="meal-items-wrap">${m.items.map(it => `<div class="meal-item-chip"><span>${escapeHtml(it.name)}</span><b>${escapeHtml(it.portion || (it.grams ? it.grams + 'g' : ''))}</b>${it.calories ? `<span class="cal">${it.calories}kcal</span>` : ''}</div>`).join('')}</div>` : '';
           const mac = m.macros || {};
-          const macrosHtml = (mac.protein || mac.carbs || mac.fat) ? `
-            <div class="meal-macros-row">
-              <span>🥩 蛋白: <strong>${mac.protein || 0}g</strong></span>
-              <span>🍚 碳水: <strong>${mac.carbs || 0}g</strong></span>
-              <span>🥑 脂肪: <strong>${mac.fat || 0}g</strong></span>
-            </div>
-          ` : '';
-
-          const adviceHtml = m.advice ? `
-            <div class="meal-advice-note">💡 <b>AI点评:</b> ${escapeHtml(m.advice)}</div>
-          ` : '';
-
-          return `
-            <div class="meal-card">
-              <div class="meal-card-head">
-                <div class="meal-card-title">
-                  <span class="meal-type-badge">${escapeHtml(m.mealType || '餐食')}</span>
-                  <span>${escapeHtml(m.name)}</span>
-                  <small style="color:var(--muted); font-size:11px; font-weight:400;">${escapeHtml(m.time || '')}</small>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                  <span class="meal-cal-badge">${m.calories} kcal</span>
-                  <button type="button" class="meal-delete-btn" data-action="delete-meal" data-meal-id="${escapeHtml(m.id)}" title="删除此餐">
-                    ${icon('i-trash')}
-                  </button>
-                </div>
-              </div>
-              ${itemsHtml}
-              ${macrosHtml}
-              ${adviceHtml}
-            </div>
-          `;
+          const macrosHtml = (mac.protein || mac.carbs || mac.fat) ? `<div class="meal-macros-row"><span>🥩 蛋白: <strong>${mac.protein || 0}g</strong></span><span>🍚 碳水: <strong>${mac.carbs || 0}g</strong></span><span>🥑 脂肪: <strong>${mac.fat || 0}g</strong></span></div>` : '';
+          const adviceHtml = m.advice ? `<div class="meal-advice-note">💡 <b>AI点评:</b> ${escapeHtml(m.advice)}</div>` : '';
+          return `<div class="meal-card"><div class="meal-card-head"><div class="meal-card-title"><span class="meal-type-badge">${escapeHtml(m.mealType || '餐食')}</span><span>${escapeHtml(m.name)}</span><small style="color:var(--muted); font-size:11px; font-weight:400;">${escapeHtml(m.time || '')}</small></div><div style="display:flex; align-items:center; gap:8px;"><span class="meal-cal-badge">${m.calories} kcal</span><button type="button" class="meal-delete-btn" data-action="delete-meal" data-meal-id="${escapeHtml(m.id)}" title="删除此餐">${icon('i-trash')}</button></div></div>${itemsHtml}${macrosHtml}${adviceHtml}</div>`;
         }).join('');
-      }
 
       // 宏量营养素总计
       const protTotal = sum(meals, m => m.macros?.protein || 0);
@@ -1839,10 +1512,12 @@
   const annivModule = window.AtomAnniversaries.create({
     getState: () => state, saveState, renderPlanner, toast, escapeHtml, isoDate, uid,
     setAnnivCalendarMode: (m) => window.setAnnivCalendarMode?.(m),
-    updateAnnivLunarPreview: () => window.updateAnnivLunarPreview?.()
+    updateAnnivLunarPreview: () => window.updateAnnivLunarPreview?.(),
+    updateAnnivSolarPreview: () => window.updateAnnivSolarPreview?.(),
+    resetAnnivZodiacAssistant: () => window.resetAnnivZodiacAssistant?.()
   });
   const {
-    syncAnniversaries, addAnniversary, deleteAnniversary,
+    syncAnniversaries, applyAnniversariesRows, addAnniversary, deleteAnniversary,
     updateAnniversary, editAnniversary, renderAnniversariesList
   } = annivModule;
 
@@ -2012,255 +1687,136 @@
     bindCalendarCellDropEvents();
   }
 
+  function buildMonthSlots(ym) {
+    const [curYear, curMonth] = ym.split('-').map(Number);
+    const startOffset = (new Date(curYear, curMonth - 1, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(curYear, curMonth, 0).getDate(), prevDays = new Date(curYear, curMonth - 1, 0).getDate();
+    const totalSlots = Math.ceil((startOffset + daysInMonth) / 7) * 7, pad = n => String(n).padStart(2, '0');
+    const slots = [];
+    for (let i = 0; i < totalSlots; i++) {
+      let y = curYear, m = curMonth, num, isOther = false;
+      if (i < startOffset) { num = prevDays - startOffset + 1 + i; m = curMonth === 1 ? 12 : curMonth - 1; y = curMonth === 1 ? curYear - 1 : curYear; isOther = true; }
+      else if (i < startOffset + daysInMonth) { num = i - startOffset + 1; }
+      else { num = i - startOffset - daysInMonth + 1; m = curMonth === 12 ? 1 : curMonth + 1; y = curMonth === 12 ? curYear + 1 : curYear; isOther = true; }
+      slots.push({ date: `${y}-${pad(m)}-${pad(num)}`, num, isOther });
+    }
+    return { curYear, curMonth, slots };
+  }
+
   function renderPlannerDayView(records) {
     const selDate = calState.selectedDate || isoDate();
-    const headingEl = document.getElementById('plannerDayHeading');
-    const badgeEl = document.getElementById('plannerDayBadge');
-    const progressEl = document.getElementById('plannerDayProgress');
-    const tasksStream = document.getElementById('plannerDayTasksStream');
-    const bannerEl = document.getElementById('plannerDayAnniversaryBanner');
-    const miniCells = document.getElementById('miniCalCells');
-    const miniTitle = document.getElementById('miniCalTitle');
-
+    const tasksStream = document.getElementById('plannerDayTasksStream'), bannerEl = document.getElementById('plannerDayAnniversaryBanner');
+    const miniCells = document.getElementById('miniCalCells'), miniTitle = document.getElementById('miniCalTitle');
     if (!tasksStream) return;
+    const dayTasks = records.filter(r => r.date === selDate).sort((a, b) => (a.data.start_time || a.data.time || '99:99').trim().localeCompare((b.data.start_time || b.data.time || '99:99').trim()));
+    const doneCount = dayTasks.filter(r => r.data.done).length, skippedCount = dayTasks.filter(r => !r.data.done && r.data.status === 'skipped').length, pendingCount = Math.max(0, dayTasks.length - doneCount - skippedCount);
+    const selMMDD = selDate.slice(5), selYear = parseInt(selDate.slice(0, 4));
+    const hitAnnivs = (state.anniversaries || []).filter(a => window.LunarCalendar ? window.LunarCalendar.isAnniversaryOnSolarDate(a, selDate) : ((a.date || '').length > 5 ? a.date.slice(5) : (a.date || '')) === selMMDD);
+    setTxt('plannerDayHeading', formatDateHeading(selDate));
+    setTxt('plannerDayBadge', `${dayTasks.length} 项日程 (${pendingCount} 待办${doneCount ? ` · ${doneCount} 完成` : ''}${skippedCount ? ` · ${skippedCount} 翻篇` : ''})${hitAnnivs.length ? ' · 🎂重要日子' : ''}`);
+    setTxt('plannerDayProgress', dayTasks.length ? `${Math.round((doneCount / dayTasks.length) * 100)}% 已完成 (${doneCount}/${dayTasks.length}${skippedCount ? `，${skippedCount}项已翻篇` : ''})` : (hitAnnivs.length ? '🎂 今日有重要纪念日' : '暂无待办'));
 
-    // 当天任务筛选与排序 (有具体时间的排前面)
-    const dayTasks = records.filter(r => r.date === selDate).sort((a, b) => {
-      const ta = (a.data.start_time || a.data.time || '99:99').trim();
-      const tb = (b.data.start_time || b.data.time || '99:99').trim();
-      return ta.localeCompare(tb);
-    });
-    const doneCount = dayTasks.filter(r => r.data.done).length, skippedCount = dayTasks.filter(r => !r.data.done && r.data.status === 'skipped').length;
-    const pendingCount = Math.max(0, dayTasks.length - doneCount - skippedCount);
-
-    // 匹配当天的家人生日与纪念日（公历与农历精准识别）
-    const selMMDD = selDate.slice(5);
-    const selYear = parseInt(selDate.slice(0, 4));
-    const hitAnnivs = (state.anniversaries || []).filter(a => {
-      if (window.LunarCalendar) {
-        return window.LunarCalendar.isAnniversaryOnSolarDate(a, selDate);
-      }
-      const ad = a.date || '';
-      return (ad.length > 5 ? ad.slice(5) : ad) === selMMDD;
-    });
-
-    if (headingEl) headingEl.textContent = formatDateHeading(selDate);
-    if (badgeEl) badgeEl.textContent = `${dayTasks.length} 项日程 (${pendingCount} 待办${doneCount ? ` · ${doneCount} 完成` : ''}${skippedCount ? ` · ${skippedCount} 翻篇` : ''})${hitAnnivs.length ? ' · 🎂重要日子' : ''}`;
-    if (progressEl) {
-      const pct = dayTasks.length ? Math.round((doneCount / dayTasks.length) * 100) : 0;
-      progressEl.textContent = dayTasks.length ? `${pct}% 已完成 (${doneCount}/${dayTasks.length}${skippedCount ? `，${skippedCount}项已翻篇` : ''})` : (hitAnnivs.length ? '🎂 今日有重要纪念日' : '暂无待办');
-    }
-
-    // 渲染置顶纪念日专属卡片
     if (bannerEl) {
-      if (hitAnnivs.length > 0) {
-        bannerEl.style.display = 'flex';
-        bannerEl.innerHTML = hitAnnivs.map(a => {
-          let ageLabel = '';
-          if (a.date && a.date.length === 10) {
-            const bYear = parseInt(a.date.slice(0, 4));
-            if (selYear >= bYear) {
-              const diff = selYear - bYear;
-              ageLabel = a.type === 'birthday' ? ` · 迎第 ${diff} 岁生日` : ` · 迎第 ${diff} 周年`;
-            }
-          }
-          const emoji = a.type === 'birthday' ? '🎂' : (a.type === 'anniversary' ? '💍' : '🎈');
-          const typeName = a.type === 'birthday' ? '生日快乐' : (a.type === 'anniversary' ? '美好纪念日' : '特别节日');
-          const lunarNote = a.is_lunar ? '🌙 农历 · ' : '🌞 公历 · ';
-          return `
-            <div class="anniv-card">
-              <div class="anniv-card-left">
-                <div class="anniv-icon-box">${emoji}</div>
-                <div class="anniv-info">
-                  <h4>${escapeHtml(a.title)}${ageLabel} <span style="font-weight:normal;opacity:0.85;font-size:11px;">[${lunarNote}${typeName}]</span></h4>
-                  <p>${escapeHtml(a.blessing || '记得送上温暖的祝福与惊喜问候～')}</p>
-                </div>
-              </div>
-              <div class="anniv-card-actions">
-                <button type="button" class="anniv-edit-btn" data-action="edit-anniv" data-id="${a.id}" title="编辑此纪念日" style="border:none;background:rgba(0,0,0,0.06);cursor:pointer;padding:4px 8px;border-radius:6px;font-size:12px;font-weight:500;">✏️ 编辑</button>
-                ${a.blessing ? `<button type="button" class="anniv-copy-btn" data-action="copy-blessing" data-text="${escapeHtml(a.blessing)}">📋 复制祝福</button>` : ''}
-                <button type="button" class="anniv-del-btn" data-action="delete-anniv" data-id="${a.id}" title="删除此纪念日">🗑</button>
-              </div>
-            </div>
-          `;
-        }).join('');
-      } else {
-        bannerEl.style.display = 'none';
-        bannerEl.innerHTML = '';
-      }
+      bannerEl.style.display = hitAnnivs.length ? 'flex' : 'none';
+      bannerEl.innerHTML = hitAnnivs.map(a => {
+        let ageLabel = '';
+        if (a.date?.length === 10 && selYear >= parseInt(a.date.slice(0, 4))) {
+          const diff = selYear - parseInt(a.date.slice(0, 4));
+          ageLabel = a.type === 'birthday' ? ` · 迎第 ${diff} 岁生日` : ` · 迎第 ${diff} 周年`;
+        }
+        const zInfo = window.LunarCalendar?.getAnniversaryZodiac?.(a), emoji = a.type === 'birthday' ? '🎂' : (a.type === 'anniversary' ? '💍' : '🎈');
+        const typeName = a.type === 'birthday' ? '生日快乐' : (a.type === 'anniversary' ? '美好纪念日' : '特别节日');
+        return `<div class="anniv-card"><div class="anniv-card-left"><div class="anniv-icon-box">${emoji}</div><div class="anniv-info"><h4>${escapeHtml(a.title)}${zInfo ? ` · ${zInfo.label}` : ''}${ageLabel} <span style="font-weight:normal;opacity:0.85;font-size:11px;">[${a.is_lunar ? '🌙 农历 · ' : '🌞 公历 · '}${typeName}]</span></h4><p>${escapeHtml(a.blessing || '记得送上温暖的祝福与惊喜问候～')}</p></div></div><div class="anniv-card-actions"><button type="button" class="anniv-edit-btn" data-action="edit-anniv" data-id="${a.id}" title="编辑此纪念日" style="border:none;background:rgba(0,0,0,0.06);cursor:pointer;padding:4px 8px;border-radius:6px;font-size:12px;font-weight:500;">✏️ 编辑</button>${a.blessing ? `<button type="button" class="anniv-copy-btn" data-action="copy-blessing" data-text="${escapeHtml(a.blessing)}">📋 复制祝福</button>` : ''}<button type="button" class="anniv-del-btn" data-action="delete-anniv" data-id="${a.id}" title="删除此纪念日">🗑</button></div></div>`;
+      }).join('');
     }
-
-    // 渲染右侧任务清单
-    if (dayTasks.length === 0) {
-      tasksStream.innerHTML = `
-        <div class="day-empty-state">
-          <div class="day-empty-icon">${hitAnnivs.length ? '🎂' : icon('i-calendar')}</div>
-          <p>${hitAnnivs.length ? '今天是重要日子，尽情庆祝吧！' : '这一天暂无具体日程安排'}</p>
-          <small>${hitAnnivs.length ? '可在上方查看祝福备忘，或在左侧添加今日庆祝安排。' : '在左侧表单写下一件具体的事，享受生活的从容与留白。'}</small>
-        </div>
-      `;
-    } else {
-      tasksStream.innerHTML = dayTasks.map(r => taskRow(r, true)).join('');
-    }
-
-    // 渲染左侧迷你小日历
+    tasksStream.innerHTML = dayTasks.length ? dayTasks.map(r => taskRow(r, true)).join('') : `<div class="day-empty-state"><div class="day-empty-icon">${hitAnnivs.length ? '🎂' : icon('i-calendar')}</div><p>${hitAnnivs.length ? '今天是重要日子，尽情庆祝吧！' : '这一天暂无具体日程安排'}</p><small>${hitAnnivs.length ? '可在上方查看祝福备忘，或在左侧添加今日庆祝安排。' : '在左侧表单写下一件具体的事，享受生活的从容与留白。'}</small></div>`;
     if (miniCells && miniTitle) {
-      const [curYear, curMonth] = (calState.currentMonth || selDate.slice(0, 7)).split('-').map(Number);
+      const { curYear, curMonth, slots } = buildMonthSlots(calState.currentMonth || selDate.slice(0, 7));
       miniTitle.textContent = `${curYear}年 ${curMonth}月`;
-
-      const firstDay = new Date(curYear, curMonth - 1, 1).getDay();
-      const startOffset = (firstDay + 6) % 7;
-      const daysInMonth = new Date(curYear, curMonth, 0).getDate();
-      const prevMonthDays = new Date(curYear, curMonth - 1, 0).getDate();
-      const totalSlots = Math.ceil((startOffset + daysInMonth) / 7) * 7;
-
-      // 任务打点字典（包含普通任务与生日纪念日）
       const dateHasTask = {};
       records.forEach(r => { dateHasTask[r.date] = true; });
-      (state.anniversaries || []).forEach(a => {
-        const ad = a.date || '';
-        const mmdd = ad.length > 5 ? ad.slice(5) : ad;
-        dateHasTask[`${curYear}-${mmdd}`] = true;
-      });
-
-      let miniHtml = '';
-      for (let i = 0; i < totalSlots; i++) {
-        let cDate = '', cNum = 0, isOther = false;
-        if (i < startOffset) {
-          cNum = prevMonthDays - startOffset + 1 + i;
-          const pM = curMonth === 1 ? 12 : curMonth - 1;
-          const pY = curMonth === 1 ? curYear - 1 : curYear;
-          cDate = `${pY}-${String(pM).padStart(2, '0')}-${String(cNum).padStart(2, '0')}`;
-          isOther = true;
-        } else if (i < startOffset + daysInMonth) {
-          cNum = i - startOffset + 1;
-          cDate = `${curYear}-${String(curMonth).padStart(2, '0')}-${String(cNum).padStart(2, '0')}`;
-        } else {
-          cNum = i - (startOffset + daysInMonth) + 1;
-          const nM = curMonth === 12 ? 1 : curMonth + 1;
-          const nY = curMonth === 12 ? curYear + 1 : curYear;
-          cDate = `${nY}-${String(nM).padStart(2, '0')}-${String(cNum).padStart(2, '0')}`;
-          isOther = true;
-        }
-
-        const isSelected = cDate === selDate;
-        const hasDot = !!dateHasTask[cDate];
-
-        miniHtml += `
-          <div class="mini-cell ${isOther ? 'other' : ''} ${isSelected ? 'selected' : ''}" data-mini-date="${cDate}">
-            <span>${cNum}</span>
-            ${hasDot ? '<span class="mini-dot"></span>' : ''}
-          </div>
-        `;
-      }
-      miniCells.innerHTML = miniHtml;
+      (state.anniversaries || []).forEach(a => { const ad = a.date || ''; dateHasTask[`${curYear}-${ad.length > 5 ? ad.slice(5) : ad}`] = true; });
+      miniCells.innerHTML = slots.map(s => `<div class="mini-cell ${s.isOther ? 'other' : ''} ${s.date === selDate ? 'selected' : ''}" data-mini-date="${s.date}"><span>${s.num}</span>${dateHasTask[s.date] ? '<span class="mini-dot"></span>' : ''}</div>`).join('');
     }
   }
 
-  function renderPlanner(){
+  function renderPlanner() {
     renderWorkoutSliderDock();
-    const records=sortedRecords('planner'),today=isoDate(),weekEnd=shiftDate(6),filter=state.settings.plannerFilter;
-    document.getElementById('plannerToday').textContent=records.filter(r=>r.date===today&&!r.data.done&&r.data.status!=='skipped').length;
-    document.getElementById('plannerOverdue').textContent=records.filter(r=>r.date<today&&!r.data.done&&r.data.status!=='skipped').length;
-    document.getElementById('plannerWeek').textContent=records.filter(r=>r.date>=today&&r.date<=weekEnd&&!r.data.done&&r.data.status!=='skipped').length;
-
-    // 渲染全月网格日历与单日双栏联动视图
-    renderPlannerMonthView(records);
-    renderPlannerDayView(records);
-    renderAnniversariesList();
-    switchCalMode(calState.mode);
-
-    // 智能清单过滤
-    document.querySelectorAll('[data-planner-filter]').forEach(b=>b.classList.toggle('active',b.dataset.plannerFilter===filter));
-    const filtered=records.filter(r=>filter==='all'||(filter==='today'&&r.date===today)||(filter==='scheduled'&&r.date>=today&&!r.data.done&&r.data.status!=='skipped')||(filter==='done'&&r.data.done)||(filter==='skipped'&&!r.data.done&&r.data.status==='skipped'));
-    const groups=groupByDate(filtered);
-    document.getElementById('plannerList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([date,items],i)=>{const pCnt=items.filter(x=>!x.data.done&&x.data.status!=='skipped').length,dCnt=items.filter(x=>x.data.done).length,sCnt=items.filter(x=>!x.data.done&&x.data.status==='skipped').length;return`<details class="date-group" ${i<3?'open':''}><summary><strong>${formatDateHeading(date)}</strong><span>${pCnt} 待办${dCnt?` · ${dCnt} 完成`:''}${sCnt?` · ${sCnt} 翻篇`:''}</span></summary><div class="group-body">${items.map(r=>taskRow(r,true)).join('')}</div></details>`;}).join(''):empty('这个智能清单里暂时没有事项');
+    const records = sortedRecords('planner'), today = isoDate(), weekEnd = shiftDate(6), filter = state.settings.plannerFilter;
+    setTxt('plannerToday', records.filter(r => r.date === today && !r.data.done && r.data.status !== 'skipped').length);
+    setTxt('plannerOverdue', records.filter(r => r.date < today && !r.data.done && r.data.status !== 'skipped').length);
+    setTxt('plannerWeek', records.filter(r => r.date >= today && r.date <= weekEnd && !r.data.done && r.data.status !== 'skipped').length);
+    renderPlannerMonthView(records); renderPlannerDayView(records); renderAnniversariesList(); switchCalMode(calState.mode);
+    document.querySelectorAll('[data-planner-filter]').forEach(b => b.classList.toggle('active', b.dataset.plannerFilter === filter));
+    const filtered = records.filter(r => filter === 'all' || (filter === 'today' && r.date === today) || (filter === 'scheduled' && r.date >= today && !r.data.done && r.data.status !== 'skipped') || (filter === 'done' && r.data.done) || (filter === 'skipped' && !r.data.done && r.data.status === 'skipped'));
+    const groups = groupByDate(filtered);
+    document.getElementById('plannerList').innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([date, items], i) => { const p = items.filter(x => !x.data.done && x.data.status !== 'skipped').length, d = items.filter(x => x.data.done).length, s = items.filter(x => !x.data.done && x.data.status === 'skipped').length; return `<details class="date-group" ${i < 3 ? 'open' : ''}><summary><strong>${formatDateHeading(date)}</strong><span>${p} 待办${d ? ` · ${d} 完成` : ''}${s ? ` · ${s} 翻篇` : ''}</span></summary><div class="group-body">${items.map(r => taskRow(r, true)).join('')}</div></details>`; }).join('') : empty('这个智能清单里暂时没有事项');
   }
 
-  function renderHome(){
-    const records=sortedRecords('home'),filter=state.settings.shoppingFilter,month=isoDate().slice(0,7),pending=records.filter(r=>!r.data.bought),bought=records.filter(r=>r.data.bought);
-    document.getElementById('homeTotal').textContent=pending.length;document.getElementById('homeBudget').textContent=money(sum(pending,r=>r.data.price));document.getElementById('homeBought').textContent=bought.filter(r=>(r.data.boughtDate||r.date).startsWith(month)).length;
-    document.querySelectorAll('[data-shopping-filter]').forEach(b=>b.classList.toggle('active',b.dataset.shoppingFilter===filter));const filtered=records.filter(r=>filter==='all'||(filter==='pending'&&!r.data.bought)||(filter==='bought'&&r.data.bought));
-    document.getElementById('homeList').innerHTML=filtered.length?filtered.map(r=>{const name=r.sample?localizedHtml(r.data.name):userHtml(r.data.name),quantity=r.sample?localizedHtml(r.data.quantity||'数量未填'):userHtml(r.data.quantity||t('数量未填')),noteHtml=inlineNoteHtml(r.data.note,r.sample);return`<div class="shopping-row ${r.data.bought?'bought':''}"><button class="check-btn ${r.data.bought?'checked':''}" data-action="toggle-shopping" data-id="${r.id}">${r.data.bought?icon('i-check'):''}</button><span class="shopping-main"><strong>${r.data.priority==='high'?'<i class="urgent-dot"></i>':''}${name}</strong><small>${quantity} · ${localizedHtml(r.data.category||'其他')}</small>${noteHtml}</span><span class="shopping-price"><strong>${r.data.price?money(r.data.price):t('待定')}</strong><small>${t(r.data.bought?'已买':'预计')}</small></span><button class="delete-btn" data-action="delete" data-id="${r.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`;}).join(''):empty(filter==='pending'?'待买清单已经清空':'这里还没有物品');
+  function renderHome() {
+    const records = sortedRecords('home'), filter = state.settings.shoppingFilter, month = isoDate().slice(0, 7), pending = records.filter(r => !r.data.bought), bought = records.filter(r => r.data.bought);
+    setTxt('homeTotal', pending.length); setTxt('homeBudget', money(sum(pending, r => r.data.price))); setTxt('homeBought', bought.filter(r => (r.data.boughtDate || r.date).startsWith(month)).length);
+    document.querySelectorAll('[data-shopping-filter]').forEach(b => b.classList.toggle('active', b.dataset.shoppingFilter === filter));
+    const filtered = records.filter(r => filter === 'all' || (filter === 'pending' && !r.data.bought) || (filter === 'bought' && r.data.bought));
+    document.getElementById('homeList').innerHTML = filtered.length ? filtered.map(r => `<div class="shopping-row ${r.data.bought ? 'bought' : ''}"><button class="check-btn ${r.data.bought ? 'checked' : ''}" data-action="toggle-shopping" data-id="${r.id}">${r.data.bought ? icon('i-check') : ''}</button><span class="shopping-main"><strong>${r.data.priority === 'high' ? '<i class="urgent-dot"></i>' : ''}${r.sample ? localizedHtml(r.data.name) : userHtml(r.data.name)}</strong><small>${r.sample ? localizedHtml(r.data.quantity || '数量未填') : userHtml(r.data.quantity || t('数量未填'))} · ${localizedHtml(r.data.category || '其他')}</small>${inlineNoteHtml(r.data.note, r.sample)}</span><span class="shopping-price"><strong>${r.data.price ? money(r.data.price) : t('待定')}</strong><small>${t(r.data.bought ? '已买' : '预计')}</small></span><button class="delete-btn" data-action="delete" data-id="${r.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></div>`).join('') : empty(filter === 'pending' ? '待买清单已经清空' : '这里还没有物品');
   }
 
-  function renderMedia(){
-    const year=String(new Date().getFullYear()),items=[...(state.mediaItems||[])].sort((a,b)=>b.date.localeCompare(a.date)),finished=items.filter(item=>item.status==='看完'&&item.date.startsWith(year)),rated=finished.filter(item=>item.rating>0);
-    const average=rated.length?sum(rated,item=>item.rating)/rated.length:0,typeCounts={};finished.forEach(item=>typeCounts[item.type]=(typeCounts[item.type]||0)+1);const favorite=Object.entries(typeCounts).sort((a,b)=>b[1]-a[1])[0]?.[0]||'—';
-    document.getElementById('mediaYear').textContent=year;document.getElementById('mediaFinished').textContent=`${finished.length} 部`;document.getElementById('mediaAverage').textContent=average?`${average.toFixed(1)} ★`:'—';document.getElementById('mediaFavorite').textContent=favorite;
-    const distribution=Array.from({length:5},(_,i)=>rated.filter(item=>item.rating===i+1).length),max=Math.max(1,...distribution);document.getElementById('ratingDistribution').innerHTML=distribution.map((count,i)=>`<div class="rating-bar"><b>${count}</b><span style="--h:${Math.max(4,count/max*72)}px"></span><small>${i+1} 星</small></div>`).join('');
-    document.querySelectorAll('[data-media-view]').forEach(button=>button.classList.toggle('active',button.dataset.mediaView===state.settings.mediaView));document.getElementById('mediaStatusFilter').value=state.settings.mediaStatusFilter;document.getElementById('mediaRatingFilter').value=String(state.settings.mediaRatingFilter||0);
-    const filtered=items.filter(item=>(state.settings.mediaStatusFilter==='all'||item.status===state.settings.mediaStatusFilter)&&(!Number(state.settings.mediaRatingFilter)||item.rating>=Number(state.settings.mediaRatingFilter)));
-    const collection=document.getElementById('mediaCollection');collection.className=state.settings.mediaView==='list'?'media-list':'media-wall';collection.innerHTML=filtered.length?filtered.map(item=>{const name=item.sample?localizedHtml(item.name):userHtml(item.name),plainName=item.sample?translateText(item.name):item.name,review=item.sample?localizedHtml(item.review):userHtml(item.review);
-    const statusOptions = ['想看','在看','看完','弃了'].map(st=>`<option value="${st}" ${item.status===st?'selected':''}>${t(st)}</option>`).join('');
-    const starsHtml = [1,2,3,4,5].map(st=>`<button type="button" class="star-btn ${item.rating>=st?'active':''}" data-action="set-media-rating" data-id="${item.id}" data-rating="${st}" title="${st} 星">★</button>`).join('');
-    return`<article class="media-card"><div class="media-cover">${item.cover?`<img src="${item.cover}" alt="${escapeHtml(plainName)}${t('封面')}">`:`<div class="media-placeholder">${name}</div>`}</div><div class="media-card-body"><h3 title="${escapeHtml(plainName)}" ${item.sample?'':'data-user-content'}>${name}</h3><div class="media-meta"><span class="media-type-tag">${t(item.type)}</span> · <select class="media-status-select" data-action="change-media-status" data-id="${item.id}">${statusOptions}</select><div class="stars-interactive">${starsHtml}</div></div>${item.review?`<p class="media-review" data-note-toggle="1" role="button" tabindex="0" title="点击展开/收起短评">“${review}”</p>`:''}</div><button class="media-delete" data-action="delete-media" data-id="${item.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></article>`;}).join(''):empty('这个筛选条件下还没有作品');
+  function renderMedia() {
+    const year = String(new Date().getFullYear()), items = [...(state.mediaItems || [])].sort((a, b) => b.date.localeCompare(a.date)), finished = items.filter(i => i.status === '看完' && i.date.startsWith(year)), rated = finished.filter(i => i.rating > 0);
+    const average = rated.length ? sum(rated, i => i.rating) / rated.length : 0, typeCounts = {}; finished.forEach(i => typeCounts[i.type] = (typeCounts[i.type] || 0) + 1);
+    setTxt('mediaYear', year); setTxt('mediaFinished', `${finished.length} 部`); setTxt('mediaAverage', average ? `${average.toFixed(1)} ★` : '—'); setTxt('mediaFavorite', Object.entries(typeCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '—');
+    const dist = Array.from({ length: 5 }, (_, i) => rated.filter(it => it.rating === i + 1).length), max = Math.max(1, ...dist);
+    document.getElementById('ratingDistribution').innerHTML = dist.map((c, i) => `<div class="rating-bar"><b>${c}</b><span style="--h:${Math.max(4, c / max * 72)}px"></span><small>${i + 1} 星</small></div>`).join('');
+    document.querySelectorAll('[data-media-view]').forEach(b => b.classList.toggle('active', b.dataset.mediaView === state.settings.mediaView));
+    document.getElementById('mediaStatusFilter').value = state.settings.mediaStatusFilter;
+    document.getElementById('mediaRatingFilter').value = String(state.settings.mediaRatingFilter || 0);
+    const filtered = items.filter(it => (state.settings.mediaStatusFilter === 'all' || it.status === state.settings.mediaStatusFilter) && (!Number(state.settings.mediaRatingFilter) || it.rating >= Number(state.settings.mediaRatingFilter)));
+    const collection = document.getElementById('mediaCollection'); collection.className = state.settings.mediaView === 'list' ? 'media-list' : 'media-wall';
+    collection.innerHTML = filtered.length ? filtered.map(item => {
+      const name = item.sample ? localizedHtml(item.name) : userHtml(item.name), plainName = item.sample ? translateText(item.name) : item.name, review = item.sample ? localizedHtml(item.review) : userHtml(item.review);
+      return `<article class="media-card"><div class="media-cover">${item.cover ? `<img src="${item.cover}" alt="${escapeHtml(plainName)}${t('封面')}">` : `<div class="media-placeholder">${name}</div>`}</div><div class="media-card-body"><h3 title="${escapeHtml(plainName)}" ${item.sample ? '' : 'data-user-content'}>${name}</h3><div class="media-meta"><span class="media-type-tag">${t(item.type)}</span> · <select class="media-status-select" data-action="change-media-status" data-id="${item.id}">${['想看', '在看', '看完', '弃了'].map(st => `<option value="${st}" ${item.status === st ? 'selected' : ''}>${t(st)}</option>`).join('')}</select><div class="stars-interactive">${[1, 2, 3, 4, 5].map(st => `<button type="button" class="star-btn ${item.rating >= st ? 'active' : ''}" data-action="set-media-rating" data-id="${item.id}" data-rating="${st}" title="${st} 星">★</button>`).join('')}</div></div>${item.review ? `<p class="media-review" data-note-toggle="1" role="button" tabindex="0" title="点击展开/收起短评">“${review}”</p>` : ''}</div><button class="media-delete" data-action="delete-media" data-id="${item.id}" aria-label="${t('删除')}">${icon('i-trash')}</button></article>`;
+    }).join('') : empty('这个筛选条件下还没有作品');
   }
 
-  function renderArchive(){const filter=state.settings.archiveFilter||'all',records=sortedRecords().filter(r=>filter==='all'||r.type===filter),groups=groupByDate(records);document.querySelectorAll('#archiveFilters button').forEach(b=>b.classList.toggle('active',b.dataset.filter===filter));document.getElementById('archiveList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([date,items],i)=>`<details class="archive-day" ${i<3?'open':''}><summary><strong>${formatDateHeading(date)}</strong><span>${LANG==='en'?`${items.length} entries`:`${items.length} 条记录`}</span></summary><div class="group-body">${items.map(r=>{const meta=TYPE_META[r.type]||TYPE_META.home;return`<div class="archive-record"><span class="type-tag">${t(meta.label)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${recordDetailHtml(r)}</small></span><span>${escapeHtml(valueFor(r))}</span></div>`;}).join('')}</div></details>`).join(''):empty('这个范围还没有记录');}
-  function renderBackupStatus(){document.getElementById('clearSamplesBtn').hidden=!state.records.some(r=>r.sample)&&!state.habits.some(h=>h.sample)&&!state.mediaItems.some(item=>item.sample);}
-  function renderHabitManageList(){const list=document.getElementById('habitManageList');list.innerHTML=state.habits.length?state.habits.map(h=>{const isBuiltIn=HABIT_DEFS.some(def=>def.key===h.key)||h.sample,hdef=HABIT_DEFS.find(d=>d.key===h.key),unit=h.type==='check'?localizedHtml('次'):hdef?escapeHtml(resolveHabitUnit(hdef)):isBuiltIn?localizedHtml(h.unit):userHtml(h.unit);return`<div class="custom-manage-row"><span><strong>${habitNameHtml(h)}</strong><small>${t(h.type==='check'?'完成 / 未完成':h.type==='counter'?'计数累加':'填写数值')} · ${LANG==='en'?'Target':'目标'} ${h.target} ${unit}</small></span><button type="button" data-action="delete-habit-custom" data-id="${h.id}" aria-label="${t('删除习惯')}">${icon('i-trash')}</button></div>`;}).join(''):empty('还没有习惯');}
-  function openHabitSettings(){renderHabitManageList();document.getElementById('habitSettings').hidden=false;setTimeout(()=>document.getElementById('habitSettingsForm').elements.name.focus(),80);}
-  function closeHabitSettings(){document.getElementById('habitSettings').hidden=true;}
-  function renderPlanManageList(){const list=document.getElementById('planManageList');list.innerHTML=state.settings.weeklyPlan.length?state.settings.weeklyPlan.map(item=>{const isDefault=DEFAULT_PLAN.some(plan=>plan.id===item.id),title=isDefault?(LANG==='en'&&item.titleEn?item.titleEn:localizedHtml(item.title)):userHtml(item.title),note=isDefault?(LANG==='en'&&item.noteEn?item.noteEn:localizedHtml(item.note||'无补充说明')):userHtml(item.note||t('无补充说明'));return`<div class="custom-manage-row"><span><strong>${title}</strong><small>${t(item.group)} · ${note}</small></span><button type="button" data-action="delete-plan" data-id="${item.id}" aria-label="${t('删除计划')}">${icon('i-trash')}</button></div>`;}).join(''):empty('还没有周计划');}
-  function openPlanSettings(){renderPlanManageList();document.getElementById('planSettings').hidden=false;setTimeout(()=>document.getElementById('planSettingsForm').elements.title.focus(),80);}
-  function closePlanSettings(){document.getElementById('planSettings').hidden=true;}
-  function openFitnessProfile(){
-    const form=document.getElementById('fitnessProfileForm'),profile=state.settings.fitnessProfile||{};
-    const records=sortedRecords('fitness',true).filter(r=>r.data.weight);
-    const defaultStart=records[0]?.data.weight||records.at(-1)?.data.weight||70;
-    ['height','target','age','sex','activity'].forEach(key=>form.elements[key].value=profile[key]||'');
-    form.elements.startWeight.value=profile.startWeight||defaultStart;
-    document.getElementById('fitnessProfileSettings').hidden=false;
-    setTimeout(()=>form.elements.startWeight.focus(),80);
+  function renderArchive() { const filter = state.settings.archiveFilter || 'all', groups = groupByDate(sortedRecords().filter(r => filter === 'all' || r.type === filter)); document.querySelectorAll('#archiveFilters button').forEach(b => b.classList.toggle('active', b.dataset.filter === filter)); document.getElementById('archiveList').innerHTML = Object.keys(groups).length ? Object.entries(groups).map(([date, items], i) => `<details class="archive-day" ${i < 3 ? 'open' : ''}><summary><strong>${formatDateHeading(date)}</strong><span>${LANG === 'en' ? `${items.length} entries` : `${items.length} 条记录`}</span></summary><div class="group-body">${items.map(r => `<div class="archive-record"><span class="type-tag">${t((TYPE_META[r.type] || TYPE_META.home).label)}</span><span><strong>${recordTitleHtml(r)}</strong><small>${recordDetailHtml(r)}</small></span><span>${escapeHtml(valueFor(r))}</span></div>`).join('')}</div></details>`).join('') : empty('这个范围还没有记录'); }
+  function renderBackupStatus() { document.getElementById('clearSamplesBtn').hidden = !state.records.some(r => r.sample) && !state.habits.some(h => h.sample) && !state.mediaItems.some(i => i.sample); }
+  function renderHabitManageList() { document.getElementById('habitManageList').innerHTML = state.habits.length ? state.habits.map(h => { const isBuiltIn = HABIT_DEFS.some(d => d.key === h.key) || h.sample, hdef = HABIT_DEFS.find(d => d.key === h.key), unit = h.type === 'check' ? localizedHtml('次') : hdef ? escapeHtml(resolveHabitUnit(hdef)) : isBuiltIn ? localizedHtml(h.unit) : userHtml(h.unit); return `<div class="custom-manage-row"><span><strong>${habitNameHtml(h)}</strong><small>${t(h.type === 'check' ? '完成 / 未完成' : h.type === 'counter' ? '计数累加' : '填写数值')} · ${LANG === 'en' ? 'Target' : '目标'} ${h.target} ${unit}</small></span><button type="button" data-action="delete-habit-custom" data-id="${h.id}" aria-label="${t('删除习惯')}">${icon('i-trash')}</button></div>`; }).join('') : empty('还没有习惯'); }
+  function openHabitSettings() { renderHabitManageList(); document.getElementById('habitSettings').hidden = false; setTimeout(() => document.getElementById('habitSettingsForm').elements.name.focus(), 80); }
+  function closeHabitSettings() { document.getElementById('habitSettings').hidden = true; }
+  function renderPlanManageList() { document.getElementById('planManageList').innerHTML = state.settings.weeklyPlan.length ? state.settings.weeklyPlan.map(item => { const isDef = DEFAULT_PLAN.some(p => p.id === item.id); return `<div class="custom-manage-row"><span><strong>${isDef ? (LANG === 'en' && item.titleEn ? item.titleEn : localizedHtml(item.title)) : userHtml(item.title)}</strong><small>${t(item.group)} · ${isDef ? (LANG === 'en' && item.noteEn ? item.noteEn : localizedHtml(item.note || '无补充说明')) : userHtml(item.note || t('无补充说明'))}</small></span><button type="button" data-action="delete-plan" data-id="${item.id}" aria-label="${t('删除计划')}">${icon('i-trash')}</button></div>`; }).join('') : empty('还没有周计划'); }
+  function openPlanSettings() { renderPlanManageList(); document.getElementById('planSettings').hidden = false; setTimeout(() => document.getElementById('planSettingsForm').elements.title.focus(), 80); }
+  function closePlanSettings() { document.getElementById('planSettings').hidden = true; }
+  function openFitnessProfile() {
+    const form = document.getElementById('fitnessProfileForm'), profile = state.settings.fitnessProfile || {}, records = sortedRecords('fitness', true).filter(r => r.data.weight);
+    ['height', 'target', 'age', 'sex', 'activity'].forEach(k => form.elements[k].value = profile[k] || '');
+    form.elements.startWeight.value = profile.startWeight || records[0]?.data.weight || records.at(-1)?.data.weight || 70;
+    document.getElementById('fitnessProfileSettings').hidden = false; setTimeout(() => form.elements.startWeight.focus(), 80);
   }
-  function closeFitnessProfile(){document.getElementById('fitnessProfileSettings').hidden=true;}
+  function closeFitnessProfile() { document.getElementById('fitnessProfileSettings').hidden = true; }
 
   function editFitnessRecord(id) {
-    const rec = state.records.find(r => r.id === id && r.type === 'fitness');
-    if (!rec) return;
-    const form = document.getElementById('fitnessForm');
-    if (!form) return;
-    const editIdInput = document.getElementById('fitnessEditId');
-    if (editIdInput) editIdInput.value = rec.id;
-    if (form.elements.weight) form.elements.weight.value = (rec.data.weight && Number(rec.data.weight) > 0) ? rec.data.weight : '';
-    if (form.elements.bodyFat) form.elements.bodyFat.value = (rec.data.bodyFat !== null && rec.data.bodyFat !== undefined && Number(rec.data.bodyFat) > 0) ? rec.data.bodyFat : '';
-    if (form.elements.calories) {
-      const editIntake = getFitnessRecordIntake(rec);
-      form.elements.calories.value = editIntake > 0 ? editIntake : '';
-    }
+    const rec = state.records.find(r => r.id === id && r.type === 'fitness'), form = document.getElementById('fitnessForm');
+    if (!rec || !form) return;
+    if (document.getElementById('fitnessEditId')) document.getElementById('fitnessEditId').value = rec.id;
+    if (form.elements.weight) form.elements.weight.value = rec.data.weight > 0 ? rec.data.weight : '';
+    if (form.elements.bodyFat) form.elements.bodyFat.value = rec.data.bodyFat > 0 ? rec.data.bodyFat : '';
+    if (form.elements.calories) { const inCal = getFitnessRecordIntake(rec); form.elements.calories.value = inCal > 0 ? inCal : ''; }
     if (form.elements.duration) form.elements.duration.value = rec.data.duration || '';
     if (form.elements.date) form.elements.date.value = rec.date;
     if (form.elements.note) form.elements.note.value = rec.data.note || '';
-
-    const cancelBtn = document.getElementById('fitnessCancelEditBtn');
+    const cancelBtn = document.getElementById('fitnessCancelEditBtn'), span = document.querySelector('#fitnessSubmitBtn span');
     if (cancelBtn) cancelBtn.style.display = 'block';
-
-    const submitBtn = document.getElementById('fitnessSubmitBtn');
-    if (submitBtn) {
-      const span = submitBtn.querySelector('span');
-      if (span) span.textContent = typeof rec !== 'undefined' ? `💾 保存修改 (${rec.date === isoDate() ? '今日实时' : rec.date})` : '💾 保存修改';
-    }
-
+    if (span) span.textContent = `💾 保存修改 (${rec.date === isoDate() ? '今日实时' : rec.date})`;
     form.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(() => {
-      if (form.elements.weight) { form.elements.weight.focus(); form.elements.weight.select?.(); }
-    }, 100);
+    setTimeout(() => { form.elements.weight?.focus(); form.elements.weight?.select?.(); }, 100);
   }
-
   function cancelFitnessEdit() {
-    const form = document.getElementById('fitnessForm');
-    if (!form) return;
-    const editIdInput = document.getElementById('fitnessEditId');
-    if (editIdInput) editIdInput.value = '';
+    const form = document.getElementById('fitnessForm'); if (!form) return;
+    if (document.getElementById('fitnessEditId')) document.getElementById('fitnessEditId').value = '';
     form.reset();
-    const cancelBtn = document.getElementById('fitnessCancelEditBtn');
+    const cancelBtn = document.getElementById('fitnessCancelEditBtn'), span = document.querySelector('#fitnessSubmitBtn span');
     if (cancelBtn) cancelBtn.style.display = 'none';
-    const submitBtn = document.getElementById('fitnessSubmitBtn');
-    if (submitBtn) {
-      const span = submitBtn.querySelector('span');
-      if (span) span.textContent = '保存今日数据';
-    }
+    if (span) span.textContent = '保存今日数据';
     renderFitness();
   }
 
@@ -2479,7 +2035,16 @@
   }
   function updateBrandPreview(){const form=document.getElementById('brandForm'),defName=LANG==='en'?'Daily Atlas':'日常集',defAvatar=LANG==='en'?'D':'日',defTagline=LANG==='en'?'A life you can trace':'生活有迹可循',values={name:form.elements.name.value||defName,avatar:form.elements.avatar.value||defAvatar,tagline:form.elements.tagline.value||defTagline},isDefault=(LANG==='en'?values.name==='Daily Atlas'&&values.avatar==='D'&&values.tagline==='A life you can trace':values.name===defName&&values.avatar===defAvatar&&values.tagline===defTagline);[['previewName','name'],['previewAvatar','avatar'],['previewTagline','tagline']].forEach(([id,key])=>{const element=document.getElementById(id);element.toggleAttribute('data-user-content',!isDefault);element.textContent=isDefault?t(values[key]):values[key];});}
   function closeBrandSettings(){document.getElementById('brandSettings').hidden=true;}
-  function renderAll(){applyBrand();renderDashboard();renderMoney();renderHabits();renderFitness();renderPlanner();renderHome();renderMedia();renderArchive();renderBackupStatus();}
+  function renderAll(){
+    applyBrand();
+    const active = getActiveViewName();
+    if (!active) {
+      Object.keys(VIEW_RENDERERS).forEach(v => flushViewRender(v));
+      return;
+    }
+    Object.keys(VIEW_RENDERERS).forEach(v => dirtyViews.add(v));
+    flushViewRender(active);
+  }
 
   function setDateDefaults(){document.querySelectorAll('input[type="date"][name="date"]').forEach(input=>{if(!input.value)input.value=isoDate();});}
   function serializeForm(form){const values={};Array.from(form.elements).forEach(field=>{if(!field.name||field.type==='submit'||(field.type==='radio'&&!field.checked))return;values[field.name]=field.type==='checkbox'?field.checked:field.value;});return values;}
@@ -2598,560 +2163,385 @@
       });
     }
 
-    // 农历模式与日历交互辅助函数
+    // 属相 + 大概年龄反推年份助手状态
+    const zodiacAssistState = {
+      open: false,
+      zodiac: '',
+      minAge: null,
+      maxAge: null,
+      selectedYear: null,
+      customMode: false
+    };
+
+    function getActiveAnnivType() {
+      const isLunar = document.getElementById('annivIsLunar')?.value === '1';
+      return isLunar
+        ? (document.getElementById('annivLunarType')?.value || 'birthday')
+        : (document.getElementById('annivSolarType')?.value || 'birthday');
+    }
+
+    function syncZodiacAssistantVisibility() {
+      const wrap = document.getElementById('annivZodiacAssistant');
+      if (!wrap) return;
+      const isBirthday = getActiveAnnivType() === 'birthday';
+      wrap.style.display = isBirthday ? 'block' : 'none';
+      if (!isBirthday && zodiacAssistState.open) {
+        zodiacAssistState.open = false;
+        const panel = document.getElementById('annivZodiacPanel');
+        const toggle = document.getElementById('btnToggleZodiacHelper');
+        if (panel) panel.hidden = true;
+        if (toggle) {
+          toggle.classList.remove('is-open');
+          toggle.setAttribute('aria-expanded', 'false');
+        }
+      }
+    }
+
+    function updatePickedZodiacTag(zodiacInfo, year) {
+      const tag = document.getElementById('zodiacHelperPickedTag');
+      if (!tag) return;
+      tag.textContent = (year && zodiacInfo) ? `已选 ${year}年 · ${zodiacInfo.emoji}属${zodiacInfo.animal}` : '';
+      tag.hidden = !(year && zodiacInfo);
+    }
+
+    function getZodiacTargetDateContext() {
+      if (document.getElementById('annivIsLunar')?.value === '1') {
+        return { isLunar: true, month: parseInt(document.getElementById('annivLunarMonth')?.value || 1, 10), day: parseInt(document.getElementById('annivLunarDay')?.value || 1, 10), isLeap: !!document.getElementById('annivIsLeap')?.checked };
+      }
+      const sDate = document.getElementById('annivSolarDate')?.value || '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(sDate)
+        ? { isLunar: false, month: parseInt(sDate.slice(5, 7), 10), day: parseInt(sDate.slice(8, 10), 10), isLeap: false }
+        : { isLunar: false, month: null, day: null, isLeap: false };
+    }
+
+    function renderZodiacCandidates() {
+      const box = document.getElementById('zodiacCandidatesBox'); if (!box) return;
+      if (!window.LunarCalendar?.inferBirthYearsByZodiac) { box.innerHTML = `<div class="zodiac-empty-tip">农历引擎载入中，请稍候…</div>`; return; }
+      if (!zodiacAssistState.zodiac || zodiacAssistState.minAge === null || zodiacAssistState.maxAge === null) {
+        box.innerHTML = `<div class="zodiac-empty-tip">${!zodiacAssistState.zodiac ? '先点选上面的属相，再选大概年龄段' : '再点选一个大概年龄段（或输入自定义区间），马上给出候选年份'}</div>`;
+        return;
+      }
+      const dateCtx = getZodiacTargetDateContext();
+      const candidates = window.LunarCalendar.inferBirthYearsByZodiac({ zodiac: zodiacAssistState.zodiac, minAge: zodiacAssistState.minAge, maxAge: zodiacAssistState.maxAge, isLunar: dateCtx.isLunar, month: dateCtx.month, day: dateCtx.day, isLeap: dateCtx.isLeap });
+      if (!candidates.length) { box.innerHTML = `<div class="zodiac-empty-tip">1900–2100 年内未找到符合条件的出生年份，请调整年龄区间试试</div>`; return; }
+      box.innerHTML = candidates.map(cand => {
+        const isPicked = Number(zodiacAssistState.selectedYear) === Number(cand.fillYear);
+        const matchCls = cand.matchType === 'exact' ? 'match-exact' : (cand.matchType === 'xusui' ? 'match-xusui' : 'match-nearby');
+        const solarDiffHint = (!dateCtx.isLunar && cand.solarYear !== cand.lunarYear) ? `（阳历春节前，农历属${cand.zodiac}）` : '';
+        return `<button type="button" class="zodiac-cand-btn ${isPicked ? 'active' : ''}" data-fill-year="${cand.fillYear}" data-lunar-year="${cand.lunarYear}" data-zodiac="${cand.zodiac}" data-emoji="${cand.emoji}"><div class="zodiac-cand-top"><div><span class="zodiac-cand-year">${cand.emoji} ${cand.fillYear} 年出生</span><span class="zodiac-cand-ganzhi">${cand.ganZhiYear}年${solarDiffHint}</span></div><span class="zodiac-match-pill ${matchCls}">${cand.matchLabel}</span></div><div class="zodiac-cand-sub"><span>按今年算：<strong>${cand.zhouSui} 周岁</strong> · 虚岁 ${cand.xuSui} 岁</span><span class="zodiac-cand-action">${isPicked ? '✓ 已填入' : '点选填入 →'}</span></div></button>`;
+      }).join('');
+    }
+
+    function resetAnnivZodiacAssistant() {
+      Object.assign(zodiacAssistState, { open: false, zodiac: '', minAge: null, maxAge: null, selectedYear: null, customMode: false });
+      const panel = document.getElementById('annivZodiacPanel'), toggle = document.getElementById('btnToggleZodiacHelper'), customBtn = document.getElementById('btnZodiacCustomRange'), customRow = document.getElementById('zodiacCustomRangeRow');
+      if (panel) panel.hidden = true;
+      if (toggle) { toggle.classList.remove('is-open'); toggle.setAttribute('aria-expanded', 'false'); }
+      if (customBtn) customBtn.classList.remove('active');
+      if (customRow) customRow.hidden = true;
+      ['zodiacAgeMin', 'zodiacAgeMax'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      document.querySelectorAll('#zodiacAnimalGrid .zodiac-animal-btn.active, #zodiacDecadeGrid .zodiac-decade-btn.active').forEach(b => b.classList.remove('active'));
+      updatePickedZodiacTag(null, null); renderZodiacCandidates(); syncZodiacAssistantVisibility();
+    }
+    window.resetAnnivZodiacAssistant = resetAnnivZodiacAssistant;
+
     window.setAnnivCalendarMode = function(mode) {
       const isLunar = mode === 'lunar';
-      const btnSolar = document.getElementById('btnAnnivCalSolar');
-      const btnLunar = document.getElementById('btnAnnivCalLunar');
-      const solarFields = document.getElementById('annivSolarFields');
-      const lunarFields = document.getElementById('annivLunarFields');
-      const isLunarInput = document.getElementById('annivIsLunar');
-
-      if (btnSolar) btnSolar.classList.toggle('active', !isLunar);
-      if (btnLunar) btnLunar.classList.toggle('active', isLunar);
+      document.getElementById('btnAnnivCalSolar')?.classList.toggle('active', !isLunar);
+      document.getElementById('btnAnnivCalLunar')?.classList.toggle('active', isLunar);
+      const isLunarInput = document.getElementById('annivIsLunar'), solarFields = document.getElementById('annivSolarFields'), lunarFields = document.getElementById('annivLunarFields');
       if (isLunarInput) isLunarInput.value = isLunar ? '1' : '0';
       if (solarFields) solarFields.style.display = isLunar ? 'none' : 'block';
       if (lunarFields) lunarFields.style.display = isLunar ? 'block' : 'none';
+      isLunar ? updateAnnivLunarPreview() : updateAnnivSolarPreview();
+      syncZodiacAssistantVisibility();
+      if (zodiacAssistState.open) renderZodiacCandidates();
+    };
 
-      if (isLunar) {
-        updateAnnivLunarPreview();
-      }
+    const renderOccPills = occ => `${occ.zodiacLabel ? `<span class="anniv-zodiac-pill">${occ.zodiacLabel}</span>` : ''}${occ.countLabel ? `<span class="anniv-age-pill">${occ.countLabel}</span>` : ''}`;
+    window.updateAnnivSolarPreview = function() {
+      const preview = document.getElementById('annivSolarPreview'); if (!preview || !window.LunarCalendar) return;
+      const dateVal = document.getElementById('annivSolarDate')?.value || '', tVal = document.getElementById('annivSolarType')?.value || 'birthday';
+      const occ = /^\d{4}-\d{2}-\d{2}$/.test(dateVal) ? window.LunarCalendar.getNextOccurrence({ date: dateVal, is_lunar: 0, type: tVal }) : null;
+      if (!occ) { preview.style.display = 'none'; preview.innerHTML = ''; return; }
+      preview.style.display = 'flex';
+      preview.innerHTML = `<span>✨ 下一次到期：<strong>${occ.nextDate}</strong>（还有 <strong>${occ.diffDays}</strong> 天）</span>${renderOccPills(occ)}`;
     };
 
     window.updateAnnivLunarPreview = function() {
-      const preview = document.getElementById('annivLunarPreview');
-      if (!preview || !window.LunarCalendar) return;
-      const yVal = document.getElementById('annivLunarYear')?.value;
-      const mVal = parseInt(document.getElementById('annivLunarMonth')?.value || 1);
-      const dVal = parseInt(document.getElementById('annivLunarDay')?.value || 1);
-      const isLeap = document.getElementById('annivIsLeap')?.checked;
-      const tVal = document.getElementById('annivLunarType')?.value || 'birthday';
-
-      const pad = n => String(n).padStart(2, '0');
-      const dateStr = yVal ? `${yVal}-${pad(mVal)}-${pad(dVal)}` : `${pad(mVal)}-${pad(dVal)}`;
-      const dummy = {
-        date: dateStr,
-        is_lunar: 1,
-        lunar_month: mVal,
-        lunar_day: dVal,
-        is_leap: isLeap ? 1 : 0,
-        type: tVal
-      };
-
-      const occ = window.LunarCalendar.getNextOccurrence(dummy);
-      if (occ) {
-        const countTxt = occ.countLabel ? ` · <strong>${occ.countLabel}</strong>` : '';
-        preview.innerHTML = `✨ 下一次到期：<strong>${occ.nextDate}</strong> (还有 <strong>${occ.diffDays}</strong> 天)${countTxt}`;
-      } else {
-        preview.textContent = '✨ 农历日期已就绪';
-      }
+      const preview = document.getElementById('annivLunarPreview'); if (!preview || !window.LunarCalendar) return;
+      const yVal = document.getElementById('annivLunarYear')?.value, mVal = parseInt(document.getElementById('annivLunarMonth')?.value || 1), dVal = parseInt(document.getElementById('annivLunarDay')?.value || 1);
+      const isLeap = document.getElementById('annivIsLeap')?.checked, tVal = document.getElementById('annivLunarType')?.value || 'birthday', pad = n => String(n).padStart(2, '0');
+      const occ = window.LunarCalendar.getNextOccurrence({ date: yVal ? `${yVal}-${pad(mVal)}-${pad(dVal)}` : `${pad(mVal)}-${pad(dVal)}`, is_lunar: 1, lunar_month: mVal, lunar_day: dVal, is_leap: isLeap ? 1 : 0, type: tVal });
+      preview.innerHTML = occ ? `<span>✨ 下一次到期：<strong>${occ.nextDate}</strong> (还有 <strong>${occ.diffDays}</strong> 天)</span>${renderOccPills(occ)}` : '✨ 农历日期已就绪';
     };
 
-    // 初始化农历日期下拉列表 (初一到三十)
     const lunarDaySelect = document.getElementById('annivLunarDay');
     if (lunarDaySelect && window.LunarCalendar) {
-      let optHtml = '';
-      for (let i = 1; i <= 30; i++) {
-        const name = window.LunarCalendar.lunarDayNames[i] || `${i}日`;
-        optHtml += `<option value="${i}">${name}</option>`;
-      }
-      lunarDaySelect.innerHTML = optHtml;
+      lunarDaySelect.innerHTML = Array.from({ length: 30 }, (_, k) => `<option value="${k + 1}">${window.LunarCalendar.lunarDayNames[k + 1] || `${k + 1}日`}</option>`).join('');
     }
 
-    // 绑定公历/农历切换按钮
-    const btnAnnivSolar = document.getElementById('btnAnnivCalSolar');
-    const btnAnnivLunar = document.getElementById('btnAnnivCalLunar');
-    if (btnAnnivSolar) btnAnnivSolar.addEventListener('click', () => setAnnivCalendarMode('solar'));
-    if (btnAnnivLunar) btnAnnivLunar.addEventListener('click', () => setAnnivCalendarMode('lunar'));
+    document.getElementById('btnAnnivCalSolar')?.addEventListener('click', () => setAnnivCalendarMode('solar'));
+    document.getElementById('btnAnnivCalLunar')?.addEventListener('click', () => setAnnivCalendarMode('lunar'));
 
-    // 农历输入变化时实时刷新今年公历预览
-    ['annivLunarYear', 'annivLunarMonth', 'annivLunarDay', 'annivIsLeap', 'annivLunarType'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('change', updateAnnivLunarPreview);
-        el.addEventListener('input', updateAnnivLunarPreview);
+    const btnToggleZodiac = document.getElementById('btnToggleZodiacHelper'), annivZodiacPanel = document.getElementById('annivZodiacPanel');
+    btnToggleZodiac && annivZodiacPanel && btnToggleZodiac.addEventListener('click', () => {
+      zodiacAssistState.open = !zodiacAssistState.open;
+      annivZodiacPanel.hidden = !zodiacAssistState.open;
+      btnToggleZodiac.classList.toggle('is-open', zodiacAssistState.open);
+      btnToggleZodiac.setAttribute('aria-expanded', zodiacAssistState.open ? 'true' : 'false');
+      if (zodiacAssistState.open) renderZodiacCandidates();
+    });
+
+    document.getElementById('zodiacAnimalGrid')?.addEventListener('click', e => {
+      const btn = e.target.closest('.zodiac-animal-btn'); if (!btn) return;
+      zodiacAssistState.zodiac = btn.dataset.zodiac || ''; zodiacAssistState.selectedYear = null;
+      document.querySelectorAll('#zodiacAnimalGrid .zodiac-animal-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderZodiacCandidates();
+    });
+
+    document.getElementById('zodiacDecadeGrid')?.addEventListener('click', e => {
+      const btn = e.target.closest('.zodiac-decade-btn'); if (!btn) return;
+      Object.assign(zodiacAssistState, { minAge: parseInt(btn.dataset.min, 10), maxAge: parseInt(btn.dataset.max, 10), selectedYear: null, customMode: false });
+      const customRow = document.getElementById('zodiacCustomRangeRow'); if (customRow) customRow.hidden = true;
+      document.getElementById('btnZodiacCustomRange')?.classList.remove('active');
+      document.querySelectorAll('#zodiacDecadeGrid .zodiac-decade-btn').forEach(b => b.classList.toggle('active', b === btn));
+      renderZodiacCandidates();
+    });
+
+    const btnZodiacCustom = document.getElementById('btnZodiacCustomRange'), zodiacCustomRow = document.getElementById('zodiacCustomRangeRow');
+    btnZodiacCustom && zodiacCustomRow && btnZodiacCustom.addEventListener('click', () => {
+      zodiacAssistState.customMode = !zodiacAssistState.customMode;
+      zodiacCustomRow.hidden = !zodiacAssistState.customMode;
+      btnZodiacCustom.classList.toggle('active', zodiacAssistState.customMode);
+      if (zodiacAssistState.customMode) {
+        document.querySelectorAll('#zodiacDecadeGrid .zodiac-decade-btn.active').forEach(b => b.classList.remove('active'));
+        const minEl = document.getElementById('zodiacAgeMin'), maxEl = document.getElementById('zodiacAgeMax');
+        if (minEl && zodiacAssistState.minAge !== null) minEl.value = zodiacAssistState.minAge;
+        if (maxEl && zodiacAssistState.maxAge !== null) maxEl.value = zodiacAssistState.maxAge;
+        minEl?.focus();
       }
     });
 
+    ['zodiacAgeMin', 'zodiacAgeMax'].forEach(id => document.getElementById(id)?.addEventListener('input', () => {
+      const minRaw = document.getElementById('zodiacAgeMin')?.value, maxRaw = document.getElementById('zodiacAgeMax')?.value;
+      zodiacAssistState.minAge = minRaw !== '' ? parseInt(minRaw, 10) : (maxRaw !== '' ? parseInt(maxRaw, 10) : null);
+      zodiacAssistState.maxAge = maxRaw !== '' ? parseInt(maxRaw, 10) : (minRaw !== '' ? parseInt(minRaw, 10) : null);
+      zodiacAssistState.selectedYear = null; renderZodiacCandidates();
+    }));
+
+    document.getElementById('zodiacCandidatesBox')?.addEventListener('click', e => {
+      const btn = e.target.closest('.zodiac-cand-btn'); if (!btn) return;
+      const fillYear = parseInt(btn.dataset.fillYear, 10), zodiac = btn.dataset.zodiac || '', emoji = btn.dataset.emoji || '';
+      if (!Number.isInteger(fillYear)) return;
+      zodiacAssistState.selectedYear = fillYear;
+      if (document.getElementById('annivIsLunar')?.value === '1') {
+        const yInput = document.getElementById('annivLunarYear'); if (yInput) yInput.value = String(fillYear);
+        updateAnnivLunarPreview(); toast(`🔮 已填入农历 ${fillYear} 年（${emoji} 属${zodiac}）`);
+      } else {
+        const sInput = document.getElementById('annivSolarDate');
+        if (sInput) {
+          const curVal = sInput.value || '', hadValidMd = /^\d{4}-\d{2}-\d{2}$/.test(curVal);
+          let mm = hadValidMd ? curVal.slice(5, 7) : '01', dd = hadValidMd ? curVal.slice(8, 10) : '01';
+          if (mm === '02' && dd === '29' && !((fillYear % 4 === 0 && fillYear % 100 !== 0) || fillYear % 400 === 0)) dd = '28';
+          sInput.value = `${fillYear}-${mm}-${dd}`;
+          updateAnnivSolarPreview();
+          toast(hadValidMd ? `🔮 已改为 ${fillYear}-${mm}-${dd}（${emoji} 属${zodiac}）` : `🔮 已填入 ${fillYear} 年（${emoji} 属${zodiac}），请顺手确认月日`);
+        }
+      }
+      updatePickedZodiacTag({ emoji, animal: zodiac }, fillYear); renderZodiacCandidates();
+    });
+
+    const bindAnnivLive = (ids, updateFn) => ids.forEach(id => {
+      const el = document.getElementById(id); if (!el) return;
+      const fn = () => { updateFn(); syncZodiacAssistantVisibility(); if (zodiacAssistState.open) renderZodiacCandidates(); };
+      el.addEventListener('change', fn); el.addEventListener('input', fn);
+    });
+    bindAnnivLive(['annivSolarDate', 'annivSolarType'], updateAnnivSolarPreview);
+    bindAnnivLive(['annivLunarYear', 'annivLunarMonth', 'annivLunarDay', 'annivIsLeap', 'annivLunarType'], updateAnnivLunarPreview);
+    syncZodiacAssistantVisibility();
+
+    const resetAnnivFormUI = () => {
+      aForm.reset(); resetAnnivZodiacAssistant(); setAnnivCalendarMode('solar');
+      const editEl = document.getElementById('annivEditId'), span = document.querySelector('#annivSubmitBtn span'), cancelBtn = document.getElementById('annivCancelEditBtn');
+      if (editEl) editEl.value = '';
+      if (span) span.textContent = '🎂 保存重要日子';
+      if (cancelBtn) cancelBtn.style.display = 'none';
+      if (aForm.elements.date && calState.selectedDate) { aForm.elements.date.value = calState.selectedDate; updateAnnivSolarPreview(); }
+    };
     if (aForm) {
       aForm.addEventListener('submit', e => {
         e.preventDefault();
-        const data = Object.fromEntries(new FormData(e.currentTarget));
-        const editId = data.anniv_id;
-        const isLunar = Number(data.is_lunar) === 1;
-
-        let finalDate = '';
-        let finalType = 'birthday';
-        let lMonth = 0;
-        let lDay = 0;
-        let isLeap = 0;
-
-        const pad = n => String(n).padStart(2, '0');
-
+        const data = Object.fromEntries(new FormData(e.currentTarget)), isLunar = Number(data.is_lunar) === 1, pad = n => String(n).padStart(2, '0');
+        let finalDate = '', finalType = 'birthday', lMonth = 0, lDay = 0, isLeap = 0;
         if (isLunar) {
-          finalType = data.lunar_type || 'birthday';
-          lMonth = parseInt(data.lunar_month || 1);
-          lDay = parseInt(data.lunar_day || 1);
-          isLeap = data.is_leap ? 1 : 0;
-          const y = data.lunar_year ? data.lunar_year.trim() : '';
+          finalType = data.lunar_type || 'birthday'; lMonth = parseInt(data.lunar_month || 1); lDay = parseInt(data.lunar_day || 1);
+          isLeap = data.is_leap ? 1 : 0; const y = (data.lunar_year || '').trim();
           finalDate = y ? `${y}-${pad(lMonth)}-${pad(lDay)}` : `${pad(lMonth)}-${pad(lDay)}`;
-        } else {
-          finalDate = data.date || '';
-          finalType = data.type || 'birthday';
-        }
-
-        if (editId) {
-          updateAnniversary(editId, data.title, finalDate, finalType, data.remind_days, data.blessing, isLunar ? 1 : 0, lMonth, lDay, isLeap);
-        } else {
-          addAnniversary(data.title, finalDate, finalType, data.remind_days, data.blessing, isLunar ? 1 : 0, lMonth, lDay, isLeap);
-        }
-
-        e.currentTarget.reset();
-        setAnnivCalendarMode('solar');
-        const annivEditId = document.getElementById('annivEditId');
-        if (annivEditId) annivEditId.value = '';
-        const submitBtn = document.getElementById('annivSubmitBtn');
-        if (submitBtn) {
-          const span = submitBtn.querySelector('span');
-          if (span) span.textContent = '🎂 保存重要日子';
-        }
-        const cancelBtn = document.getElementById('annivCancelEditBtn');
-        if (cancelBtn) cancelBtn.style.display = 'none';
-        if (aForm.elements.date && calState.selectedDate) aForm.elements.date.value = calState.selectedDate;
+        } else { finalDate = data.date || ''; finalType = data.type || 'birthday'; }
+        const fn = data.anniv_id ? updateAnniversary : addAnniversary;
+        fn(...(data.anniv_id ? [data.anniv_id] : []), data.title, finalDate, finalType, data.remind_days, data.blessing, isLunar ? 1 : 0, lMonth, lDay, isLeap);
+        resetAnnivFormUI();
       });
-
-      const cancelBtn = document.getElementById('annivCancelEditBtn');
-      if (cancelBtn) {
-        cancelBtn.addEventListener('click', () => {
-          aForm.reset();
-          setAnnivCalendarMode('solar');
-          const annivEditId = document.getElementById('annivEditId');
-          if (annivEditId) annivEditId.value = '';
-          const submitBtn = document.getElementById('annivSubmitBtn');
-          if (submitBtn) {
-            const span = submitBtn.querySelector('span');
-            if (span) span.textContent = '🎂 保存重要日子';
-          }
-          cancelBtn.style.display = 'none';
-          if (aForm.elements.date && calState.selectedDate) aForm.elements.date.value = calState.selectedDate;
-        });
-      }
+      document.getElementById('annivCancelEditBtn')?.addEventListener('click', resetAnnivFormUI);
     }
-    document.getElementById('homeForm').addEventListener('submit',e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));if(addRecord('home',isoDate(),{name:data.name.trim(),quantity:data.quantity.trim(),category:data.category,price:Number(data.price||0),priority:data.priority,note:data.note.trim(),bought:false}))clearDraft(e.currentTarget);});
-    const coverInput = document.getElementById('mediaCoverInput');
-    const coverUpload = coverInput.closest('.cover-upload');
+
+    document.getElementById('homeForm').addEventListener('submit', e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.currentTarget)); if (addRecord('home', isoDate(), { name: data.name.trim(), quantity: data.quantity.trim(), category: data.category, price: Number(data.price || 0), priority: data.priority, note: data.note.trim(), bought: false })) clearDraft(e.currentTarget); });
+    const coverInput = document.getElementById('mediaCoverInput'), coverUpload = coverInput.closest('.cover-upload');
     coverUpload.addEventListener('dragover', e => { e.preventDefault(); coverUpload.classList.add('drag-over'); });
     coverUpload.addEventListener('dragleave', e => { e.preventDefault(); coverUpload.classList.remove('drag-over'); });
-    coverUpload.addEventListener('drop', e => {
+    coverUpload.addEventListener('drop', e => { e.preventDefault(); coverUpload.classList.remove('drag-over'); if (e.dataTransfer.files?.length) { coverInput.files = e.dataTransfer.files; coverInput.dispatchEvent(new Event('change')); } });
+    coverInput.addEventListener('change', async e => { const [file] = e.target.files; if (!file) return; if (file.size > 12 * 1024 * 1024) { toast('封面图片不能超过 12MB'); e.target.value = ''; return; } try { pendingMediaCover = await compressCover(file); const preview = document.getElementById('mediaCoverPreview'); preview.style.backgroundImage = `url(${pendingMediaCover})`; preview.closest('.cover-upload').classList.add('has-cover'); toast('封面已保存'); } catch (error) { toast(error.message); resetMediaCover(); } });
+    document.getElementById('mediaForm').addEventListener('submit', e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.currentTarget)), newItem = { id: uid(), name: data.name.trim(), type: data.type, status: data.status, rating: Number(data.rating || 0), review: data.review.trim(), date: data.date, cover: pendingMediaCover, sample: false }; state.mediaItems.push(newItem); pushMedia(newItem); state.settings.recordsSinceExport = Number(state.settings.recordsSinceExport || 0) + 1; const saved = saveState(true); renderAll(); if (saved) { clearDraft(e.currentTarget); resetMediaCover(); toast('已加入书影音清单'); } });
+    document.getElementById('habitTypeSelect').addEventListener('change', e => { const form = document.getElementById('habitSettingsForm'), isCheck = e.target.value === 'check'; form.elements.target.value = isCheck ? '1' : form.elements.target.value; form.elements.unit.value = isCheck ? '次' : form.elements.unit.value; document.getElementById('habitTargetFields').classList.toggle('is-check', isCheck); });
+    document.getElementById('habitSettingsForm').addEventListener('submit', e => {
       e.preventDefault();
-      coverUpload.classList.remove('drag-over');
-      if(e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        coverInput.files = e.dataTransfer.files;
-        coverInput.dispatchEvent(new Event('change'));
-      }
-    });
-    coverInput.addEventListener('change',async e=>{const[file]=e.target.files;if(!file)return;if(file.size>12*1024*1024){toast('封面图片不能超过 12MB');e.target.value='';return;}try{pendingMediaCover=await compressCover(file);const preview=document.getElementById('mediaCoverPreview');preview.style.backgroundImage=`url(${pendingMediaCover})`;preview.closest('.cover-upload').classList.add('has-cover');toast('封面已保存');}catch(error){toast(error.message);resetMediaCover();}});
-    document.getElementById('mediaForm').addEventListener('submit',e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));var newItem={id:uid(),name:data.name.trim(),type:data.type,status:data.status,rating:Number(data.rating||0),review:data.review.trim(),date:data.date,cover:pendingMediaCover,sample:false};state.mediaItems.push(newItem);pushMedia(newItem);state.settings.recordsSinceExport=Number(state.settings.recordsSinceExport||0)+1;const saved=saveState(true);renderAll();if(saved){clearDraft(e.currentTarget);resetMediaCover();toast('已加入书影音清单');}});
-    document.getElementById('habitTypeSelect').addEventListener('change',e=>{const form=document.getElementById('habitSettingsForm'),isCheck=e.target.value==='check';form.elements.target.value=isCheck?'1':form.elements.target.value;form.elements.unit.value=isCheck?'次':form.elements.unit.value;document.getElementById('habitTargetFields').classList.toggle('is-check',isCheck);});
-    document.getElementById('habitSettingsForm').addEventListener('submit',e=>{
-      e.preventDefault();
-      const data=Object.fromEntries(new FormData(e.currentTarget)),isCheck=data.type==='check';
-      const newHabit = {id:uid(),key:`custom-${uid()}`,name:data.name.trim(),type:data.type,target:isCheck?1:Math.max(.1,Number(data.target||1)),unit:isCheck?'次':data.unit.trim()||'次',tone:data.tone,entries:{},sample:false};
+      const data = Object.fromEntries(new FormData(e.currentTarget)), isCheck = data.type === 'check';
+      const newHabit = { id: uid(), key: `custom-${uid()}`, name: data.name.trim(), type: data.type, target: isCheck ? 1 : Math.max(.1, Number(data.target || 1)), unit: isCheck ? '次' : data.unit.trim() || '次', tone: data.tone, entries: {}, sample: false };
       state.habits.push(newHabit);
-      if(ONLINE && !LOCAL_ONLY){
-        fetch('/api/habits', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            id: newHabit.id,
-            name: newHabit.name,
-            mode: newHabit.type === 'check' ? 'boolean' : (newHabit.type === 'counter' ? 'counter' : 'number'),
-            target: newHabit.target,
-            unit: newHabit.unit,
-            icon: newHabit.tone || 'sage',
-            order_idx: state.habits.length
-          })
-        }).catch(()=>{});
-      }
-      const saved=saveState();renderAll();renderHabitManageList();
-      if(saved){e.currentTarget.reset();document.getElementById('habitTypeSelect').dispatchEvent(new Event('change'));toast('新习惯已加入');}
+      if (ONLINE && !LOCAL_ONLY) fetch('/api/habits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: newHabit.id, name: newHabit.name, mode: newHabit.type === 'check' ? 'boolean' : (newHabit.type === 'counter' ? 'counter' : 'number'), target: newHabit.target, unit: newHabit.unit, icon: newHabit.tone || 'sage', order_idx: state.habits.length }) }).catch(() => {});
+      const saved = saveState(); renderAll(); renderHabitManageList();
+      if (saved) { e.currentTarget.reset(); document.getElementById('habitTypeSelect').dispatchEvent(new Event('change')); toast('新习惯已加入'); }
     });
-    document.getElementById('planSettingsForm').addEventListener('submit',e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));state.settings.weeklyPlan.push({id:uid(),group:data.group,title:data.title.trim(),note:data.note.trim()||'按自己的节奏完成',done:false});const saved=saveState();renderFitness();renderPlanManageList();if(saved){e.currentTarget.reset();toast('新计划已加入');}});
-    document.getElementById('fitnessProfileForm').addEventListener('submit', async e=>{
+    document.getElementById('planSettingsForm').addEventListener('submit', e => { e.preventDefault(); const data = Object.fromEntries(new FormData(e.currentTarget)); state.settings.weeklyPlan.push({ id: uid(), group: data.group, title: data.title.trim(), note: data.note.trim() || '按自己的节奏完成', done: false }); const saved = saveState(); renderFitness(); renderPlanManageList(); if (saved) { e.currentTarget.reset(); toast('新计划已加入'); } });
+    document.getElementById('fitnessProfileForm').addEventListener('submit', async e => {
       e.preventDefault();
-      const data=Object.fromEntries(new FormData(e.currentTarget));
-      const nextProfile = {
-        ...state.settings.fitnessProfile,
-        height:Number(data.height),
-        startWeight:Number(data.startWeight),
-        target:Number(data.target),
-        age:Number(data.age),
-        sex:data.sex,
-        activity:Number(data.activity)
-      };
+      const data = Object.fromEntries(new FormData(e.currentTarget)), nextProfile = { ...state.settings.fitnessProfile, height: Number(data.height), startWeight: Number(data.startWeight), target: Number(data.target), age: Number(data.age), sex: data.sex, activity: Number(data.activity) };
       state.settings.fitnessProfile = nextProfile;
-      if (ONLINE && !LOCAL_ONLY) {
-        try {
-          await fetch('/api/settings', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ fitness_profile: nextProfile })
-          });
-        } catch(err) { console.error('Save fitness profile to API error:', err); }
-      }
-      const saved=saveState();
-      renderFitness();
-      closeFitnessProfile();
-      if(saved)toast('目标设置已更新');
+      if (ONLINE && !LOCAL_ONLY) try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fitness_profile: nextProfile }) }); } catch (err) { console.error('Save fitness profile to API error:', err); }
+      const saved = saveState(); renderFitness(); closeFitnessProfile(); if (saved) toast('目标设置已更新');
     });
+
+    const getMealTypeByHour = () => { const h = new Date().getHours(); return h >= 5 && h < 10 ? '早餐' : h >= 10 && h < 14 ? '午餐' : h >= 14 && h < 17 ? '下午加餐' : h >= 17 && h < 21 ? '晚餐' : '夜间加餐'; };
+    const mkManualMeal = (date, calories, note) => ({ id: 'manual-' + date, manual: true, name: (note && !/Apple Health|习惯打卡|专项运动/.test(note)) ? note : '饮食摄入餐', mealType: getMealTypeByHour(), time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), calories, macros: { protein: 0, carbs: 0, fat: 0 }, items: [] });
 
     const fitnessForm = document.getElementById('fitnessForm');
     if (fitnessForm) {
       fitnessForm.addEventListener('submit', e => {
         e.preventDefault();
-        const data = Object.fromEntries(new FormData(fitnessForm));
-        const editId = document.getElementById('fitnessEditId')?.value;
-        const weight = Number(data.weight);
+        const data = Object.fromEntries(new FormData(fitnessForm)), editId = document.getElementById('fitnessEditId')?.value, weight = Number(data.weight);
         if (!(weight > 0)) return toast('请输入有效体重');
-        const bodyFat = (data.bodyFat !== '' && data.bodyFat !== undefined && data.bodyFat !== null) ? Number(data.bodyFat) : null;
-        const calories = Number(data.calories || 0);
-        const duration = Number(data.duration || 0);
-        const date = data.date || isoDate();
-        const note = (data.note || '').trim();
-
-        let targetRecord = null;
-        if (editId) {
-          targetRecord = state.records.find(r => r.id === editId && r.type === 'fitness');
-        } else {
-          // 实时修改今日体重：优先选当天的核心（含体重/餐食）记录就地更新，不产生重复条目
-          targetRecord = pickCanonicalDayFitnessRecord(date);
-        }
-
+        const bodyFat = (data.bodyFat !== '' && data.bodyFat != null) ? Number(data.bodyFat) : null, calories = Number(data.calories || 0), duration = Number(data.duration || 0), date = data.date || isoDate(), note = (data.note || '').trim();
+        const targetRecord = editId ? state.records.find(r => r.id === editId && r.type === 'fitness') : pickCanonicalDayFitnessRecord(date);
         if (targetRecord) {
-          targetRecord.date = date;
-          targetRecord.data = targetRecord.data || {};
-          targetRecord.data.weight = weight;
-          targetRecord.data.bodyFat = bodyFat;
-          targetRecord.data.duration = duration;
-          targetRecord.data.note = note;
+          Object.assign(targetRecord, { date }); targetRecord.data = targetRecord.data || {};
+          Object.assign(targetRecord.data, { weight, bodyFat, duration, note });
           const existingMeals = parseMealsArray(targetRecord.data.meals);
           if (calories > 0) {
             targetRecord.data.intake_calories = calories;
-            if (!/\[习惯打卡\]/.test(String(targetRecord.data.note || ''))) {
-              targetRecord.data.calories = calories;
-            }
-            if (!existingMeals.length) {
-              targetRecord.data.meals = [{
-                id: 'manual-' + date,
-                manual: true,
-                name: (note && !/Apple Health|习惯打卡|专项运动/.test(note)) ? note : '饮食摄入餐',
-                mealType: getMealTypeByHour(),
-                time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-                calories: calories,
-                macros: { protein: 0, carbs: 0, fat: 0 },
-                items: []
-              }];
-            } else if (existingMeals.length === 1 && existingMeals[0].manual) {
-              existingMeals[0].calories = calories;
-              if (note && !/Apple Health|习惯打卡|专项运动/.test(note)) existingMeals[0].name = note;
-              targetRecord.data.meals = existingMeals;
-            }
+            if (!/\[习惯打卡\]/.test(note)) targetRecord.data.calories = calories;
+            if (!existingMeals.length) targetRecord.data.meals = [mkManualMeal(date, calories, note)];
+            else if (existingMeals.length === 1 && existingMeals[0].manual) { existingMeals[0].calories = calories; if (note && !/Apple Health|习惯打卡|专项运动/.test(note)) existingMeals[0].name = note; targetRecord.data.meals = existingMeals; }
           } else if (editId && !existingMeals.length) {
-            targetRecord.data.intake_calories = 0;
-            if (!(Number(targetRecord.data.burn_calories) > 0)) targetRecord.data.calories = 0;
+            targetRecord.data.intake_calories = 0; if (!(Number(targetRecord.data.burn_calories) > 0)) targetRecord.data.calories = 0;
           }
-          updateRemoteFitness(targetRecord);
-          saveState();
-          renderAll();
-          toast(editId ? '身体记录已修改' : '今日身体与饮食已更新');
+          updateRemoteFitness(targetRecord); saveState(); renderAll(); toast(editId ? '身体记录已修改' : '今日身体与饮食已更新');
         } else {
-          const initialMeals = calories > 0 ? [{
-            id: 'manual-' + date,
-            manual: true,
-            name: (note && !/Apple Health|习惯打卡|专项运动/.test(note)) ? note : '饮食摄入餐',
-            mealType: getMealTypeByHour(),
-            time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-            calories: calories,
-            macros: { protein: 0, carbs: 0, fat: 0 },
-            items: []
-          }] : [];
-          addRecord('fitness', date, {
-            weight,
-            bodyFat,
-            calories,
-            intake_calories: calories,
-            burn_calories: 0,
-            steps: 0,
-            duration,
-            meals: initialMeals,
-            note
-          });
+          addRecord('fitness', date, { weight, bodyFat, calories, intake_calories: calories, burn_calories: 0, steps: 0, duration, meals: calories > 0 ? [mkManualMeal(date, calories, note)] : [], note });
         }
-
         if (duration >= 30 || /篮球|羽毛球|有氧|胸|背|腿|跑|球|健身|训练/.test(note)) {
-          const exHabit = state.habits.find(h => h.key === 'exercise' || (h.name && h.name.includes('运动')));
-          if (exHabit) {
-            if (!exHabit.entries) exHabit.entries = {};
-            exHabit.entries[date] = 1;
-            pushHabit(exHabit, date);
-          }
-          const pendingWorkout = state.records.find(r => r.type === 'planner' && r.date === date && !r.data.done && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
-          if (pendingWorkout) {
-            pendingWorkout.data.done = true;
-            pendingWorkout.data.status = 'done';
-            updateRemotePlan(pendingWorkout);
-          }
+          const exHabit = state.habits.find(h => h.key === 'exercise' || h.name?.includes('运动'));
+          if (exHabit) { (exHabit.entries ||= {})[date] = 1; pushHabit(exHabit, date); }
+          const pendingWo = state.records.find(r => r.type === 'planner' && r.date === date && !r.data.done && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
+          if (pendingWo) { pendingWo.data.done = true; pendingWo.data.status = 'done'; updateRemotePlan(pendingWo); }
         }
         cancelFitnessEdit();
       });
     }
-
-    const fitnessCancelBtn = document.getElementById('fitnessCancelEditBtn');
-    if (fitnessCancelBtn) {
-      fitnessCancelBtn.addEventListener('click', cancelFitnessEdit);
-    }
-
-    function getMealTypeByHour() {
-      const h = new Date().getHours();
-      if (h >= 5 && h < 10) return '早餐';
-      if (h >= 10 && h < 14) return '午餐';
-      if (h >= 14 && h < 17) return '下午加餐';
-      if (h >= 17 && h < 21) return '晚餐';
-      return '夜间加餐';
-    }
+    document.getElementById('fitnessCancelEditBtn')?.addEventListener('click', cancelFitnessEdit);
 
     function handleMealScanResult(res) {
       if (!res) return;
       const today = isoDate();
       let todayRec = pickCanonicalDayFitnessRecord(today);
       if (!todayRec) {
-        const recId = 'fit_' + today;
-        todayRec = {
-          id: recId,
-          remoteId: recId,
-          type: 'fitness',
-          date: today,
-          createdAt: Date.now(),
-          sample: false,
-          data: {
-            weight: getLatestValidWeight(),
-            bodyFat: null,
-            calories: 0,
-            intake_calories: 0,
-            burn_calories: 0,
-            steps: 0,
-            duration: 0,
-            meals: [],
-            note: ''
-          }
-        };
+        todayRec = { id: 'fit_' + today, remoteId: 'fit_' + today, type: 'fitness', date: today, createdAt: Date.now(), sample: false, data: { weight: getLatestValidWeight(), bodyFat: null, calories: 0, intake_calories: 0, burn_calories: 0, steps: 0, duration: 0, meals: [], note: '' } };
         state.records.push(todayRec);
       }
       todayRec.data = todayRec.data || {};
       todayRec.data.meals = parseMealsArray(todayRec.data.meals).filter(m => !m.manual);
-
-      const newMeal = {
-        id: uid(),
-        name: res.summary || '健康餐食',
-        mealType: getMealTypeByHour(),
-        time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-        calories: Number(res.total_calories || 0),
-        macros: res.macros || { protein: 0, carbs: 0, fat: 0 },
-        items: Array.isArray(res.items) ? res.items : [],
-        advice: res.advice || ''
-      };
-
+      const newMeal = { id: uid(), name: res.summary || '健康餐食', mealType: getMealTypeByHour(), time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }), calories: Number(res.total_calories || 0), macros: res.macros || { protein: 0, carbs: 0, fat: 0 }, items: Array.isArray(res.items) ? res.items : [], advice: res.advice || '' };
       todayRec.data.meals.push(newMeal);
       todayRec.data.intake_calories = sum(todayRec.data.meals, m => m.calories);
-      if (!/\[习惯打卡\]/.test(String(todayRec.data.note || ''))) {
-        todayRec.data.calories = todayRec.data.intake_calories;
-      }
-
-      const fForm = document.getElementById('fitnessForm');
-      if (fForm && fForm.elements.calories) {
-        fForm.elements.calories.value = todayRec.data.intake_calories;
-      }
-
-      saveState();
-      updateRemoteFitness(todayRec);
-      renderFitness();
+      if (!/\[习惯打卡\]/.test(String(todayRec.data.note || ''))) todayRec.data.calories = todayRec.data.intake_calories;
+      const fForm = document.getElementById('fitnessForm'); if (fForm?.elements.calories) fForm.elements.calories.value = todayRec.data.intake_calories;
+      saveState(); updateRemoteFitness(todayRec); renderFitness();
       toast(`🥗 已将「${newMeal.name}」(${newMeal.calories} kcal) 成功记入今日饮食清单！`);
     }
     window.handleMealScanResult = handleMealScanResult;
 
-    const btnCalorieScanner = document.getElementById('btnOpenCalorieScanner');
-    if (btnCalorieScanner) {
-      btnCalorieScanner.addEventListener('click', () => {
-        if (typeof window.openCalorieScanner === 'function') {
-          window.openCalorieScanner(handleMealScanResult);
-        }
-      });
-    }
-
-    const btnDualAddMeal = document.getElementById('btnDualAddMeal');
-    if (btnDualAddMeal) {
-      btnDualAddMeal.addEventListener('click', () => {
-        if (typeof window.openCalorieScanner === 'function') {
-          window.openCalorieScanner(handleMealScanResult);
-        }
-      });
-    }
-
+    ['btnOpenCalorieScanner', 'btnDualAddMeal'].forEach(id => document.getElementById(id)?.addEventListener('click', () => window.openCalorieScanner?.(handleMealScanResult)));
     document.addEventListener('click', e => {
-      const delBtn = e.target.closest('[data-action="delete-meal"]');
-      if (!delBtn) return;
-      const mealId = delBtn.dataset.mealId;
-      const today = isoDate();
-      const todayRec = state.records.find(r => r.type === 'fitness' && r.date === today && Array.isArray(r.data?.meals) && r.data.meals.some(m => m.id === mealId));
-      if (todayRec && todayRec.data && Array.isArray(todayRec.data.meals)) {
-        const meal = todayRec.data.meals.find(m => m.id === mealId);
-        if (!meal) return;
-        if (!confirm(`确定删除「${meal.name || '这餐'}」吗？已为您移入数据回收站，可随时找回。`)) return;
-
-        state.trash = state.trash || [];
-        state.trash.unshift({
-          id: meal.id,
-          title: `餐食：${meal.name || '餐食'} (${meal.calories || 0} kcal)`,
-          name: meal.name,
-          type: 'meal',
-          mealData: JSON.parse(JSON.stringify(meal)),
-          recordDate: today,
-          recordId: todayRec.id,
-          _table: 'fitness_logs',
-          _typeName: '餐食记录',
-          _typeKey: 'fitness',
-          _icon: '🥗',
-          deleted_at: new Date().toISOString()
-        });
-
-        todayRec.data.meals = todayRec.data.meals.filter(m => m.id !== mealId);
-        todayRec.data.intake_calories = sum(todayRec.data.meals, m => m.calories);
-        if (!/\[习惯打卡\]/.test(String(todayRec.data.note || ''))) {
-          todayRec.data.calories = todayRec.data.intake_calories;
-        }
-        const fForm = document.getElementById('fitnessForm');
-        if (fForm && fForm.elements.calories) {
-          fForm.elements.calories.value = todayRec.data.intake_calories || '';
-        }
-        saveState();
-        updateRemoteFitness(todayRec);
-        renderFitness();
-        toast('已移入数据回收站，随时可找回');
-      }
+      const mealId = e.target.closest('[data-action="delete-meal"]')?.dataset.mealId; if (!mealId) return;
+      const today = isoDate(), todayRec = state.records.find(r => r.type === 'fitness' && r.date === today && Array.isArray(r.data?.meals) && r.data.meals.some(m => m.id === mealId));
+      const meal = todayRec?.data?.meals?.find(m => m.id === mealId); if (!meal || !confirm(`确定删除「${meal.name || '这餐'}」吗？已为您移入数据回收站，可随时找回。`)) return;
+      (state.trash ||= []).unshift({ id: meal.id, title: `餐食：${meal.name || '餐食'} (${meal.calories || 0} kcal)`, name: meal.name, type: 'meal', mealData: JSON.parse(JSON.stringify(meal)), recordDate: today, recordId: todayRec.id, _table: 'fitness_logs', _typeName: '餐食记录', _typeKey: 'fitness', _icon: '🥗', deleted_at: new Date().toISOString() });
+      todayRec.data.meals = todayRec.data.meals.filter(m => m.id !== mealId);
+      todayRec.data.intake_calories = sum(todayRec.data.meals, m => m.calories);
+      if (!/\[习惯打卡\]/.test(String(todayRec.data.note || ''))) todayRec.data.calories = todayRec.data.intake_calories;
+      const fForm = document.getElementById('fitnessForm'); if (fForm?.elements.calories) fForm.elements.calories.value = todayRec.data.intake_calories || '';
+      saveState(); updateRemoteFitness(todayRec); renderFitness(); toast('已移入数据回收站，随时可找回');
     });
 
     const taskEditForm = document.getElementById('taskEditForm');
     if (taskEditForm) {
       taskEditForm.addEventListener('submit', saveTaskEdit);
-      const sInput = taskEditForm.elements['startTime'];
-      const eInput = taskEditForm.elements['endTime'];
-      const dInput = taskEditForm.elements['duration'];
-
-      function syncEditTimes(source) {
-        const sVal = sInput ? sInput.value : '';
-        const eVal = eInput ? eInput.value : '';
-        const dVal = dInput && dInput.value ? parseInt(dInput.value, 10) : null;
-
-        if (source === 'duration' && sVal && dVal) {
-          const [sh, sm] = sVal.split(':').map(Number);
-          const totalMins = sh * 60 + sm + dVal;
-          const eh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
-          const em = String(totalMins % 60).padStart(2, '0');
-          if (eInput) eInput.value = `${eh}:${em}`;
+      const sInput = taskEditForm.elements['startTime'], eInput = taskEditForm.elements['endTime'], dInput = taskEditForm.elements['duration'];
+      const syncEditTimes = source => {
+        const sVal = sInput?.value || '', eVal = eInput?.value || '', dVal = dInput?.value ? parseInt(dInput.value, 10) : null;
+        if ((source === 'duration' || (source === 'start' && !eVal)) && sVal && dVal) {
+          const [sh, sm] = sVal.split(':').map(Number), totalMins = sh * 60 + sm + dVal;
+          if (eInput) eInput.value = `${String(Math.floor(totalMins / 60) % 24).padStart(2, '0')}:${String(totalMins % 60).padStart(2, '0')}`;
         } else if ((source === 'end' || source === 'start') && sVal && eVal) {
-          const [sh, sm] = sVal.split(':').map(Number);
-          const [eh, em] = eVal.split(':').map(Number);
-          const diff = (eh * 60 + em) - (sh * 60 + sm);
+          const [sh, sm] = sVal.split(':').map(Number), [eh, em] = eVal.split(':').map(Number), diff = (eh * 60 + em) - (sh * 60 + sm);
           if (diff > 0 && dInput) dInput.value = diff;
-        } else if (source === 'start' && sVal && dVal && !eVal) {
-          const [sh, sm] = sVal.split(':').map(Number);
-          const totalMins = sh * 60 + sm + dVal;
-          const eh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
-          const em = String(totalMins % 60).padStart(2, '0');
-          if (eInput) eInput.value = `${eh}:${em}`;
         }
-      }
-
-      if (sInput) sInput.addEventListener('change', () => syncEditTimes('start'));
-      if (eInput) eInput.addEventListener('change', () => syncEditTimes('end'));
-      if (dInput) dInput.addEventListener('input', () => syncEditTimes('duration'));
+      };
+      sInput?.addEventListener('change', () => syncEditTimes('start'));
+      eInput?.addEventListener('change', () => syncEditTimes('end'));
+      dInput?.addEventListener('input', () => syncEditTimes('duration'));
     }
   }
 
-  function updateHabit(id,operation,value){
-    const h=state.habits.find(x=>x.id===id);
-    if(!h)return;
-    const today=isoDate(),current=Number(h.entries[today]||0);
-    if(operation==='plus')h.entries[today]=current+1;
-    if(operation==='minus')h.entries[today]=Math.max(0,current-1);
-    if(operation==='toggle')h.entries[today]=habitDone(h)?0:1;
-    if(operation==='quick')h.entries[today]=habitDone(h)?0:Number(h.target||1);
-    if(operation==='number')h.entries[today]=clamp(Number(value||0),0,9999);
-    pushHabit(h,today);
-    const justDone=habitDone(h);
-
-    // 习惯联动日程与健身：如果运动习惯打卡完成，同步完成今日待办专项运动
-    if (justDone && (h.key === 'exercise' || (h.name && h.name.includes('运动')))) {
-      const pendingWorkout = state.records.find(r => r.type === 'planner' && r.date === today && !r.data.done && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
-      if (pendingWorkout) {
-        pendingWorkout.data.done = true;
-        pendingWorkout.data.status = 'done';
-        updateRemotePlan(pendingWorkout);
-      }
-      let fRec = pickCanonicalDayFitnessRecord(today);
+  function updateHabit(id, operation, value) {
+    const h = state.habits.find(x => x.id === id); if (!h) return;
+    const today = isoDate(), cur = Number(h.entries[today] || 0);
+    const ops = { plus: cur + 1, minus: Math.max(0, cur - 1), toggle: habitDone(h) ? 0 : 1, quick: habitDone(h) ? 0 : Number(h.target || 1), number: clamp(Number(value || 0), 0, 9999) };
+    if (operation in ops) h.entries[today] = ops[operation];
+    pushHabit(h, today);
+    const justDone = habitDone(h);
+    if (justDone && (h.key === 'exercise' || h.name?.includes('运动'))) {
+      const pendingWo = state.records.find(r => r.type === 'planner' && r.date === today && !r.data.done && (r.data.category === 'workout' || WORKOUT_PRESETS.some(p => (r.data.title || '').includes(p.name))));
+      if (pendingWo) { pendingWo.data.done = true; pendingWo.data.status = 'done'; updateRemotePlan(pendingWo); }
+      const fRec = pickCanonicalDayFitnessRecord(today);
       if (fRec) {
         let changed = false;
-        if (!(Number(fRec.data.duration) >= 90)) {
-          fRec.data.duration = Math.max(Number(fRec.data.duration) || 0, 90);
-          changed = true;
-        }
+        if (!(Number(fRec.data.duration) >= 90)) { fRec.data.duration = Math.max(Number(fRec.data.duration) || 0, 90); changed = true; }
         const curNote = String(fRec.data.note || '');
-        if (!pendingWorkout && !curNote.includes('[习惯打卡]') && !(Number(fRec.data.calories) > 0) && !(Number(fRec.data.intake_calories) > 0)) {
-          fRec.data.calories = 500;
-          changed = true;
-        }
-        if (!curNote.includes('[习惯打卡]')) {
-          fRec.data.note = curNote ? `${curNote}\n[习惯打卡] 专项运动达标` : '[习惯打卡] 专项运动达标';
-          changed = true;
-        }
+        if (!pendingWo && !curNote.includes('[习惯打卡]') && !(Number(fRec.data.calories) > 0) && !(Number(fRec.data.intake_calories) > 0)) { fRec.data.calories = 500; changed = true; }
+        if (!curNote.includes('[习惯打卡]')) { fRec.data.note = curNote ? `${curNote}\n[习惯打卡] 专项运动达标` : '[习惯打卡] 专项运动达标'; changed = true; }
         if (changed) updateRemoteFitness(fRec);
       } else {
-        addRecord('fitness', today, {
-          weight: getLatestValidWeight(),
-          bodyFat: null,
-          calories: pendingWorkout ? 0 : 500,
-          burn_calories: 0,
-          intake_calories: 0,
-          steps: 0,
-          meals: [],
-          duration: 90,
-          note: '[习惯打卡] 专项运动达标'
-        });
+        addRecord('fitness', today, { weight: getLatestValidWeight(), bodyFat: null, calories: pendingWo ? 0 : 500, burn_calories: 0, intake_calories: 0, steps: 0, meals: [], duration: 90, note: '[习惯打卡] 专项运动达标' });
       }
     }
-
-    const saved=saveState();
-    renderAll();
-    if(saved&&justDone){
+    const saved = saveState(); renderAll();
+    if (saved && justDone) {
       celebrate();
-      const name=HABIT_DEFS.some(def=>def.key===h.key)||h.sample?translateText(h.name):h.name;
-      toast(LANG==='en'?`${name} completed — nicely done`:`${h.name}，完成得漂亮`);
+      const name = HABIT_DEFS.some(d => d.key === h.key) || h.sample ? translateText(h.name) : h.name;
+      toast(LANG === 'en' ? `${name} completed — nicely done` : `${h.name}，完成得漂亮`);
     }
   }
-  function toggleTask(id){
-    const task=state.records.find(r=>r.id===id&&r.type==='planner');
-    if(!task) return;
-    task.data.done = !task.data.done;
-    task.data.status = task.data.done ? 'done' : 'pending';
+
+  function toggleTask(id) {
+    const task = state.records.find(r => r.id === id && r.type === 'planner'); if (!task) return;
+    task.data.done = !task.data.done; task.data.status = task.data.done ? 'done' : 'pending';
     if (task.data.done) { task.data.skip_reason = ''; task.data.skip_type = ''; }
     updateRemotePlan(task);
-
     let linkedNotice = '';
-    const taskDate = task.date || isoDate();
-    const title = (task.data.title || '').trim();
-
+    const taskDate = task.date || isoDate(), title = (task.data.title || '').trim();
+    const isWorkout = task.data.category === 'workout' || WORKOUT_PRESETS.some(p => title.includes(p.name)) || /跑|运动|健身|训练|篮球|羽毛球|有氧|胸|背|腿/.test(title);
     if (task.data.done) {
-      // 1. 联动习惯：“一次完成，多处更新”
       const habitRules = [
         { regex: /跑|步|有氧|慢跑|单车|骑行|马拉松/, key: 'exercise', nameMatch: ['运动', '跑步', '健身'] },
         { regex: /健身|训练|拉伸|运动|核心|深蹲|卧推|杠铃|哑铃|瑜伽|打球|羽毛球|篮球|游泳/, key: 'exercise', nameMatch: ['运动', '健身', '训练'] },
@@ -3161,292 +2551,119 @@
         { regex: /记账|复盘|对账|理财/, key: 'money_log', nameMatch: ['记账', '复盘'] },
         { regex: /冥想|呼吸|正念|静坐|禅修/, key: 'mindful', nameMatch: ['冥想', '正念'] }
       ];
-
       let matchedHabit = null;
-      for (const rule of habitRules) {
-        if (rule.regex.test(title)) {
-          matchedHabit = state.habits.find(h => h.key === rule.key || rule.nameMatch.some(nm => (h.name || '').includes(nm)));
-          if (matchedHabit) break;
-        }
-      }
-      if (!matchedHabit) {
-        matchedHabit = state.habits.find(h => (h.name && title.includes(h.name)) || (title && (h.name || '').includes(title)));
-      }
-
+      for (const r of habitRules) { if (r.regex.test(title)) { matchedHabit = state.habits.find(h => h.key === r.key || r.nameMatch.some(nm => (h.name || '').includes(nm))); if (matchedHabit) break; } }
+      matchedHabit ||= state.habits.find(h => (h.name && title.includes(h.name)) || (title && (h.name || '').includes(title)));
       if (matchedHabit) {
-        if (!matchedHabit.entries) matchedHabit.entries = {};
-        const curVal = Number(matchedHabit.entries[taskDate] || 0);
-        let addVal = 1;
-        if (matchedHabit.type === 'number' && task.data.duration) {
-          addVal = task.data.duration;
-        } else if (matchedHabit.type === 'counter') {
-          addVal = 1;
-        } else {
-          addVal = Number(matchedHabit.target || 1);
-        }
-        matchedHabit.entries[taskDate] = Math.max(curVal, addVal);
-        pushHabit(matchedHabit, taskDate);
-        linkedNotice += `，已同步完成习惯【${matchedHabit.name}】`;
+        matchedHabit.entries ||= {};
+        const addVal = matchedHabit.type === 'number' && task.data.duration ? task.data.duration : matchedHabit.type === 'counter' ? 1 : Number(matchedHabit.target || 1);
+        matchedHabit.entries[taskDate] = Math.max(Number(matchedHabit.entries[taskDate] || 0), addVal);
+        pushHabit(matchedHabit, taskDate); linkedNotice += `，已同步完成习惯【${matchedHabit.name}】`;
       }
-
-      // 2. 联动健身周计划 (weeklyPlan)
       if (Array.isArray(state.settings.weeklyPlan) && /跑|运动|健身|训练|拉伸|骑行|球/.test(title)) {
         const wp = state.settings.weeklyPlan.find(p => p.group === '运动' && !p.done);
-        if (wp) {
-          wp.done = true;
-          linkedNotice += `，周计划【${wp.title}】已达标`;
-        }
+        if (wp) { wp.done = true; linkedNotice += `，周计划【${wp.title}】已达标`; }
       }
-
-      // 3. 联动减脂健身 (fitness_logs): 增加 90 分钟运动时长与消耗卡路里
-      const isWorkout = task.data.category === 'workout' || WORKOUT_PRESETS.some(p => title.includes(p.name)) || /跑|运动|健身|训练|篮球|羽毛球|有氧|胸|背|腿/.test(title);
       if (isWorkout) {
-        const durToAdd = Number(task.data.duration || 90);
-        const calToAdd = Number(task.data.calories || (WORKOUT_PRESETS.find(p => title.includes(p.name))?.calories || 500));
-        let fRec = pickCanonicalDayFitnessRecord(taskDate);
+        const durToAdd = Number(task.data.duration || 90), calToAdd = Number(task.data.calories || (WORKOUT_PRESETS.find(p => title.includes(p.name))?.calories || 500));
+        const fRec = pickCanonicalDayFitnessRecord(taskDate);
         if (fRec) {
           fRec.data.duration = (Number(fRec.data.duration) || 0) + durToAdd;
-          if (!(Number(fRec.data.intake_calories) > 0)) {
-            fRec.data.calories = (Number(fRec.data.calories) || 0) + calToAdd;
-          }
+          if (!(Number(fRec.data.intake_calories) > 0)) fRec.data.calories = (Number(fRec.data.calories) || 0) + calToAdd;
           const woTag = `[完成] ${title}`;
-          if (!fRec.data.note) fRec.data.note = woTag;
-          else if (!fRec.data.note.includes(woTag)) fRec.data.note += ` · ${woTag}`;
+          if (!fRec.data.note) fRec.data.note = woTag; else if (!fRec.data.note.includes(woTag)) fRec.data.note += ` · ${woTag}`;
           updateRemoteFitness(fRec);
         } else {
-          addRecord('fitness', taskDate, {
-            weight: getLatestValidWeight(),
-            bodyFat: null,
-            calories: calToAdd,
-            burn_calories: 0,
-            intake_calories: 0,
-            steps: 0,
-            meals: [],
-            duration: durToAdd,
-            note: `[完成] ${title}`
-          });
+          addRecord('fitness', taskDate, { weight: getLatestValidWeight(), bodyFat: null, calories: calToAdd, burn_calories: 0, intake_calories: 0, steps: 0, meals: [], duration: durToAdd, note: `[完成] ${title}` });
         }
         linkedNotice += `，健身运动时长 +${durToAdd}m (消耗 ${calToAdd}kcal)`;
       }
-    } else {
-      // 取消完成时的反向联动
-      const isWorkout = task.data.category === 'workout' || WORKOUT_PRESETS.some(p => title.includes(p.name)) || /跑|运动|健身|训练|篮球|羽毛球|有氧|胸|背|腿/.test(title);
-      if (isWorkout) {
-        const durToSub = Number(task.data.duration || 90);
-        const calToSub = Number(task.data.calories || 500);
-        let fRec = pickCanonicalDayFitnessRecord(taskDate);
-        if (fRec) {
-          fRec.data.duration = Math.max(0, (Number(fRec.data.duration) || 0) - durToSub);
-          if (!(Number(fRec.data.intake_calories) > 0)) {
-            fRec.data.calories = Math.max(0, (Number(fRec.data.calories) || 0) - calToSub);
-          }
-          if (fRec.data.note) {
-            fRec.data.note = fRec.data.note.replace(` · [完成] ${title}`, '').replace(`[完成] ${title}`, '').trim();
-          }
-          updateRemoteFitness(fRec);
-        }
-        const anyOtherDone = state.records.some(r => r.id !== task.id && r.type === 'planner' && r.date === taskDate && r.data.done && (r.data.category === 'workout' || /跑|运动|健身|训练/.test(r.data.title)));
-        if (!anyOtherDone) {
-          const exHabit = state.habits.find(h => h.key === 'exercise' || (h.name && h.name.includes('运动')));
-          if (exHabit && exHabit.entries) {
-            exHabit.entries[taskDate] = 0;
-            pushHabit(exHabit, taskDate);
-          }
-        }
+    } else if (isWorkout) {
+      const durToSub = Number(task.data.duration || 90), calToSub = Number(task.data.calories || 500), fRec = pickCanonicalDayFitnessRecord(taskDate);
+      if (fRec) {
+        fRec.data.duration = Math.max(0, (Number(fRec.data.duration) || 0) - durToSub);
+        if (!(Number(fRec.data.intake_calories) > 0)) fRec.data.calories = Math.max(0, (Number(fRec.data.calories) || 0) - calToSub);
+        if (fRec.data.note) fRec.data.note = fRec.data.note.replace(` · [完成] ${title}`, '').replace(`[完成] ${title}`, '').trim();
+        updateRemoteFitness(fRec);
+      }
+      if (!state.records.some(r => r.id !== task.id && r.type === 'planner' && r.date === taskDate && r.data.done && (r.data.category === 'workout' || /跑|运动|健身|训练/.test(r.data.title)))) {
+        const exHabit = state.habits.find(h => h.key === 'exercise' || h.name?.includes('运动'));
+        if (exHabit?.entries) { exHabit.entries[taskDate] = 0; pushHabit(exHabit, taskDate); }
       }
     }
-
-    const saved = saveState();
-    renderAll();
-    if (saved && task.data.done) {
-      celebrate();
-      toast(`完成一项，心里轻一点${linkedNotice}`);
-    }
+    const saved = saveState(); renderAll();
+    if (saved && task.data.done) { celebrate(); toast(`完成一项，心里轻一点${linkedNotice}`); }
   }
 
-  function closeTaskSkipPopover() {
-    document.getElementById('taskSkipPopoverWrap')?.remove();
-  }
-
+  const closeTaskSkipPopover = () => document.getElementById('taskSkipPopoverWrap')?.remove();
   function openTaskSkipPopover(id, anchorEl) {
     closeTaskSkipPopover();
-    const task = state.records.find(r => r.id === id && r.type === 'planner');
-    if (!task) return;
-    const d = task.data || {};
-    const curReason = d.status === 'skipped' ? (d.skip_reason || '') : '';
-    const objectiveReasons = [
-      { icon: '🚨', label: '临时急事' },
-      { icon: '🤒', label: '身体不适' },
-      { icon: '🔄', label: '优先级让路' },
-      { icon: '🌧️', label: '外部受限' }
-    ];
-    const subjectiveReasons = [
-      { icon: '🔋', label: '精力耗尽' },
-      { icon: '📱', label: '分心摸鱼' },
-      { icon: '🧱', label: '畏难卡壳' },
-      { icon: '😴', label: '犯困早睡' }
-    ];
-
-    const wrap = document.createElement('div');
-    wrap.id = 'taskSkipPopoverWrap';
-    wrap.innerHTML = `
-      <div class="task-skip-popover-backdrop" data-action="close-skip-popover"></div>
-      <div class="task-skip-popover" role="dialog" aria-label="任务状态与未达成归因">
-        <div class="skip-pop-head">
-          <strong>🍃 ${escapeHtml(d.title || '今日事项')} · 翻篇或改期</strong>
-          <button type="button" class="skip-pop-close" data-action="close-skip-popover" aria-label="关闭">✕</button>
-        </div>
-        <button type="button" class="skip-pop-postpone-btn" data-action="postpone-task-tomorrow" data-id="${task.id}">
-          <span>➡️ 顺延到明天做</span>
-          <small style="opacity:0.75;font-weight:500;">一键移至明日日程</small>
-        </button>
-        <div class="skip-pop-section-label">🛡️ 客观受阻（外因打断 · 心安理得翻篇）</div>
-        <div class="skip-pop-grid">
-          ${objectiveReasons.map(r => `<button type="button" class="skip-reason-btn objective ${curReason === r.label ? 'active' : ''}" data-action="select-skip-reason" data-id="${task.id}" data-reason="${r.label}" data-skiptype="objective"><span>${r.icon}</span><span>${r.label}</span></button>`).join('')}
-        </div>
-        <div class="skip-pop-section-label">🪞 未能坚持（诚实复盘 · 明日再战）</div>
-        <div class="skip-pop-grid">
-          ${subjectiveReasons.map(r => `<button type="button" class="skip-reason-btn subjective ${curReason === r.label ? 'active' : ''}" data-action="select-skip-reason" data-id="${task.id}" data-reason="${r.label}" data-skiptype="subjective"><span>${r.icon}</span><span>${r.label}</span></button>`).join('')}
-        </div>
-        <form class="skip-pop-custom-row" id="skipCustomReasonForm">
-          <input type="text" class="skip-pop-custom-input" name="customReason" maxlength="24" placeholder="或写一句话原因，回车即存..." value="${escapeHtml(curReason)}" />
-          <button type="submit" class="skip-pop-custom-save">翻篇</button>
-        </form>
-        ${d.status === 'skipped' ? `<div class="skip-pop-footer-actions"><button type="button" class="skip-pop-restore-btn" data-action="restore-task-pending" data-id="${task.id}">↩️ 恢复为「待完成」状态</button></div>` : ''}
-      </div>
-    `;
+    const task = state.records.find(r => r.id === id && r.type === 'planner'); if (!task) return;
+    const d = task.data || {}, curReason = d.status === 'skipped' ? (d.skip_reason || '') : '';
+    const mkBtns = (list, cls) => list.map(([ic, lb]) => `<button type="button" class="skip-reason-btn ${cls} ${curReason === lb ? 'active' : ''}" data-action="select-skip-reason" data-id="${task.id}" data-reason="${lb}" data-skiptype="${cls}"><span>${ic}</span><span>${lb}</span></button>`).join('');
+    const wrap = document.createElement('div'); wrap.id = 'taskSkipPopoverWrap';
+    wrap.innerHTML = `<div class="task-skip-popover-backdrop" data-action="close-skip-popover"></div><div class="task-skip-popover" role="dialog" aria-label="任务状态与未达成归因"><div class="skip-pop-head"><strong>🍃 ${escapeHtml(d.title || '今日事项')} · 翻篇或改期</strong><button type="button" class="skip-pop-close" data-action="close-skip-popover" aria-label="关闭">✕</button></div><button type="button" class="skip-pop-postpone-btn" data-action="postpone-task-tomorrow" data-id="${task.id}"><span>➡️ 顺延到明天做</span><small style="opacity:0.75;font-weight:500;">一键移至明日日程</small></button><div class="skip-pop-section-label">🛡️ 客观受阻（外因打断 · 心安理得翻篇）</div><div class="skip-pop-grid">${mkBtns([['🚨', '临时急事'], ['🤒', '身体不适'], ['🔄', '优先级让路'], ['🌧️', '外部受限']], 'objective')}</div><div class="skip-pop-section-label">🪞 未能坚持（诚实复盘 · 明日再战）</div><div class="skip-pop-grid">${mkBtns([['🔋', '精力耗尽'], ['📱', '分心摸鱼'], ['🧱', '畏难卡壳'], ['😴', '犯困早睡']], 'subjective')}</div><form class="skip-pop-custom-row" id="skipCustomReasonForm"><input type="text" class="skip-pop-custom-input" name="customReason" maxlength="24" placeholder="或写一句话原因，回车即存..." value="${escapeHtml(curReason)}" /><button type="submit" class="skip-pop-custom-save">翻篇</button></form>${d.status === 'skipped' ? `<div class="skip-pop-footer-actions"><button type="button" class="skip-pop-restore-btn" data-action="restore-task-pending" data-id="${task.id}">↩️ 恢复为「待完成」状态</button></div>` : ''}</div>`;
     document.body.appendChild(wrap);
-
     const pop = wrap.querySelector('.task-skip-popover');
     if (pop && anchorEl) {
-      const rect = anchorEl.getBoundingClientRect();
-      const popW = 308;
-      const popH = pop.offsetHeight || 310;
-      let left = rect.right - popW;
-      if (left < 12) left = 12;
-      if (left + popW > window.innerWidth - 12) left = window.innerWidth - popW - 12;
-      let top = rect.bottom + 8;
-      if (top + popH > window.innerHeight - 12) {
-        top = Math.max(12, rect.top - popH - 8);
-      }
-      pop.style.left = `${left}px`;
-      pop.style.top = `${top}px`;
+      const rect = anchorEl.getBoundingClientRect(), popW = 308, popH = pop.offsetHeight || 310;
+      const left = Math.min(Math.max(12, rect.right - popW), window.innerWidth - popW - 12);
+      const top = rect.bottom + 8 + popH > window.innerHeight - 12 ? Math.max(12, rect.top - popH - 8) : rect.bottom + 8;
+      pop.style.left = `${left}px`; pop.style.top = `${top}px`;
     }
-
-    const customForm = wrap.querySelector('#skipCustomReasonForm');
-    if (customForm) {
-      customForm.addEventListener('submit', e => {
-        e.preventDefault();
-        const val = (customForm.elements['customReason'].value || '').trim() || '今日翻篇';
-        setTaskSkipReason(task.id, val, 'objective');
-      });
-    }
+    wrap.querySelector('#skipCustomReasonForm')?.addEventListener('submit', e => { e.preventDefault(); setTaskSkipReason(task.id, (e.currentTarget.elements['customReason'].value || '').trim() || '今日翻篇', 'objective'); });
   }
 
-  function setTaskSkipReason(id, reason, skipType = 'objective') {
-    const task = state.records.find(r => r.id === id && r.type === 'planner');
-    if (!task) return;
-    task.data.done = false;
-    task.data.status = 'skipped';
-    task.data.skip_reason = reason || '今日翻篇';
-    task.data.skip_type = skipType;
-    closeTaskSkipPopover();
-    updateRemotePlan(task);
-    saveState();
-    renderAll();
-    const prefix = skipType === 'subjective' ? '🪞 已诚实记录' : '🍃 已为你翻篇';
-    toast(`${prefix}：${task.data.skip_reason}（日历已同步保留）`);
-  }
-
+  const updateSkipTask = (id, patch, msg) => {
+    const task = state.records.find(r => r.id === id && r.type === 'planner'); if (!task) return;
+    if (patch.date) task.date = patch.date;
+    Object.assign(task.data, { done: false, status: patch.status, skip_reason: patch.skip_reason || '', skip_type: patch.skip_type || '' });
+    closeTaskSkipPopover(); updateRemotePlan(task); saveState(); renderAll(); toast(msg);
+  };
+  const setTaskSkipReason = (id, reason, skipType = 'objective') => updateSkipTask(id, { status: 'skipped', skip_reason: reason || '今日翻篇', skip_type: skipType }, `${skipType === 'subjective' ? '🪞 已诚实记录' : '🍃 已为你翻篇'}：${reason || '今日翻篇'}（日历已同步保留）`);
   function postponeTaskToTomorrow(id) {
-    const task = state.records.find(r => r.id === id && r.type === 'planner');
-    if (!task) return;
-    const baseDate = task.date && task.date >= isoDate() ? task.date : isoDate();
-    const dObj = new Date(`${baseDate}T00:00:00`);
+    const task = state.records.find(r => r.id === id && r.type === 'planner'); if (!task) return;
+    const baseDate = task.date && task.date >= isoDate() ? task.date : isoDate(), dObj = new Date(`${baseDate}T00:00:00`);
     dObj.setDate(dObj.getDate() + 1);
     const nextDate = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}-${String(dObj.getDate()).padStart(2, '0')}`;
-    task.date = nextDate;
-    task.data.done = false;
-    task.data.status = 'pending';
-    task.data.skip_reason = '';
-    task.data.skip_type = '';
-    closeTaskSkipPopover();
-    updateRemotePlan(task);
-    saveState();
-    renderAll();
-    toast(`➡️ 已顺延至明天 (${nextDate})`);
+    updateSkipTask(id, { date: nextDate, status: 'pending' }, `➡️ 已顺延至明天 (${nextDate})`);
   }
+  const restoreTaskPending = id => updateSkipTask(id, { status: 'pending' }, '↩️ 已恢复为待完成状态');
 
-  function restoreTaskPending(id) {
-    const task = state.records.find(r => r.id === id && r.type === 'planner');
-    if (!task) return;
-    task.data.done = false;
-    task.data.status = 'pending';
-    task.data.skip_reason = '';
-    task.data.skip_type = '';
-    closeTaskSkipPopover();
-    updateRemotePlan(task);
-    saveState();
-    renderAll();
-    toast('↩️ 已恢复为待完成状态');
-  }
-
-  function bindEvents(){
-    document.getElementById('brandSettingsBtn').addEventListener('click',openBrandSettings);
-    document.getElementById('brandForm').addEventListener('input',updateBrandPreview);
+  function bindEvents() {
+    document.getElementById('brandSettingsBtn').addEventListener('click', openBrandSettings);
+    document.getElementById('brandForm').addEventListener('input', updateBrandPreview);
     document.getElementById('brandForm').addEventListener('submit', async event => {
       event.preventDefault();
       const data = Object.fromEntries(new FormData(event.currentTarget));
-      state.settings.brand = {
-        name: data.name.trim() || '日常集',
-        avatar: data.avatar.trim() || '日',
-        tagline: data.tagline.trim() || '生活有迹可循',
-        theme: data.theme || 'plum'
-      };
-      const pushWebhook = (data.push_webhook || '').trim();
-      try {
-        await fetch('/api/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            brand_name: state.settings.brand.name,
-            brand_tagline: state.settings.brand.tagline,
-            push_webhook: pushWebhook
-          })
-        });
-      } catch(e) { console.error('Save settings to API error:', e); }
-
-      const saved = saveState();
-      applyBrand();
-      closeBrandSettings();
-      if(saved) toast('工作台外观与通知设置已保存');
+      state.settings.brand = { name: data.name.trim() || '日常集', avatar: data.avatar.trim() || '日', tagline: data.tagline.trim() || '生活有迹可循', theme: data.theme || 'plum' };
+      try { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ brand_name: state.settings.brand.name, brand_tagline: state.settings.brand.tagline, push_webhook: (data.push_webhook || '').trim() }) }); } catch (e) { console.error('Save settings to API error:', e); }
+      const saved = saveState(); applyBrand(); closeBrandSettings(); if (saved) toast('工作台外观与通知设置已保存');
     });
-    document.getElementById('brandSettings').addEventListener('click',event=>{if(event.target.id==='brandSettings')closeBrandSettings();});
-    document.getElementById('habitSettings').addEventListener('click',event=>{if(event.target.id==='habitSettings')closeHabitSettings();});
-    document.getElementById('planSettings').addEventListener('click',event=>{if(event.target.id==='planSettings')closePlanSettings();});
-    document.getElementById('fitnessProfileSettings').addEventListener('click',event=>{if(event.target.id==='fitnessProfileSettings')closeFitnessProfile();});
-    document.getElementById('ebDatePicker')?.addEventListener('change',event=>{const val=String(event.target.value||'').trim();if(/^\d{4}-\d{2}-\d{2}$/.test(val)){selectedEnergyDate=val;renderFitness();}});
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeBrandSettings();closeHabitSettings();closePlanSettings();closeFitnessProfile();closeTaskEditModal();}});
-    document.addEventListener('click',event=>{
-      const nav=event.target.closest('[data-nav]');if(nav)switchView(nav.dataset.nav);
-      const quick=event.target.closest('[data-quick]');if(quick){switchView(quick.dataset.quick);setTimeout(()=>document.querySelector(`#view-${quick.dataset.quick} input:not([type="radio"])`)?.focus(),200);}
-      const action=event.target.closest('[data-action]');if(!action)return;const id=action.dataset.id,type=action.dataset.action;
-      if(type==='delete')deleteRecord(id);if(type==='toggle-task')toggleTask(id);
-      if(type==='open-skip-popover'){event.stopPropagation();openTaskSkipPopover(id,action);}
-      if(type==='select-skip-reason'){event.stopPropagation();setTaskSkipReason(id,action.dataset.reason,action.dataset.skiptype||'objective');}
-      if(type==='postpone-task-tomorrow'){event.stopPropagation();postponeTaskToTomorrow(id);}
-      if(type==='restore-task-pending'){event.stopPropagation();restoreTaskPending(id);}
-      if(type==='close-skip-popover'){event.stopPropagation();closeTaskSkipPopover();}
-      if(type==='edit-task')openTaskEdit(id);
-      if(type==='edit-fitness')editFitnessRecord(id);
-      if(type==='eb-prev-day'){const d=new Date(`${selectedEnergyDate||isoDate()}T00:00:00`);d.setDate(d.getDate()-1);selectedEnergyDate=isoDate(d);renderFitness();}
-      if(type==='eb-next-day'){const d=new Date(`${selectedEnergyDate||isoDate()}T00:00:00`);d.setDate(d.getDate()+1);const nextStr=isoDate(d);if(nextStr<=isoDate()){selectedEnergyDate=nextStr;renderFitness();}}
-      if(type==='eb-today'){selectedEnergyDate=isoDate();renderFitness();}
-      if(type==='quick-realtime-weight'){const todayRec=pickCanonicalDayFitnessRecord(isoDate());if(todayRec){editFitnessRecord(todayRec.id);}else{cancelFitnessEdit();const fForm=document.getElementById('fitnessForm');if(fForm){if(fForm.elements.date)fForm.elements.date.value=isoDate();fForm.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>{fForm.elements.weight?.focus();fForm.elements.weight?.select?.();},80);}}toast('✏️ 请直接输入最新实时体重并保存');}
-      if(type==='clean-bogus-fitness'){const isEmptyOrSample=r=>{if(isSampleBogusFitness(r))return true;if(r.type!=='fitness')return false;const d=r.data||{};const hasAnyMetric=Number(d.weight)>0||Number(d.steps)>0||Number(d.burn_calories)>0||Number(d.intake_calories)>0||Number(d.calories)>0||Number(d.duration)>0||(Array.isArray(d.meals)&&d.meals.length>0)||Boolean(String(d.note||'').trim());return !hasAnyMetric;};const bogus=state.records.filter(isEmptyOrSample);if(!bogus.length){toast('当前没有异常或空白身体记录');return;}bogus.forEach(r=>{const rid=r.remoteId||r.id;if(rid)deleteRemoteFitness(rid);if(r.id&&r.id!==rid)deleteRemoteFitness(r.id);});state.records=state.records.filter(r=>!isEmptyOrSample(r));const fForm=document.getElementById('fitnessForm');if(fForm)fForm.reset();saveState();renderAll();toast(`🧹 已清理 ${bogus.length} 条异常/示例体重记录`);}
-      if(type==='close-task-edit')closeTaskEditModal();
-      if(type==='habit-plus')updateHabit(id,'plus');if(type==='habit-minus')updateHabit(id,'minus');if(type==='habit-toggle')updateHabit(id,'toggle');if(type==='habit-quick')updateHabit(id,'quick');
-      if(type==='toggle-plan'){const item=state.settings.weeklyPlan.find(x=>x.id===id);if(item){item.done=!item.done;const saved=saveState();renderFitness();if(saved&&item.done)celebrate();}}
+    const backdropClose = { brandSettings: closeBrandSettings, habitSettings: closeHabitSettings, planSettings: closePlanSettings, fitnessProfileSettings: closeFitnessProfile };
+    Object.entries(backdropClose).forEach(([id, fn]) => document.getElementById(id).addEventListener('click', e => { if (e.target.id === id) fn(); }));
+    document.getElementById('ebDatePicker')?.addEventListener('change', e => { const val = String(e.target.value || '').trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(val)) { selectedEnergyDate = val; renderFitness(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeBrandSettings(); closeHabitSettings(); closePlanSettings(); closeFitnessProfile(); closeTaskEditModal(); } });
+    document.addEventListener('click', event => {
+      const nav = event.target.closest('[data-nav]'); if (nav) switchView(nav.dataset.nav);
+      const quick = event.target.closest('[data-quick]'); if (quick) { switchView(quick.dataset.quick); setTimeout(() => document.querySelector(`#view-${quick.dataset.quick} input:not([type="radio"])`)?.focus(), 200); }
+      const action = event.target.closest('[data-action]'); if (!action) return;
+      const id = action.dataset.id, type = action.dataset.action;
+      if (type === 'delete') deleteRecord(id); if (type === 'toggle-task') toggleTask(id);
+      if (['open-skip-popover', 'select-skip-reason', 'postpone-task-tomorrow', 'restore-task-pending', 'close-skip-popover'].includes(type)) event.stopPropagation();
+      if (type === 'open-skip-popover') openTaskSkipPopover(id, action);
+      if (type === 'select-skip-reason') setTaskSkipReason(id, action.dataset.reason, action.dataset.skiptype || 'objective');
+      if (type === 'postpone-task-tomorrow') postponeTaskToTomorrow(id);
+      if (type === 'restore-task-pending') restoreTaskPending(id);
+      if (type === 'close-skip-popover') closeTaskSkipPopover();
+      if (type === 'edit-task') openTaskEdit(id); if (type === 'edit-fitness') editFitnessRecord(id);
+      if (type === 'eb-prev-day' || type === 'eb-next-day') { const d = new Date(`${selectedEnergyDate || isoDate()}T00:00:00`); d.setDate(d.getDate() + (type === 'eb-prev-day' ? -1 : 1)); const nextStr = isoDate(d); if (type === 'eb-prev-day' || nextStr <= isoDate()) { selectedEnergyDate = nextStr; renderFitness(); } }
+      if (type === 'eb-today') { selectedEnergyDate = isoDate(); renderFitness(); }
+      if (type === 'quick-realtime-weight') { const todayRec = pickCanonicalDayFitnessRecord(isoDate()); if (todayRec) editFitnessRecord(todayRec.id); else { cancelFitnessEdit(); const fForm = document.getElementById('fitnessForm'); if (fForm) { if (fForm.elements.date) fForm.elements.date.value = isoDate(); fForm.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => { fForm.elements.weight?.focus(); fForm.elements.weight?.select?.(); }, 80); } } toast('✏️ 请直接输入最新实时体重并保存'); }
+      if (type === 'clean-bogus-fitness') { const isEmptyOrSample = r => isSampleBogusFitness(r) || (r.type === 'fitness' && !(Number(r.data?.weight) > 0 || Number(r.data?.steps) > 0 || Number(r.data?.burn_calories) > 0 || Number(r.data?.intake_calories) > 0 || Number(r.data?.calories) > 0 || Number(r.data?.duration) > 0 || r.data?.meals?.length > 0 || String(r.data?.note || '').trim())); const bogus = state.records.filter(isEmptyOrSample); if (!bogus.length) return toast('当前没有异常或空白身体记录'); bogus.forEach(r => { const rid = r.remoteId || r.id; if (rid) deleteRemoteFitness(rid); if (r.id && r.id !== rid) deleteRemoteFitness(r.id); }); state.records = state.records.filter(r => !isEmptyOrSample(r)); document.getElementById('fitnessForm')?.reset(); saveState(); renderAll(); toast(`🧹 已清理 ${bogus.length} 条异常/示例体重记录`); }
+      if (type === 'close-task-edit') closeTaskEditModal();
+      if (['habit-plus', 'habit-minus', 'habit-toggle', 'habit-quick'].includes(type)) updateHabit(id, type.replace('habit-', ''));
+      if (type === 'toggle-plan') { const item = state.settings.weeklyPlan.find(x => x.id === id); if (item) { item.done = !item.done; const saved = saveState(); renderFitness(); if (saved && item.done) celebrate(); } }
       if(type==='delete-habit-custom'){
         const habit=state.habits.find(h=>h.id===id);
         if(habit&&confirm(LANG==='en'?`Delete the habit “${habit.name}”? It will be moved to Recycle Bin.`:`确定删除习惯“${habit.name}”吗？已为您移入数据回收站，可随时找回。`)){
@@ -3622,7 +2839,7 @@
     LOCAL_ONLY = true;
     STORAGE_KEY = 'daily_atlas_state_v2_guest';
     state = makeInitialState();
-    saveState();
+    saveState(false, true);
     restoreDrafts();
     renderAll();
     if (window.FinanceWorkbench?.refresh) {
@@ -3639,7 +2856,7 @@
     }
   });
 
-  function init(){const now=new Date(),weekdays=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];document.getElementById('todayLabel').textContent=LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',weekday:'long'}).format(now):`${now.getMonth()+1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}`;setDateDefaults();updateMoneyCategories();restoreDrafts();bindForms();bindEvents();setupVoiceAssistant();setupNotificationSystem();renderAll();switchView(document.getElementById(`view-${location.hash.slice(1)}`)?location.hash.slice(1):'dashboard');if(!dataCorrupted)saveState();if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest){LOCAL_ONLY=false;purgeSampleData(state);pullAllRemote(function(ok){ if(ok){ saveState(); renderAll(); } });setInterval(function(){ if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) syncPendingQueue(); }, 30000);}else{LOCAL_ONLY=true;}}
+  function init(){const now=new Date(),weekdays=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];document.getElementById('todayLabel').textContent=LANG==='en'?new Intl.DateTimeFormat('en-US',{month:'long',day:'numeric',weekday:'long'}).format(now):`${now.getMonth()+1} 月 ${now.getDate()} 日 · ${weekdays[now.getDay()]}`;setDateDefaults();updateMoneyCategories();restoreDrafts();bindForms();bindEvents();setupVoiceAssistant();setupNotificationSystem();renderAll();switchView(document.getElementById(`view-${location.hash.slice(1)}`)?location.hash.slice(1):'dashboard');if(!dataCorrupted)saveState(false,true);if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest){LOCAL_ONLY=false;purgeSampleData(state);pullAllRemote(function(ok){ if(ok){ saveState(); renderAll(); } });setInterval(function(){ if(window.ATOM_AUTH?.authenticated && !window.ATOM_AUTH?.isGuest) syncPendingQueue(); }, 30000);}else{LOCAL_ONLY=true;}}
   window.addEventListener('hashchange', () => {
     const viewName = location.hash.slice(1);
     if (document.getElementById(`view-${viewName}`)) switchView(viewName);

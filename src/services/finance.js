@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
-const { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseBillText, parseBillTextSmart, csvCandidates, parseStatementBuffer, hash, merchantKey, guessCategory, guessCategorySmart, deconstructTransaction, enrichTransactionsBatchAI } = require('./finance-parser');
+const { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, toMinor, today, validDate, parseBillText, parseBillTextSmart, parseBillImage, csvCandidates, parseStatementBuffer, hash, merchantKey, guessCategory, guessCategorySmart, deconstructTransaction, enrichTransactionsBatchAI, isTestEnv } = require('./finance-parser');
+const { classifyNotificationCapture } = require('./finance-notification-rules');
 const { createFinanceEmailService } = require('./finance-email');
 const COLUMNS = {
     currency: "TEXT DEFAULT 'CNY'", amount_minor: 'INTEGER', account_id: 'TEXT', transfer_account_id: 'TEXT', destination_amount_minor: 'INTEGER',
@@ -31,7 +32,38 @@ function createFinanceService(db) {
         if (!prefCols.has('rates')) await run("ALTER TABLE finance_preferences ADD COLUMN rates TEXT DEFAULT '{}'");
         await run('CREATE TABLE IF NOT EXISTS finance_merchant_rules (merchant_key TEXT PRIMARY KEY, merchant TEXT NOT NULL, category TEXT NOT NULL)');
         await run('CREATE TABLE IF NOT EXISTS finance_import_keys (import_key TEXT PRIMARY KEY, transaction_id TEXT NOT NULL)');
+        await run(`CREATE TABLE IF NOT EXISTS finance_notification_logs (
+            id TEXT PRIMARY KEY,
+            received_at TEXT NOT NULL,
+            source TEXT DEFAULT 'notification',
+            channel TEXT DEFAULT 'other',
+            message_type TEXT DEFAULT 'normal',
+            app TEXT DEFAULT '',
+            title TEXT DEFAULT '',
+            subtitle TEXT DEFAULT '',
+            body TEXT DEFAULT '',
+            idempotency_key TEXT DEFAULT '',
+            raw_payload TEXT DEFAULT '',
+            http_status INTEGER DEFAULT 200,
+            outcome TEXT NOT NULL,
+            reason TEXT DEFAULT '',
+            parse_method TEXT DEFAULT '',
+            matched_rule TEXT DEFAULT '',
+            record_id TEXT DEFAULT '',
+            extracted_json TEXT DEFAULT '{}',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )`);
+        const notifCols = new Set((await all('PRAGMA table_info(finance_notification_logs)')).map(c => c.name));
+        if (!notifCols.has('channel')) await run("ALTER TABLE finance_notification_logs ADD COLUMN channel TEXT DEFAULT 'other'");
+        if (!notifCols.has('message_type')) await run("ALTER TABLE finance_notification_logs ADD COLUMN message_type TEXT DEFAULT 'normal'");
         await run('CREATE INDEX IF NOT EXISTS idx_finance_date ON money_records(date, status)');
+        await run('CREATE INDEX IF NOT EXISTS idx_finance_notif_logs_created ON finance_notification_logs(created_at DESC)');
+        await run('CREATE INDEX IF NOT EXISTS idx_finance_notif_logs_bucket ON finance_notification_logs(channel, message_type, created_at DESC)');
+        const legacyNotifs = await all("SELECT id, source, app, title, subtitle, body, outcome, reason, matched_rule FROM finance_notification_logs WHERE channel IS NULL OR channel = '' OR message_type IS NULL OR message_type = ''");
+        for (const item of legacyNotifs) {
+            const c = classifyNotificationCapture(item);
+            await run('UPDATE finance_notification_logs SET channel = ?, message_type = ? WHERE id = ?', [c.channel, c.message_type, item.id]);
+        }
     })();
     function extractRawRecordFields(r) {
         let merchant = r.merchant || '';
@@ -241,9 +273,31 @@ function createFinanceService(db) {
         await run('BEGIN IMMEDIATE');
         try { const result = await saveInternal(input); await run('COMMIT'); return result; } catch (e) { await run('ROLLBACK'); throw e; }
     });
-    const ingest = inputs => serial(async () => {
+    const scheduleBackgroundAIEnrich = records => {
+        if (isTestEnv() || !Array.isArray(records) || !records.length) return;
+        const targets = records.filter(r => r && !r.manual_edited && (r.merchant || r.product_desc) && (
+            !r.category || r.category === '未分类' || /\*{2,}/.test(`${r.merchant || ''}${r.product_desc || ''}`) || /有限公司|分公司|商贸|科技|收钱吧|美团平台/.test(r.merchant || '')
+        ));
+        if (!targets.length) return;
+        setImmediate(async () => {
+            try {
+                const draft = targets.map(r => ({ id: r.id, merchant: r.merchant || '', product_desc: r.product_desc || '', category: r.category || '未分类', flow: r.flow || 'expense' }));
+                await enrichTransactionsBatchAI(draft);
+                for (let i = 0; i < targets.length; i++) {
+                    const orig = targets[i], upd = draft[i];
+                    if (upd.merchant !== orig.merchant || upd.product_desc !== orig.product_desc || upd.category !== orig.category) {
+                        await serial(() => run(
+                            'UPDATE money_records SET merchant = ?, product_desc = ?, category = ?, updated_at = ? WHERE id = ? AND COALESCE(manual_edited, 0) = 0 AND deleted_at IS NULL',
+                            [upd.merchant || orig.merchant, upd.product_desc || orig.product_desc, upd.category || orig.category, new Date().toISOString(), orig.id]
+                        ));
+                    }
+                }
+            } catch (_) {}
+        });
+    };
+    const ingest = (inputs, options = {}) => serial(async () => {
         if (!Array.isArray(inputs) || !inputs.length || inputs.length > 500) throw fail('一次需要提交 1–500 条记录');
-        await enrichTransactionsBatchAI(inputs);
+        if (!options.deferAI) await enrichTransactionsBatchAI(inputs);
         await run('BEGIN IMMEDIATE');
         try {
             const results = [];
@@ -254,6 +308,7 @@ function createFinanceService(db) {
                 results.push(await saveInternal(row, true));
             }
             await run('COMMIT');
+            if (options.deferAI) scheduleBackgroundAIEnrich(results.filter(r => !r.duplicate).map(r => r.record));
             return { results, inserted: results.filter(r => !r.duplicate && !r.updated).length, updated: results.filter(r => r.updated).length, duplicates: results.filter(r => r.duplicate).length, review: results.filter(r => !r.duplicate && r.record.status === 'needs_review').length };
         } catch (e) { await run('ROLLBACK'); throw e; }
     });
@@ -268,12 +323,15 @@ function createFinanceService(db) {
             buffer = Buffer.from(clean, 'base64');
         }
         const isBinaryExcel = typeof input.csv === 'string' && (input.csv.startsWith('PK\x03\x04') || input.csv.startsWith('\xD0\xCF\x11\xE0'));
+        const imageBase64 = input.imageBase64 || input.image || input.screenshot || '';
         const result = buffer != null 
             ? parseStatementBuffer(buffer, options) 
             : isBinaryExcel 
             ? parseStatementBuffer(Buffer.from(input.csv, 'binary'), options) 
             : input.csv != null 
             ? csvCandidates(input.csv, options) 
+            : imageBase64
+            ? { rows: [{ ...(await parseBillImage(imageBase64, { ...options, text: input.text || '', mimeType: input.mimeType || input.mime_type || 'image/jpeg', requestAI: input._requestAI })), account_id: input.account_id || null, idempotency_key: input.idempotency_key, source_app: input.source_app || '', captured_at: input.captured_at || null }] }
             : { rows: [{ ...(await parseBillTextSmart(input.text, options)), account_id: input.account_id || null, idempotency_key: input.idempotency_key, source_app: input.source_app || '', captured_at: input.captured_at || null }] };
         if (result.rows && result.rows.length > 1) {
             await enrichTransactionsBatchAI(result.rows);
@@ -414,8 +472,142 @@ function createFinanceService(db) {
             throw e;
         }
     });
+    const sanitizeRawPayload = raw => {
+        if (raw == null) return '';
+        const stripTokenKeys = obj => {
+            if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+            const clone = { ...obj };
+            for (const key of Object.keys(clone)) {
+                if (/token/i.test(key)) clone[key] = '[REDACTED]';
+            }
+            return clone;
+        };
+        let text = '';
+        if (typeof raw === 'object') {
+            try { text = JSON.stringify(stripTokenKeys(raw)); } catch { text = ''; }
+        } else {
+            const s = String(raw);
+            try {
+                const parsed = JSON.parse(s);
+                text = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? JSON.stringify(stripTokenKeys(parsed)) : s;
+            } catch {
+                text = s.replace(/(["']?\w*token\w*["']?\s*:\s*["'])[^"']*(["'])/gi, '$1[REDACTED]$2');
+            }
+        }
+        return text.slice(0, 20000);
+    };
+    const parseExtracted = raw => { try { const v = JSON.parse(raw || '{}'); return (v && typeof v === 'object') ? v : {}; } catch { return {}; } };
+    const logNotificationCapture = async entry => {
+        await ready;
+        const id = randomUUID();
+        const received_at = new Date().toISOString();
+        const clip = (v, max) => String(v == null ? '' : v).slice(0, max);
+        const extracted = typeof entry?.extracted_json === 'string'
+            ? entry.extracted_json.slice(0, 10000)
+            : JSON.stringify(entry?.extracted_json && typeof entry.extracted_json === 'object' ? entry.extracted_json : {}).slice(0, 10000);
+        const classified = classifyNotificationCapture(entry);
+        const channel = ['wechat', 'alipay', 'other'].includes(entry?.channel) ? entry.channel : classified.channel;
+        const message_type = ['payment', 'normal', 'live_card'].includes(entry?.message_type) ? entry.message_type : classified.message_type;
+        await run(
+            `INSERT INTO finance_notification_logs (id, received_at, source, channel, message_type, app, title, subtitle, body, idempotency_key, raw_payload, http_status, outcome, reason, parse_method, matched_rule, record_id, extracted_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                id,
+                received_at,
+                clip(entry?.source || 'notification', 40),
+                channel,
+                message_type,
+                clip(entry?.app, 100),
+                clip(entry?.title, 300),
+                clip(entry?.subtitle, 300),
+                clip(entry?.body, 5000),
+                clip(entry?.idempotency_key, 200),
+                sanitizeRawPayload(entry?.raw_payload),
+                Number.isFinite(Number(entry?.http_status)) ? Number(entry.http_status) : 200,
+                clip(entry?.outcome || 'unknown', 40),
+                clip(entry?.reason, 1000),
+                clip(entry?.parse_method, 40),
+                clip(entry?.matched_rule, 80),
+                clip(entry?.record_id, 100),
+                extracted
+            ]
+        );
+        if (message_type === 'normal') {
+            await run("DELETE FROM finance_notification_logs WHERE message_type = 'normal' AND id NOT IN (SELECT id FROM finance_notification_logs WHERE message_type = 'normal' ORDER BY created_at DESC, rowid DESC LIMIT 100)");
+        } else {
+            await run("DELETE FROM finance_notification_logs WHERE message_type != 'normal' AND id NOT IN (SELECT id FROM finance_notification_logs WHERE message_type != 'normal' ORDER BY created_at DESC, rowid DESC LIMIT 500)");
+        }
+        return id;
+    };
+    const listNotificationLogs = async (options = {}) => {
+        await ready;
+        const limit = Math.min(300, Math.max(1, Number(options.limit) || 100));
+        const outcome = String(options.outcome || '').trim();
+        const channel = ['wechat', 'alipay', 'other'].includes(String(options.channel || '').trim()) ? String(options.channel).trim() : '';
+        const messageType = ['payment', 'normal', 'live_card'].includes(String(options.message_type || '').trim()) ? String(options.message_type).trim() : '';
+        const [counts, bucketCounts] = await Promise.all([
+            all('SELECT outcome, COUNT(*) AS cnt FROM finance_notification_logs GROUP BY outcome'),
+            all('SELECT channel, message_type, COUNT(*) AS cnt FROM finance_notification_logs GROUP BY channel, message_type')
+        ]);
+        const stats = {
+            total: 0, recorded: 0, needs_review: 0, pending: 0, duplicate: 0, ignored: 0, error: 0, live_card: 0,
+            by_channel: { wechat: 0, alipay: 0, other: 0 },
+            by_type: { payment: 0, normal: 0, live_card: 0 },
+            matrix: {
+                wechat: { total: 0, payment: 0, normal: 0, live_card: 0 },
+                alipay: { total: 0, payment: 0, normal: 0, live_card: 0 },
+                other: { total: 0, payment: 0, normal: 0, live_card: 0 }
+            },
+            retention: { payment_cap: 500, normal_cap: 100 }
+        };
+        for (const c of counts) {
+            const n = Number(c.cnt) || 0;
+            stats.total += n;
+            if (Object.hasOwn(stats, c.outcome)) stats[c.outcome] += n;
+        }
+        for (const b of bucketCounts) {
+            const ch = ['wechat', 'alipay', 'other'].includes(b.channel) ? b.channel : 'other';
+            const mt = ['payment', 'normal', 'live_card'].includes(b.message_type) ? b.message_type : 'normal';
+            const n = Number(b.cnt) || 0;
+            stats.by_channel[ch] += n;
+            stats.by_type[mt] += n;
+            stats.matrix[ch].total += n;
+            stats.matrix[ch][mt] += n;
+        }
+        const where = [], params = [];
+        if (outcome) { where.push('outcome = ?'); params.push(outcome); }
+        if (channel) { where.push('channel = ?'); params.push(channel); }
+        if (messageType) { where.push('message_type = ?'); params.push(messageType); }
+        const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+        const rows = await all(`SELECT * FROM finance_notification_logs ${whereSql} ORDER BY created_at DESC, rowid DESC LIMIT ?`, [...params, limit]);
+        return {
+            stats,
+            logs: rows.map(r => ({
+                ...r,
+                channel: ['wechat', 'alipay', 'other'].includes(r.channel) ? r.channel : 'other',
+                message_type: ['payment', 'normal', 'live_card'].includes(r.message_type) ? r.message_type : 'normal',
+                extracted: parseExtracted(r.extracted_json)
+            }))
+        };
+    };
+    const getNotificationLog = async id => {
+        await ready;
+        const row = await get('SELECT * FROM finance_notification_logs WHERE id = ?', [String(id || '')]);
+        return row ? { ...row, extracted: parseExtracted(row.extracted_json) } : null;
+    };
+    const clearNotificationLogs = async (options = {}) => {
+        await ready;
+        const where = [], params = [];
+        const channel = ['wechat', 'alipay', 'other'].includes(String(options.channel || '').trim()) ? String(options.channel).trim() : '';
+        const messageType = ['payment', 'normal', 'live_card'].includes(String(options.message_type || '').trim()) ? String(options.message_type).trim() : '';
+        if (channel) { where.push('channel = ?'); params.push(channel); }
+        if (messageType) { where.push('message_type = ?'); params.push(messageType); }
+        const sql = where.length ? `DELETE FROM finance_notification_logs WHERE ${where.join(' AND ')}` : 'DELETE FROM finance_notification_logs';
+        const res = await run(sql, params);
+        return { cleared: true, changes: res.changes || 0 };
+    };
     const email = createFinanceEmailService(db, { ingest, transactions, accounts });
-    return { ready, preferences, transactions, accounts, save, ingest, preview, remove, merge, saveAccount, savePreferences, email, recleanTransactions, get, all, run,
+    return { ready, preferences, transactions, accounts, save, ingest, preview, remove, merge, saveAccount, savePreferences, email, recleanTransactions, logNotificationCapture, listNotificationLogs, getNotificationLog, clearNotificationLogs, get, all, run,
         async bootstrap() { const [p, a, t] = await Promise.all([preferences(), accounts(), transactions()]); return { preferences: p, accounts: a, transactions: t, currencies: CURRENCIES, rates: p.rates }; } };
 }
 module.exports = { createFinanceService };

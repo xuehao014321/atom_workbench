@@ -7,6 +7,9 @@ struct WidgetSnapshot: Codable, Equatable {
     let tasks: [WidgetTaskItem]
     let habits: [WidgetHabitItem]
     let fitness: WidgetFitnessSummary
+    let liveCards: [WidgetLiveCard]
+    let liveDeck: [WidgetLiveDeckItem]
+    let lockScreenSummary: [String]
 
     enum CodingKeys: String, CodingKey {
         case success
@@ -15,6 +18,45 @@ struct WidgetSnapshot: Codable, Equatable {
         case tasks
         case habits
         case fitness
+        case liveCards = "live_cards"
+        case liveDeck = "live_deck"
+        case lockScreenSummary = "lock_screen_summary"
+    }
+
+    init(
+        success: Bool,
+        date: String,
+        generatedAt: String?,
+        tasks: [WidgetTaskItem],
+        habits: [WidgetHabitItem],
+        fitness: WidgetFitnessSummary,
+        liveCards: [WidgetLiveCard] = [],
+        liveDeck: [WidgetLiveDeckItem] = [],
+        lockScreenSummary: [String] = []
+    ) {
+        self.success = success
+        self.date = date
+        self.generatedAt = generatedAt
+        self.tasks = tasks
+        self.habits = habits
+        self.fitness = fitness
+        self.liveCards = liveCards
+        self.liveDeck = liveDeck
+        self.lockScreenSummary = lockScreenSummary
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        success = try c.decode(Bool.self, forKey: .success)
+        date = try c.decode(String.self, forKey: .date)
+        generatedAt = try c.decodeIfPresent(String.self, forKey: .generatedAt)
+        tasks = try c.decodeIfPresent([WidgetTaskItem].self, forKey: .tasks) ?? []
+        habits = try c.decodeIfPresent([WidgetHabitItem].self, forKey: .habits) ?? []
+        fitness = try c.decodeIfPresent(WidgetFitnessSummary.self, forKey: .fitness)
+            ?? WidgetFitnessSummary(steps: 0, burnCalories: 0, intakeCalories: 0, duration: 0, weight: nil, bodyFat: nil, synced: false)
+        liveCards = try c.decodeIfPresent([WidgetLiveCard].self, forKey: .liveCards) ?? []
+        liveDeck = try c.decodeIfPresent([WidgetLiveDeckItem].self, forKey: .liveDeck) ?? []
+        lockScreenSummary = try c.decodeIfPresent([String].self, forKey: .lockScreenSummary) ?? []
     }
 
     var waterHabit: WidgetHabitItem? {
@@ -28,13 +70,13 @@ struct WidgetSnapshot: Codable, Equatable {
 
     static let placeholder = WidgetSnapshot(
         success: true,
-        date: "2026-11-27",
+        date: "2026-12-17",
         generatedAt: nil,
         tasks: [
             WidgetTaskItem(
                 id: "demo-1",
                 title: "英语听力与精读",
-                date: "2026-11-27",
+                date: "2026-12-17",
                 startTime: "09:30",
                 endTime: "10:15",
                 time: "09:30",
@@ -47,7 +89,7 @@ struct WidgetSnapshot: Codable, Equatable {
             WidgetTaskItem(
                 id: "demo-2",
                 title: "健身房有氧训练",
-                date: "2026-11-27",
+                date: "2026-12-17",
                 startTime: "19:00",
                 endTime: "20:30",
                 time: "19:00",
@@ -65,7 +107,37 @@ struct WidgetSnapshot: Codable, Equatable {
             WidgetHabitItem(id: "h-fin", name: "金融小故事", mode: "check", target: 1, unit: "次", icon: "amber", value: 0, done: false),
             WidgetHabitItem(id: "h-sleep", name: "睡觉", mode: "check", target: 1, unit: "次", icon: "lavender", value: 0, done: false)
         ],
-        fitness: WidgetFitnessSummary(steps: 6420, burnCalories: 380, intakeCalories: 0, duration: 45, weight: nil, bodyFat: nil, synced: true)
+        fitness: WidgetFitnessSummary(steps: 6420, burnCalories: 380, intakeCalories: 0, duration: 45, weight: nil, bodyFat: nil, synced: true),
+        liveCards: [],
+        liveDeck: [
+            WidgetLiveDeckItem(
+                id: "demo-food",
+                representativeId: "demo-food",
+                kind: "food",
+                isBundle: false,
+                count: 1,
+                title: "霸王茶姬(万达店)",
+                subtitle: "伯牙绝弦(少冰) · 前方还有3杯",
+                primaryCode: "A086",
+                badgeText: "剩3杯",
+                stateLabel: "前方还有3杯",
+                urgent: true,
+                tier: "P1",
+                eventTime: nil,
+                countdownTarget: nil,
+                deepLink: "weixin://",
+                deepLinkLabel: "打开微信",
+                navLink: "",
+                navLabel: "",
+                trackUrl: "",
+                details: nil,
+                items: nil
+            )
+        ],
+        lockScreenSummary: [
+            "📦 菜鸟驿站(南门3号店) · 3-2-1048 (+1件)",
+            "🧋 霸王茶姬(万达店) · A086 · 剩3杯"
+        ]
     )
 }
 
@@ -138,5 +210,178 @@ struct WidgetFitnessSummary: Codable, Equatable {
             return String(format: "%.1fk", Double(steps) / 1000.0)
         }
         return "\(steps)"
+    }
+}
+
+struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
+    let stationName: String?
+    let location: String?
+    let cabinetInfo: String?
+    let courier: String?
+    let brand: String?
+    let items: String?
+    let cupsAhead: Int?
+    let waitMinutes: Int?
+    let restaurant: String?
+    let queueNo: String?
+    let tableType: String?
+    let tablesAhead: Int?
+    let trainNo: String?
+    let fromStation: String?
+    let toStation: String?
+    let departTime: String?
+    let arriveTime: String?
+    let checkInGate: String?
+    let carriage: String?
+    let seat: String?
+    let flightNo: String?
+    let airline: String?
+    let fromAirport: String?
+    let fromTerminal: String?
+    let toAirport: String?
+    let toTerminal: String?
+    let boardingGate: String?
+    let checkinCounter: String?
+    let venue: String?
+    let hall: String?
+    let validUntil: String?
+    let subtype: String?
+    let dosage: String?
+    let timingNote: String?
+    let platform: String?
+    let eventDate: String?
+
+    enum CodingKeys: String, CodingKey {
+        case location, courier, brand, items, restaurant, carriage, seat, airline, venue, hall, subtype, dosage, platform
+        case stationName = "station_name"
+        case cabinetInfo = "cabinet_info"
+        case cupsAhead = "cups_ahead"
+        case waitMinutes = "wait_minutes"
+        case queueNo = "queue_no"
+        case tableType = "table_type"
+        case tablesAhead = "tables_ahead"
+        case trainNo = "train_no"
+        case fromStation = "from_station"
+        case toStation = "to_station"
+        case departTime = "depart_time"
+        case arriveTime = "arrive_time"
+        case checkInGate = "check_in_gate"
+        case flightNo = "flight_no"
+        case fromAirport = "from_airport"
+        case fromTerminal = "from_terminal"
+        case toAirport = "to_airport"
+        case toTerminal = "to_terminal"
+        case boardingGate = "boarding_gate"
+        case checkinCounter = "checkin_counter"
+        case validUntil = "valid_until"
+        case timingNote = "timing_note"
+        case eventDate = "event_date"
+    }
+}
+
+struct WidgetLiveBundleSubItem: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let subtitle: String?
+    let primaryCode: String
+    let badgeText: String?
+    let deepLink: String?
+    let deepLinkLabel: String?
+    let navLink: String?
+    let details: WidgetLiveCardDetails?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, subtitle, details
+        case primaryCode = "primary_code"
+        case badgeText = "badge_text"
+        case deepLink = "deep_link"
+        case deepLinkLabel = "deep_link_label"
+        case navLink = "nav_link"
+    }
+}
+
+struct WidgetLiveDeckItem: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let representativeId: String?
+    let kind: String
+    let isBundle: Bool?
+    let count: Int?
+    let title: String
+    let subtitle: String?
+    let primaryCode: String
+    let badgeText: String?
+    let stateLabel: String?
+    let urgent: Bool?
+    let tier: String?
+    let eventTime: String?
+    let countdownTarget: String?
+    let deepLink: String?
+    let deepLinkLabel: String?
+    let navLink: String?
+    let navLabel: String?
+    let trackUrl: String?
+    let details: WidgetLiveCardDetails?
+    let items: [WidgetLiveBundleSubItem]?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, count, title, subtitle, urgent, tier, details, items
+        case representativeId = "representative_id"
+        case isBundle = "is_bundle"
+        case primaryCode = "primary_code"
+        case badgeText = "badge_text"
+        case stateLabel = "state_label"
+        case eventTime = "event_time"
+        case countdownTarget = "countdown_target"
+        case deepLink = "deep_link"
+        case deepLinkLabel = "deep_link_label"
+        case navLink = "nav_link"
+        case navLabel = "nav_label"
+        case trackUrl = "track_url"
+    }
+}
+
+struct WidgetLiveCard: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let kind: String
+    let status: String?
+    let title: String
+    let subtitle: String?
+    let primaryCode: String
+    let badgeText: String?
+    let stateLabel: String?
+    let urgent: Bool?
+    let eventTime: String?
+    let deepLink: String?
+    let deepLinkLabel: String?
+    let navLink: String?
+    let navLabel: String?
+    let trackUrl: String?
+    let details: WidgetLiveCardDetails?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, status, title, subtitle, urgent, details
+        case primaryCode = "primary_code"
+        case badgeText = "badge_text"
+        case stateLabel = "state_label"
+        case eventTime = "event_time"
+        case deepLink = "deep_link"
+        case deepLinkLabel = "deep_link_label"
+        case navLink = "nav_link"
+        case navLabel = "nav_label"
+        case trackUrl = "track_url"
+    }
+}
+
+enum AtomicDateParser {
+    static func parseISO(_ raw: String?) -> Date? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return nil
+        }
+        let f1 = ISO8601DateFormatter()
+        f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f1.date(from: raw) { return d }
+        let f2 = ISO8601DateFormatter()
+        f2.formatOptions = [.withInternetDateTime]
+        return f2.date(from: raw)
     }
 }

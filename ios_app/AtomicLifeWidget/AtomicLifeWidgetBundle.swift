@@ -5,5 +5,7 @@ import SwiftUI
 struct AtomicLifeWidgetBundle: WidgetBundle {
     var body: some Widget {
         AtomicLifeWidget()
+        AtomicLiveActivityWidget()
+        AtomicLockScreenWidget()
     }
 }

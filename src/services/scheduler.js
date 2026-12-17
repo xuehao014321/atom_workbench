@@ -5,6 +5,8 @@ const LunarCalendar = require('./lunar');
 const authService = require('./auth');
 const { runColdBackup } = require('./backup');
 const { generateWeeklyReview, formatWeeklyReviewPushText } = require('./weekly-review');
+const { createLiveCardsService } = require('./live-cards');
+const { isTestEnv } = require('./finance-parser');
 
 const ATOM_TIMEZONE = (process.env.ATOM_TIMEZONE || 'Asia/Shanghai').trim();
 const APP_URL = (process.env.ATOM_PUBLIC_URL || 'http://localhost:3000').trim().replace(/\/+$/, '');
@@ -245,6 +247,21 @@ async function runHealthSyncWatchdog(now = new Date(), deps = {}) {
     }, deps);
 }
 
+async function runLiveCardsMaintenance(now = new Date(), deps = {}) {
+    const refreshQueues = deps.refreshQueues ?? (!isTestEnv() && now.getMinutes() % 4 === 0);
+    return forEachTenant(async (ctx) => {
+        const svc = ctx.liveCards || createLiveCardsService(ctx.db);
+        await svc.ready;
+        const materialized = await svc.materializeMedicineCards(null, now);
+        const expired = await svc.autoExpireCards(now);
+        let queueStats = { total: 0, refreshed: 0 };
+        if (refreshQueues) {
+            queueStats = await svc.refreshAllActiveQueues(deps);
+        }
+        return { materialized, expired, queueStats };
+    }, deps);
+}
+
 function initScheduler() {
     const cronOpts = { timezone: ATOM_TIMEZONE };
 
@@ -273,7 +290,10 @@ function initScheduler() {
     // 8. Daily 21:30 UTC+8: Apple Health sync watchdog (owner account)
     cron.schedule('30 21 * * *', () => { runHealthSyncWatchdog(); }, cronOpts);
 
-    console.log(`Task schedulers initialized [${ATOM_TIMEZONE}] (1-min alerts, 09:00 briefing, 20:00 habits, 21:30 health watchdog, 2h email sync, AI daily brief, 03:30 14-day cold backup, Sun 21:00 weekly review).`);
+    // 9. Every 4 minutes UTC+8: live cards medicine materialization, expiry, and H5 queue refresh
+    cron.schedule('*/4 * * * *', () => { runLiveCardsMaintenance(new Date(), { refreshQueues: true }); }, cronOpts);
+
+    console.log(`Task schedulers initialized [${ATOM_TIMEZONE}] (1-min alerts, 4-min live-cards, 09:00 briefing, 20:00 habits, 21:30 health watchdog, 2h email sync, AI daily brief, 03:30 14-day cold backup, Sun 21:00 weekly review).`);
 }
 
 module.exports = {
@@ -287,5 +307,6 @@ module.exports = {
     runDailyBackupJob,
     runSundayWeeklyReviewJob,
     runHealthSyncWatchdog,
+    runLiveCardsMaintenance,
     initScheduler
 };

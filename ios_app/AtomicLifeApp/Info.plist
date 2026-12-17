@@ -35,6 +35,54 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>snssdk1128</string>
+		<string>dianping</string>
+		<string>imeituan</string>
+		<string>cn.12306</string>
+		<string>CtripWireless</string>
+		<string>ctrip</string>
+		<string>diditaxi</string>
+		<string>taobao</string>
+		<string>fleamarket</string>
+		<string>xhsdiscover</string>
+		<string>iosamap</string>
+		<string>openapp.jdmobile</string>
+		<string>pinduoduo</string>
+		<string>cainiao</string>
+		<string>sfexpress</string>
+		<string>fliggy</string>
+		<string>umetrip</string>
+		<string>taopiaopiao</string>
+		<string>meituanmovie</string>
+		<string>grab</string>
+		<string>alipays</string>
+		<string>weixin</string>
+		<string>eleme</string>
+		<string>damai</string>
+		<string>qunariphone</string>
+		<string>variflight</string>
+		<string>luckincoffee</string>
+		<string>mcdonaldscn</string>
+		<string>kfcapp</string>
+		<string>wdkhema</string>
+		<string>dewuapp</string>
+		<string>hellobike</string>
+		<string>baidumap</string>
+		<string>maps</string>
+		<string>shoebox</string>
+		<string>shopeemy</string>
+		<string>shopee</string>
+		<string>lazada</string>
+		<string>foodpanda</string>
+		<string>klook</string>
+		<string>tngdwallet</string>
+	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>用于日常集语音速记功能</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

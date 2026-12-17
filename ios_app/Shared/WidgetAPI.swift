@@ -28,6 +28,9 @@ enum WidgetAPI {
 
         var nextTasks = current.tasks
         var nextHabits = current.habits
+        var nextLiveCards = current.liveCards
+        var nextLiveDeck = current.liveDeck
+        var nextLockSummary = current.lockScreenSummary
 
         if action == "toggle_task" {
             nextTasks = current.tasks.map { t in
@@ -72,6 +75,42 @@ enum WidgetAPI {
                     unit: h.unit, icon: h.icon, value: nextVal, done: nextDone
                 )
             }
+        } else if action == "complete_live_card" {
+            nextLiveCards = current.liveCards.filter { $0.id != targetId }
+            nextLiveDeck = current.liveDeck.compactMap { item -> WidgetLiveDeckItem? in
+                if item.id == targetId || item.representativeId == targetId {
+                    if let sub = item.items, sub.count > 1 {
+                        let remaining = sub.filter { $0.id != targetId }
+                        guard let first = remaining.first else { return nil }
+                        return WidgetLiveDeckItem(
+                            id: remaining.count == 1 ? first.id : "parcel_bundle",
+                            representativeId: first.id,
+                            kind: item.kind,
+                            isBundle: remaining.count > 1,
+                            count: remaining.count,
+                            title: remaining.count > 1 ? "快递待取 · \(remaining.count) 件" : first.title,
+                            subtitle: remaining.count > 1 ? first.subtitle : first.subtitle,
+                            primaryCode: first.primaryCode,
+                            badgeText: remaining.count > 1 ? "\(remaining.count) 件待取" : first.badgeText,
+                            stateLabel: remaining.count > 1 ? "\(remaining.count) 件待取" : first.badgeText,
+                            urgent: item.urgent,
+                            tier: item.tier,
+                            eventTime: item.eventTime,
+                            countdownTarget: item.countdownTarget,
+                            deepLink: first.deepLink,
+                            deepLinkLabel: first.deepLinkLabel,
+                            navLink: first.navLink,
+                            navLabel: item.navLabel,
+                            trackUrl: item.trackUrl,
+                            details: first.details,
+                            items: remaining
+                        )
+                    }
+                    return nil
+                }
+                return item
+            }
+            nextLockSummary = current.lockScreenSummary.filter { !$0.contains(targetId) }
         }
 
         let updated = WidgetSnapshot(
@@ -80,7 +119,10 @@ enum WidgetAPI {
             generatedAt: current.generatedAt,
             tasks: nextTasks,
             habits: nextHabits,
-            fitness: current.fitness
+            fitness: current.fitness,
+            liveCards: nextLiveCards,
+            liveDeck: nextLiveDeck,
+            lockScreenSummary: nextLockSummary
         )
         saveSnapshot(updated)
     }

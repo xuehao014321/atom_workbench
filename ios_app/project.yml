@@ -31,6 +31,7 @@ targets:
     dependencies:
       - target: AtomicLifeWidget
         embed: true
+      - sdk: ActivityKit.framework
 
   AtomicLifeWidget:
     type: app-extension
@@ -50,3 +51,4 @@ targets:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
       - sdk: AppIntents.framework
+      - sdk: ActivityKit.framework

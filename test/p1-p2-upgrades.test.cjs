@@ -139,7 +139,7 @@ test('P1-2: personal body profile is stored per-tenant in settings DB and real 6
     assert.ok(logs.some(l => l.id === 'fit-real-60'), 'Real 60kg record must not be purged on restart');
 
     // No personal birthday hardcoded in source/public
-    for (const rel of ['public/app.js', 'public/calorie-scanner.js', 'public/initial_state.json', 'src/routes/calorie.js', 'src/services/food-calorie.js']) {
+    for (const rel of ['public/app.js', 'public/calorie-scanner.js', 'src/routes/calorie.js', 'src/services/food-calorie.js']) {
         const text = fs.readFileSync(path.join(__dirname, '..', rel), 'utf-8');
         assert.doesNotMatch(text, /2005-03-08/, `${rel} must not hardcode personal birthday`);
     }

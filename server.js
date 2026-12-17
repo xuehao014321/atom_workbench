@@ -25,6 +25,11 @@ if (fs.existsSync(envPath)) {
 }
 const { db, initDb } = require('./src/config/db');
 const { initScheduler } = require('./src/services/scheduler');
+const {
+  createStaticPerfMiddleware,
+  createCompressionMiddleware,
+  apiCacheInvalidationMiddleware
+} = require('./src/middleware/perf');
 
 // Routes
 const { router: authRouter, authMiddleware } = require('./src/routes/auth');
@@ -34,6 +39,7 @@ const voiceRouter = require('./src/routes/voice');
 const notifyRouter = require('./src/routes/notify');
 const shortcutRouter = require('./src/routes/shortcut');
 const financeRouter = require('./src/routes/finance');
+const liveCardsRouter = require('./src/routes/live-cards');
 const plannerRouter = require('./src/routes/planner');
 const calorieRouter = require('./src/routes/calorie');
 const reviewRouter = require('./src/routes/review');
@@ -43,9 +49,35 @@ const port = process.env.PORT || 3000;
 
 // Middleware
 app.use(cors());
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({
+  limit: '25mb',
+  verify: (req, _res, buf) => {
+    if (req.originalUrl && req.originalUrl.startsWith('/api/shortcut')) {
+      req.rawBodyText = buf.toString('utf8');
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '25mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed' && req.originalUrl && req.originalUrl.startsWith('/api/shortcut')) {
+    try {
+      const parsed = JSON.parse(shortcutRouter.repairBrokenJson(req.rawBodyText || ''));
+      if (parsed && typeof parsed === 'object') {
+        req.body = parsed;
+        req.jsonRepaired = true;
+        return next();
+      }
+    } catch (_) {}
+    req.body = {};
+    req.jsonParseError = err.message || 'Invalid JSON';
+    return next();
+  }
+  return next(err);
+});
+app.use(createCompressionMiddleware());
+const publicDir = path.join(__dirname, 'public');
+app.use(createStaticPerfMiddleware(publicDir));
+app.use(express.static(publicDir, { etag: true, lastModified: true, maxAge: '1h' }));
 
 // Global request logger for scan / calorie endpoints
 app.use((req, res, next) => {
@@ -67,13 +99,15 @@ app.get(['/api', '/api/'], (req, res) => {
 
 // Mount Auth & Multi-Tenant Isolation Gate
 app.use('/api/auth', authRouter);
-app.use('/api/shortcut', shortcutRouter);
+app.use('/api/shortcut', apiCacheInvalidationMiddleware, shortcutRouter);
 app.use('/api', authMiddleware);
+app.use('/api', apiCacheInvalidationMiddleware);
 
 // Mount Protected API Routes
 app.use('/api', calorieRouter);
 app.use('/api', reviewRouter);
 app.use('/api', financeRouter);
+app.use('/api', liveCardsRouter);
 app.use('/api', plannerRouter);
 app.use('/api', crudRouter);
 app.use('/api', calendarRouter);

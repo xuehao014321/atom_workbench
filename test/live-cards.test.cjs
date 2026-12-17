@@ -1,0 +1,845 @@
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const sqlite3 = require('sqlite3').verbose();
+
+process.env.ATOM_DB_PATH = ':memory:';
+process.env.FINANCE_INGEST_TOKEN = 'local-test-only-token';
+
+const { initDb, db, dbContext } = require('../src/config/db');
+const { createFinanceService } = require('../src/services/finance');
+const {
+  parseLiveCardText,
+  parseLiveCardSmart,
+  parseQueueHtmlSnapshot,
+  hasPaymentEvidence
+} = require('../src/services/live-cards-parser');
+const {
+  createLiveCardsService,
+  computeCardPriority,
+  buildLiveDeck,
+  isSafePublicHttpUrl
+} = require('../src/services/live-cards');
+const shortcutModule = require('../src/routes/shortcut');
+const liveCardsRouter = require('../src/routes/live-cards');
+const crudRouter = require('../src/routes/crud');
+
+function runSql(targetDb, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    targetDb.run(sql, params, function (err) {
+      if (err) reject(err);
+      else resolve({ changes: this.changes, lastID: this.lastID });
+    });
+  });
+}
+
+function getSql(targetDb, sql, params = []) {
+  return new Promise((resolve, reject) => {
+    targetDb.get(sql, params, (err, row) => (err ? reject(err) : resolve(row || null)));
+  });
+}
+
+test('M2: parcel parser extracts code, station_name, location, cabinet_info & courier across carriers', () => {
+  const cainiao = parseLiveCardText(
+    '【菜鸟驿站】您的顺丰快递(尾号8821)已到菜鸟驿站(南门3号店)，地址：北苑A栋楼下东侧，A架2层，取件码3-2-1048，请及时取件。'
+  );
+  assert.equal(cainiao.kind, 'parcel');
+  assert.equal(cainiao.primary_code, '3-2-1048');
+  assert.equal(cainiao.details.pickup_code, '3-2-1048');
+  assert.equal(cainiao.details.station_name, '菜鸟驿站(南门3号店)');
+  assert.equal(cainiao.details.location, '北苑A栋楼下东侧');
+  assert.equal(cainiao.details.cabinet_info, 'A架2层');
+  assert.equal(cainiao.details.courier, '顺丰');
+  assert.equal(cainiao.details.tracking_tail, '8821');
+
+  const fc = parseLiveCardText('【丰巢】凭取件码882914至西区2栋门口丰巢智能柜2号柜B区12格取中通包裹。');
+  assert.equal(fc.kind, 'parcel');
+  assert.equal(fc.primary_code, '882914');
+  assert.equal(fc.details.station_name, '丰巢智能柜');
+  assert.equal(fc.details.location, '西区2栋门口');
+  assert.equal(fc.details.cabinet_info, '2号柜B区12格');
+  assert.equal(fc.details.courier, '中通');
+
+  const tuxi = parseLiveCardText('【兔喜生活】您的京东包裹已存入东门商业街8号兔喜生活5号货架，提货码5-1-0092');
+  assert.equal(tuxi.kind, 'parcel');
+  assert.equal(tuxi.primary_code, '5-1-0092');
+  assert.equal(tuxi.details.station_name, '兔喜生活');
+  assert.equal(tuxi.details.location, '东门商业街8号');
+  assert.equal(tuxi.details.cabinet_info, '5号货架');
+  assert.equal(tuxi.details.courier, '京东');
+});
+
+test('M2: zero-fake-data rule keeps missing cups_ahead / tables_ahead / wait_minutes strictly null', () => {
+  const foodNoCups = parseLiveCardText('瑞幸咖啡 取餐码 T12 生椰拿铁 已下单');
+  assert.equal(foodNoCups.kind, 'food');
+  assert.equal(foodNoCups.primary_code, 'T12');
+  assert.equal(foodNoCups.details.cups_ahead, null);
+  assert.equal(foodNoCups.details.wait_minutes, null);
+
+  const queueNoTables = parseLiveCardText('美味不用等：哥老官(海岸城店) 取号成功，排号 B045，请留意叫号。');
+  assert.equal(queueNoTables.kind, 'queue');
+  assert.equal(queueNoTables.primary_code, 'B045');
+  assert.equal(queueNoTables.details.tables_ahead, null);
+  assert.equal(queueNoTables.details.wait_minutes, null);
+  assert.equal(queueNoTables.urgent, false);
+});
+
+test('M2: parses train, flight, ticket, medicine and AI fallback cleanly', async () => {
+  const train = parseLiveCardText('【铁路12306】您购买的2026年12月18日 G1234次 深圳北16:40开-广州南17:16到，05车12F号，检票口B12。');
+  assert.equal(train.kind, 'train');
+  assert.equal(train.details.train_no, 'G1234');
+  assert.equal(train.details.check_in_gate, 'B12');
+  assert.equal(train.details.carriage, '05车');
+  assert.equal(train.details.seat, '12F');
+
+  const flight = parseLiveCardText('【航旅纵横】亚航 AK520 2026-12-18 吉隆坡T2 16:40起飞 - 广州T2 20:55到达，登机口 G18，值机柜台 L12，座位 12A。');
+  assert.equal(flight.kind, 'flight');
+  assert.equal(flight.details.flight_no, 'AK520');
+  assert.equal(flight.details.boarding_gate, 'G18');
+  assert.equal(flight.details.checkin_counter, 'L12');
+  assert.equal(flight.details.seat, '12A');
+
+  const ticket = parseLiveCardText('【猫眼电影】《星际穿越》2026-12-18 19:30 万达影城(南山店) IMAX 3号厅 7排08座，取票码 849201');
+  assert.equal(ticket.kind, 'ticket');
+  assert.equal(ticket.details.event_name, '星际穿越');
+  assert.equal(ticket.details.seat, '7排08座');
+  assert.equal(ticket.primary_code, '849201');
+
+  const med = parseLiveCardText('用药提醒：维生素D3 每次1粒 午饭后30分钟 13:00');
+  assert.equal(med.kind, 'medicine');
+  assert.equal(med.details.medicine_name, '维生素D3');
+  assert.equal(med.details.dosage, '1粒');
+  assert.equal(med.details.schedule_time, '13:00');
+
+  const aiParsed = await parseLiveCardSmart('Chagee Order #C208 Jasmine Green Milk Tea', {
+    callAI: async () => ({
+      kind: 'food',
+      title: 'CHAGEE',
+      subtitle: 'Jasmine Green Milk Tea',
+      primary_code: 'C208',
+      badge_text: '待取餐',
+      details: { brand: 'CHAGEE', pickup_code: 'C208', cups_ahead: null }
+    })
+  });
+  assert.equal(aiParsed.kind, 'food');
+  assert.equal(aiParsed.parse_method, 'ai');
+  assert.equal(aiParsed.primary_code, 'C208');
+  assert.equal(aiParsed.details.cups_ahead, null);
+});
+
+test('M3: deduplicates in place, bundles parcels in Option 1 deck, orders priority, and executes tri-linkage', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+  // Insert matching confirmed tea expense in money_records
+  await fin.save({
+    flow: 'expense',
+    amount: 18,
+    currency: 'CNY',
+    category: '吃饭',
+    date: todayStr,
+    merchant: '霸王茶姬万达店',
+    note: '伯牙绝弦',
+    status: 'confirmed'
+  });
+
+  // Bind WeChat mini-program link for 霸王茶姬
+  await svc.saveBrandLink({
+    display_name: '霸王茶姬',
+    target_url: 'https://wxaurl.cn/demoChagee',
+    keywords: '霸王茶姬,CHAGEE'
+  });
+
+  // 1. Food ingest links both WeChat mini-program deep link and recent finance transaction
+  const foodRes = await svc.ingestInput({ text: '霸王茶姬(万达店) 订单制作中，取茶码 A086，前方还有2杯，请前往自取台' });
+  assert.equal(foodRes.action, 'created');
+  assert.equal(foodRes.card.deep_link, 'https://wxaurl.cn/demoChagee');
+  assert.ok(foodRes.card.finance_tx_id, 'should link recent Chagee expense');
+  assert.equal(foodRes.card.tier, 'P0'); // cups_ahead <= 2 -> urgent P0
+
+  // 2. Two parcels collapse into one Option 1 bundle deck page
+  await svc.ingestInput({ text: '【菜鸟驿站】您的顺丰快递已到菜鸟驿站(南门3号店)，地址：北苑A栋，A架2层，取件码3-2-1048' });
+  await svc.ingestInput({ text: '【丰巢】凭取件码882914至西区2栋丰巢智能柜2号柜B区12格取中通包裹' });
+
+  // 3. Train created first without gate, then updated in place when gate arrives; syncs planner_tasks
+  const train1 = await svc.ingestInput({ text: `【铁路12306】您购买的${todayStr} G1234次 深圳北23:10开-广州南23:46到，05车12F号。` });
+  assert.equal(train1.action, 'created');
+  assert.ok(train1.card.planner_task_id);
+
+  const train2 = await svc.ingestInput({ text: `【铁路12306】${todayStr} G1234次 深圳北23:10开，05车12F号，检票口B12。` });
+  assert.equal(train2.action, 'updated');
+  assert.equal(train2.card.id, train1.card.id);
+  assert.equal(train2.card.details.check_in_gate, 'B12');
+
+  // Verify Option 1 Deck structure
+  const boot = await svc.bootstrap();
+  assert.equal(boot.cards.length, 4); // 1 food + 2 parcels + 1 train
+  assert.equal(boot.deck.length, 3); // parcels bundled into 1 page!
+  const parcelDeckItem = boot.deck.find(d => d.kind === 'parcel');
+  assert.equal(parcelDeckItem.is_bundle, true);
+  assert.equal(parcelDeckItem.items.length, 2);
+  assert.equal(boot.deck[0].kind, 'food'); // P0 urgent food comes first
+  assert.equal(boot.deck[0].page_label, '1/3');
+
+  // Completing train card also marks linked planner_task done
+  await svc.completeCard(train1.card.id);
+  const taskRow = await getSql(testDb, 'SELECT done, status FROM planner_tasks WHERE id = ?', [train1.card.planner_task_id]);
+  assert.equal(taskRow.done, 1);
+  assert.equal(taskRow.status, 'done');
+
+  await new Promise(resolve => testDb.close(resolve));
+});
+
+test('M3: priority order P0 > P1 > P2 > P3', () => {
+  const now = new Date('2026-12-17T10:00:00+08:00');
+  const imminentTrain = computeCardPriority({ id: 't1', kind: 'train', status: 'active', event_time: '2026-12-17T10:40:00+08:00', details: {} }, now);
+  const waitingFood = computeCardPriority({ id: 'f1', kind: 'food', status: 'active', details: { cups_ahead: 5 } }, now);
+  const parcel = computeCardPriority({ id: 'p1', kind: 'parcel', status: 'active', details: {} }, now);
+  const tomorrowFlight = computeCardPriority({ id: 'fl1', kind: 'flight', status: 'active', event_time: '2026-12-18T14:00:00+08:00', details: {} }, now);
+
+  assert.equal(imminentTrain.tier, 'P0');
+  assert.equal(waitingFood.tier, 'P1');
+  assert.equal(parcel.tier, 'P2');
+  assert.equal(tomorrowFlight.tier, 'P3');
+
+  const { deck } = buildLiveDeck([tomorrowFlight, parcel, waitingFood, imminentTrain], now);
+  assert.deepEqual(deck.map(d => d.id), ['t1', 'f1', 'p1', 'fl1']);
+});
+
+test('M3: medicine plans materialize idempotently & respect weekday filter', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  // 2026-12-17 is Thursday (day 4)
+  const thursday = new Date('2026-12-17T08:00:00+08:00');
+  await svc.saveMedicinePlan({
+    name: '维生素D3',
+    dosage: '1粒',
+    timing_note: '早饭后',
+    schedule_times: ['08:30', '20:30'],
+    days_of_week: [4],
+    sync_planner: true
+  });
+  await svc.saveMedicinePlan({
+    name: '仅周五吃',
+    dosage: '1片',
+    schedule_times: ['09:00'],
+    days_of_week: [5]
+  });
+
+  await svc.materializeMedicineCards('2026-12-17', thursday);
+  const c2 = await svc.materializeMedicineCards('2026-12-17', thursday); // idempotent repeat
+  assert.equal(c2, 0);
+
+  const cards = await svc.listCards({ status: 'active' });
+  const thuMeds = cards.filter(c => c.kind === 'medicine');
+  assert.equal(thuMeds.length, 2); // 08:30 and 20:30 only; Friday plan excluded
+  assert.ok(thuMeds.every(c => c.planner_task_id));
+
+  await new Promise(resolve => testDb.close(resolve));
+});
+
+test('M3: queue HTML refresh updates real counts, blocks login walls & SSRF', async () => {
+  assert.equal(isSafePublicHttpUrl('https://m.dianping.com/queue/123'), true);
+  assert.equal(isSafePublicHttpUrl('http://127.0.0.1:3002/admin'), false);
+  assert.equal(isSafePublicHttpUrl('http://localhost/secret'), false);
+  assert.equal(isSafePublicHttpUrl('http://192.168.1.10/router'), false);
+  assert.equal(isSafePublicHttpUrl('file:///etc/passwd'), false);
+
+  const okSnap = parseQueueHtmlSnapshot('<html><body><div>海底捞 小桌A128 前方还有 2 桌，预计等待 6 分钟</div></body></html>');
+  assert.equal(okSnap.ok, true);
+  assert.equal(okSnap.tables_ahead, 2);
+  assert.equal(okSnap.wait_minutes, 6);
+  assert.equal(okSnap.urgent, true);
+
+  const loginWall = parseQueueHtmlSnapshot('<html><body><p>请先登录大众点评查看排队详情</p></body></html>');
+  assert.equal(loginWall.ok, false);
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const q = await svc.ingestInput({
+    text: '【大众点评排队】海底捞火锅(万象天地店) 排号 A128，小桌，前方还有8桌。 https://m.dianping.com/queue/abc'
+  });
+  assert.equal(q.card.urgent, false);
+
+  const refreshed = await svc.refreshQueueCard(q.card.id, {
+    fetcher: async () => '<div>当前叫号中 前方 2 桌 约 5 分钟</div>'
+  });
+  assert.equal(refreshed.refreshed, true);
+  assert.equal(refreshed.card.details.tables_ahead, 2);
+  assert.equal(refreshed.card.urgent, true);
+
+  const blocked = await svc.refreshQueueCard(q.card.id, {
+    fetcher: async () => '<div>登录后可见</div>'
+  });
+  assert.equal(blocked.refreshed, false);
+  assert.equal(blocked.card.details.tables_ahead, 2); // retains last known real count
+
+  await new Promise(resolve => testDb.close(resolve));
+});
+
+test('M4: HTTP integration for /api/shortcut/live-card, /widget, /widget-action and /api/live-cards', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const liveSvc = createLiveCardsService(testDb);
+  await liveSvc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, { widgetDb: testDb, liveCards: liveSvc }));
+  app.use('/api', (req, res, next) => dbContext.run({ db: testDb, finance: fin, liveCards: liveSvc }, () => next()), liveCardsRouter);
+
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token' };
+
+  try {
+    // 401 always returns Chinese message
+    const unauth = await fetch(`${base}/api/shortcut/live-card`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'test' });
+    assert.equal(unauth.status, 401);
+    const unauthBody = await unauth.json();
+    assert.ok(unauthBody.message.includes('设备凭证无效'));
+
+    // text/plain shortcut ingest
+    const scRes = await fetch(`${base}/api/shortcut/live-card`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'text/plain' },
+      body: '【丰巢】凭取件码882914至西区2栋门口丰巢智能柜2号柜B区12格取中通包裹。'
+    });
+    assert.equal(scRes.status, 200);
+    const scData = await scRes.json();
+    assert.equal(scData.success, true);
+    assert.equal(scData.card.primary_code, '882914');
+    assert.ok(scData.reminders_title.includes('882914'));
+    assert.ok(scData.reminders_notes.includes('西区2栋门口'));
+    assert.ok(scData.reminders_notes.includes('2号柜B区12格'));
+
+    // GET /widget preserves legacy fields AND appends live_cards + live_deck
+    const wRes = await fetch(`${base}/api/shortcut/widget`, { headers: authHdr });
+    assert.equal(wRes.status, 200);
+    const wData = await wRes.json();
+    assert.equal(wData.success, true);
+    assert.ok(Array.isArray(wData.tasks));
+    assert.ok(Array.isArray(wData.habits));
+    assert.ok(wData.fitness);
+    assert.equal(wData.live_cards.length, 1);
+    assert.equal(wData.live_deck.length, 1);
+
+    // POST /widget-action complete_live_card
+    const actRes = await fetch(`${base}/api/shortcut/widget-action`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'text/plain' },
+      body: `complete_live_card:${scData.card.id}`
+    });
+    assert.equal(actRes.status, 200);
+    const actData = await actRes.json();
+    assert.equal(actData.success, true);
+    assert.equal(actData.card.status, 'completed');
+
+    // Web REST API: medicine plans + live-cards bootstrap
+    const medRes = await fetch(`${base}/api/medicine-plans`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '护肝片', dosage: '2粒', timing_note: '晚饭后', schedule_times: '20:30' })
+    });
+    assert.equal(medRes.status, 200);
+    const bootRes = await fetch(`${base}/api/live-cards`);
+    const bootData = await bootRes.json();
+    assert.equal(bootData.success, true);
+    assert.equal(bootData.medicine_plans.length, 1);
+    assert.equal(bootData.cards.some(c => c.kind === 'medicine' && c.title === '护肝片'), true);
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Hardening 1: universal voucher parser handles any platform, keeps 30d/valid_until expiry, and creates expiry-3d planner reminder', async () => {
+  const meituan = parseLiveCardText('【美团团购】太二酸菜鱼双人套餐券，券码 6291 8832，万象城店可用，有效期至 2027-01-20');
+  assert.equal(meituan.kind, 'ticket');
+  assert.equal(meituan.details.subtype, 'voucher');
+  assert.equal(meituan.primary_code, '62918832');
+  assert.equal(meituan.details.valid_until, '2027-01-20');
+  assert.equal(meituan.details.platform, '美团');
+  assert.equal(meituan.event_time, null);
+  assert.equal(meituan.expires_at, '2027-01-20T23:59:59+08:00');
+  assert.equal(hasPaymentEvidence('【美团团购】太二酸菜鱼双人套餐券，券码 6291 8832，万象城店可用，有效期至 2027-01-20'), false);
+
+  const douyin = parseLiveCardText('抖音团购：星聚会KTV 3小时欢唱代金券，核销码 DY884920，有效期至 2027-01-15');
+  assert.equal(douyin.kind, 'ticket');
+  assert.equal(douyin.details.subtype, 'voucher');
+  assert.equal(douyin.primary_code, 'DY884920');
+  assert.equal(douyin.details.platform, '抖音');
+
+  const xhs = parseLiveCardText('小红书下单：奇境密室逃脱双人票 兑换码 XHS9921 剩余15天');
+  assert.equal(xhs.kind, 'ticket');
+  assert.equal(xhs.details.subtype, 'voucher');
+  assert.equal(xhs.primary_code, 'XHS9921');
+  assert.equal(xhs.details.platform, '小红书');
+  assert.ok(xhs.details.valid_until);
+
+  const klook = parseLiveCardText('Klook Activity Voucher Booking Ref: KLK883920 Valid until 2027-02-01 Sunway Lagoon Ticket');
+  assert.equal(klook.kind, 'ticket');
+  assert.equal(klook.details.subtype, 'voucher');
+  assert.equal(klook.primary_code, 'KLK883920');
+  assert.equal(klook.details.valid_until, '2027-02-01');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const ingested = await svc.ingestInput({ text: '【美团团购】太二酸菜鱼双人套餐券，券码 6291 8832，万象城店可用，有效期至 2027-01-20' });
+  assert.ok(ingested.card.planner_task_id);
+  const remTask = await getSql(testDb, 'SELECT title, date, start_time FROM planner_tasks WHERE id = ?', [ingested.card.planner_task_id]);
+  assert.equal(remTask.date, '2027-01-17'); // valid_until - 3 days!
+  assert.ok(remTask.title.includes('即将到期'));
+
+  // scheduleCard moves linked planner task to chosen date/time
+  const scheduled = await svc.scheduleCard(ingested.card.id, { date: '2027-01-05', time: '18:30' });
+  assert.equal(scheduled.card.details.planned_date, '2027-01-05');
+  const plannedTask = await getSql(testDb, 'SELECT title, date, start_time FROM planner_tasks WHERE id = ?', [ingested.card.planner_task_id]);
+  assert.equal(plannedTask.date, '2027-01-05');
+  assert.equal(plannedTask.start_time, '18:30');
+  assert.ok(plannedTask.title.includes('去用券'));
+
+  await new Promise(resolve => testDb.close(resolve));
+});
+
+test('Hardening 2: true two-way sync (planner -> card, reopenCard, zero-orphan deleteCard)', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, { widgetDb: testDb, liveCards: svc }));
+  app.use('/api', (req, res, next) => dbContext.run({ db: testDb, finance: fin, liveCards: svc }, () => next()), liveCardsRouter, crudRouter);
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token' };
+
+  try {
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const created = await svc.ingestInput({ text: `【铁路12306】${todayStr} G1234次 深圳北23:10开-广州南23:46到，05车12F号，检票口B12。` });
+    const cardId = created.card.id;
+    const taskId = created.card.planner_task_id;
+    assert.ok(taskId);
+
+    // 1. Completing task via widget-action marks live card completed!
+    await fetch(`${base}/api/shortcut/widget-action`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Content-Type': 'text/plain' },
+      body: `toggle_task:${taskId}`
+    });
+    let cardRow = await getSql(testDb, 'SELECT status FROM live_cards WHERE id = ?', [cardId]);
+    assert.equal(cardRow.status, 'completed');
+
+    // 2. Unchecking task via crud /api/planner_tasks restores live card!
+    await fetch(`${base}/api/planner_tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: taskId, done: 0, status: 'pending' })
+    });
+    cardRow = await getSql(testDb, 'SELECT status FROM live_cards WHERE id = ?', [cardId]);
+    assert.equal(cardRow.status, 'active');
+
+    // 3. Complete card then reopen via /api/live-cards/:id/reopen restores planner task too
+    await fetch(`${base}/api/live-cards/${cardId}/complete`, { method: 'POST' });
+    let taskRow = await getSql(testDb, 'SELECT done FROM planner_tasks WHERE id = ?', [taskId]);
+    assert.equal(taskRow.done, 1);
+    await fetch(`${base}/api/live-cards/${cardId}/reopen`, { method: 'POST' });
+    taskRow = await getSql(testDb, 'SELECT done FROM planner_tasks WHERE id = ?', [taskId]);
+    assert.equal(taskRow.done, 0);
+
+    // 4. Deleting live card cascade soft-deletes auto-generated planner_lc_* task (zero orphans!)
+    await fetch(`${base}/api/live-cards/${cardId}`, { method: 'DELETE' });
+    taskRow = await getSql(testDb, 'SELECT deleted_at FROM planner_tasks WHERE id = ?', [taskId]);
+    assert.ok(taskRow.deleted_at);
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Hardening 3: strict 1-to-1 finance matching (no false taxi->train, no double bind) & reverse link', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+  // Taxi expense (category: 出行) must NOT false-match G1234 train card!
+  await fin.save({
+    flow: 'expense',
+    amount: 24,
+    currency: 'CNY',
+    category: '出行',
+    date: todayStr,
+    merchant: '滴滴出行',
+    status: 'confirmed'
+  });
+  const trainRes = await svc.ingestInput({ text: `【铁路12306】${todayStr} G1234次 深圳北23:10开，05车12F号` });
+  assert.equal(trainRes.card.finance_tx_id, '');
+
+  // One Luckin Coffee expense must bind to at most ONE food card
+  const luckinTx = await fin.save({
+    flow: 'expense',
+    amount: 9.9,
+    currency: 'CNY',
+    category: '吃饭',
+    date: todayStr,
+    merchant: '瑞幸咖啡',
+    status: 'confirmed'
+  });
+  const coffee1 = await svc.ingestInput({ text: '瑞幸咖啡 取餐码 T11 生椰拿铁' });
+  const coffee2 = await svc.ingestInput({ text: '瑞幸咖啡 取餐码 T12 美式咖啡' });
+  assert.equal(coffee1.card.finance_tx_id, luckinTx.record.id);
+  assert.equal(coffee2.card.finance_tx_id, '');
+
+  // Reverse link: voucher arrives BEFORE payment, then payment links back to voucher
+  const voucherRes = await svc.ingestInput({ text: '【美团团购】喜茶双杯券，券码 99881122，有效期至 2027-02-10' });
+  assert.equal(voucherRes.card.finance_tx_id, '');
+  const heyteaTx = await fin.save({
+    flow: 'expense',
+    amount: 32,
+    currency: 'CNY',
+    category: '吃饭',
+    date: todayStr,
+    merchant: '喜茶万象城店',
+    status: 'confirmed'
+  });
+  const linked = await svc.linkFinanceTransactionReverse(heyteaTx.record);
+  assert.equal(linked.id, voucherRes.card.id);
+  assert.equal(linked.finance_tx_id, heyteaTx.record.id);
+
+  await new Promise(resolve => testDb.close(resolve));
+});
+
+test('Hardening 4: unified POST /api/shortcut/capture routes pure voucher, combined bill+voucher, and pure bill cleanly', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, { widgetDb: testDb, liveCards: svc }));
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    // Case 1: Pure voucher screenshot (no payment) -> creates card + expiry planner task, ZERO bogus bills!
+    const pureCardRes = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '抖音团购：奈雪的茶双杯套餐券，核销码 DY771234，万达店可用，有效期至 2027-01-25'
+      })
+    });
+    const pureCardData = await pureCardRes.json();
+    assert.equal(pureCardRes.status, 200);
+    assert.equal(pureCardData.mode, 'live_card');
+    assert.equal(pureCardData.card.primary_code, 'DY771234');
+    assert.equal((await fin.transactions()).length, 0);
+
+    // Case 2: Combined receipt (payment amount + voucher code in 1 screen) -> BOTH bill + card + planner in 1 shot!
+    const bothRes = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '【美团团购】太二酸菜鱼双人套餐券，万象城店，券码 62918832，有效期至 2027-01-20，付款成功 ¥128.00'
+      })
+    });
+    const bothData = await bothRes.json();
+    assert.equal(bothRes.status, 200);
+    assert.equal(bothData.mode, 'both');
+    assert.equal(bothData.record.amount_minor, 12800);
+    assert.equal(bothData.card.finance_tx_id, bothData.record.id);
+    assert.ok(bothData.card.planner_task_id);
+
+    // Case 3: Pure payment arrives later -> records bill & reverse-links earlier unlinked voucher!
+    const billOnlyRes = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json', 'Idempotency-Key': 'cap-nyx-1' },
+      body: JSON.stringify({
+        source: 'notification',
+        app: '微信',
+        title: '微信支付',
+        body: '已支付¥29.90 奈雪的茶',
+        received_at: new Date().toISOString()
+      })
+    });
+    const billOnlyData = await billOnlyRes.json();
+    assert.equal(billOnlyRes.status, 200);
+    assert.equal(billOnlyData.mode, 'bill');
+    assert.equal(billOnlyData.linked_live_card.id, pureCardData.card.id);
+    assert.equal(billOnlyData.linked_live_card.finance_tx_id, billOnlyData.record.id);
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Hardening 5: legacy POST /api/shortcut/bill (?async=1 & notification) supports zero-edit 3-way routing and OTP guard', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, { widgetDb: testDb, liveCards: svc }));
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    // 1. Pure voucher OCR via legacy /api/shortcut/bill?async=1 -> synchronous live card + planner task, 0 bills
+    const pureRes = await fetch(`${base}/api/shortcut/bill?async=1`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '抖音团购：奈雪的茶双杯套餐券，核销码 DY992211，万达店可用，有效期至 2027-01-25'
+      })
+    });
+    const pureData = await pureRes.json();
+    assert.equal(pureRes.status, 200);
+    assert.equal(pureData.queued, undefined);
+    assert.equal(pureData.mode, 'live_card');
+    assert.equal(pureData.action, 'live_card');
+    assert.equal(pureData.record, null);
+    assert.equal(pureData.card.primary_code, 'DY992211');
+    assert.ok(pureData.card.planner_task_id);
+    assert.equal((await fin.transactions()).length, 0);
+
+    // 2. Combined payment + pickup OCR via legacy /api/shortcut/bill?async=1 -> bill + linked live card
+    const bothRes = await fetch(`${base}/api/shortcut/bill?async=1`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Idempotency-Key': 'bill-luckin-1' },
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '支付成功\n瑞幸咖啡\n¥19.90\n取餐码 A068 制作中 前方还有3杯\n2026-12-17'
+      })
+    });
+    const bothData = await bothRes.json();
+    assert.equal(bothRes.status, 200);
+    assert.equal(bothData.action, 'recorded');
+    assert.equal(bothData.mode, 'both');
+    assert.equal(bothData.record.amount_minor, 1990);
+    assert.equal(bothData.live_card.primary_code, 'A068');
+    assert.equal(bothData.live_card.finance_tx_id, bothData.record.id);
+    assert.ok(bothData.message.includes('A068'));
+
+    // 3. Pure payment notification via /api/shortcut/bill -> reverse-links earlier DY992211 voucher
+    const payRes = await fetch(`${base}/api/shortcut/bill`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Idempotency-Key': 'bill-nyx-rev-1' },
+      body: JSON.stringify({
+        source: 'notification',
+        app: '微信',
+        title: '微信支付',
+        body: '已支付¥29.90 奈雪的茶',
+        received_at: new Date().toISOString()
+      })
+    });
+    const payData = await payRes.json();
+    assert.equal(payRes.status, 200);
+    assert.equal(payData.action, 'recorded');
+    assert.equal(payData.live_card.id, pureData.card.id);
+    assert.equal(payData.live_card.finance_tx_id, payData.record.id);
+
+    // 4. Non-payment parcel pickup notification via /api/shortcut/bill -> live card only, 0 bills added
+    const txCountBefore = (await fin.transactions()).length;
+    const pickupRes = await fetch(`${base}/api/shortcut/bill`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Idempotency-Key': 'bill-cainiao-1' },
+      body: JSON.stringify({
+        source: 'notification',
+        app: '微信',
+        title: '菜鸟驿站',
+        body: '您的顺丰包裹已到东门菜鸟驿站，取件码 5-2-3018，请尽快领取',
+        received_at: new Date().toISOString()
+      })
+    });
+    const pickupData = await pickupRes.json();
+    assert.equal(pickupRes.status, 200);
+    assert.equal(pickupData.ignored, false);
+    assert.equal(pickupData.mode, 'live_card');
+    assert.equal(pickupData.action, 'live_card');
+    assert.equal(pickupData.record, null);
+    assert.equal(pickupData.card.kind, 'parcel');
+    assert.equal(pickupData.card.primary_code, '5-2-3018');
+    assert.equal((await fin.transactions()).length, txCountBefore);
+
+    // 5. OTP security notification via /api/shortcut/bill -> ignored, 0 bills & 0 cards added
+    const cardsCountBefore = (await svc.listCards()).length;
+    const otpRes = await fetch(`${base}/api/shortcut/bill`, {
+      method: 'POST',
+      headers: { ...authHdr, 'Idempotency-Key': 'bill-otp-1' },
+      body: JSON.stringify({
+        source: 'notification',
+        app: '支付宝',
+        title: '安全校验',
+        body: '支付验证码 654321，金额18.60元，切勿泄露',
+        received_at: new Date().toISOString()
+      })
+    });
+    const otpData = await otpRes.json();
+    assert.equal(otpRes.status, 200);
+    assert.equal(otpData.ignored, true);
+    assert.equal(otpData.record, null);
+    assert.equal(otpData.live_card, undefined);
+    assert.equal((await svc.listCards()).length, cardsCountBefore);
+    assert.equal((await fin.transactions()).length, txCountBefore);
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Hardening 6: deep links, labels, Amap nav & WeChat hash links resolve cleanly for all 12 priority Apps', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  try {
+    const dy = await svc.ingestInput({ text: '抖音团购：星聚会KTV欢唱券，核销码 DY884920，南山万象店可用，有效期至 2027-01-25' });
+    assert.equal(dy.card.deep_link, 'snssdk1128://');
+    assert.equal(dy.card.deep_link_label, '打开抖音');
+    assert.ok(dy.card.nav_link.startsWith('iosamap://poi?'));
+
+    const dp = await svc.ingestInput({ text: '【大众点评】海底捞火锅双人餐，核销码 DP998122，万象天地店可用，有效期至 2027-01-25' });
+    assert.equal(dp.card.deep_link, 'dianping://');
+    assert.equal(dp.card.deep_link_label, '打开大众点评');
+    assert.ok(dp.card.nav_link.startsWith('iosamap://poi?'));
+
+    const mt = await svc.ingestInput({ text: '【美团团购】太二酸菜鱼双人套餐券，券码 6291 8832，万象城店可用，有效期至 2027-01-20' });
+    assert.equal(mt.card.deep_link, 'imeituan://');
+    assert.equal(mt.card.deep_link_label, '打开美团');
+    assert.ok(mt.card.nav_link.startsWith('iosamap://poi?'));
+
+    const tr = await svc.ingestInput({ text: '【铁路12306】2026-12-20 G1234次 深圳北14:10开-广州南14:46到，05车12F号，检票口B12。' });
+    assert.equal(tr.card.deep_link, 'cn.12306://');
+    assert.equal(tr.card.deep_link_label, '打开12306');
+    assert.ok(tr.card.nav_link.startsWith('iosamap://poi?'));
+
+    const xc = await svc.ingestInput({ text: '【携程旅行】东航 MU5102 2026-12-22 上海虹桥T2 09:30起飞 - 北京首都T2 11:45到达，登机口 C22' });
+    assert.equal(xc.card.deep_link, 'CtripWireless://');
+    assert.equal(xc.card.deep_link_label, '打开携程');
+
+    const didi = await svc.ingestInput({ kind: 'ticket', title: '滴滴特惠快车乘车券', primary_code: 'DD5566', source_app: '滴滴' });
+    assert.equal(didi.card.deep_link, 'diditaxi://');
+    assert.equal(didi.card.deep_link_label, '打开滴滴');
+
+    const tb = await svc.ingestInput({ text: '淘宝团购：星巴克两杯兑换券，核销码 TB778899，有效期至 2027-02-01' });
+    assert.equal(tb.card.deep_link, 'taobao://');
+    assert.equal(tb.card.deep_link_label, '打开淘宝');
+
+    const xy = await svc.ingestInput({ text: '【闲鱼】顺丰快递已到西区门口取件点，取件码 9-1-2088' });
+    assert.equal(xy.card.deep_link, 'fleamarket://');
+    assert.equal(xy.card.deep_link_label, '打开闲鱼');
+
+    const xhs = await svc.ingestInput({ text: '小红书下单：精品咖啡体验券，核销码 XHS334455，有效期至 2027-01-30' });
+    assert.equal(xhs.card.deep_link, 'xhsdiscover://');
+    assert.equal(xhs.card.deep_link_label, '打开小红书');
+
+    const gd = await svc.ingestInput({ kind: 'queue', title: '高德打车排队', primary_code: 'GD01', source_app: '高德地图' });
+    assert.equal(gd.card.deep_link, 'iosamap://');
+    assert.equal(gd.card.deep_link_label, '打开高德地图');
+
+    const jd = await svc.ingestInput({ text: '【京东】您的包裹已到达南门快递柜，取件码 667788' });
+    assert.equal(jd.card.deep_link, 'openapp.jdmobile://');
+    assert.equal(jd.card.deep_link_label, '打开京东');
+
+    const pdd = await svc.ingestInput({ text: '【拼多多】您的快递已放东门自提点，取件码 3-4-9901' });
+    assert.equal(pdd.card.deep_link, 'pinduoduo://');
+    assert.equal(pdd.card.deep_link_label, '打开拼多多');
+
+    const savedHash = await svc.saveBrandLink({
+      display_name: '霸王茶姬',
+      target_url: '#小程序://霸王茶姬/abc123',
+      keywords: '霸王茶姬'
+    });
+    assert.equal(savedHash.link_type, 'wechat_miniprogram');
+    const bw = await svc.ingestInput({ text: '霸王茶姬(万达店) 订单制作中，取茶码 A086，前方还有3杯' });
+    assert.equal(bw.card.deep_link, '#小程序://霸王茶姬/abc123');
+    assert.equal(bw.card.deep_link_label, '打开微信小程序');
+  } finally {
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Hardening 7: extended domestic & MY/SG App deep links resolve cleanly (Eleme, Damai, Qunar, Variflight, Luckin, McDonalds, KFC, Hema, Dewu, Hellobike, Shopee, Lazada, Foodpanda, Klook, TNG)', async () => {
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  try {
+    const cases = [
+      [{ text: '大麦演出《周杰伦演唱会》2026-12-25 19:30 奥体中心体育场 1排2座 取票码 DM9988' }, 'damai://', '打开大麦'],
+      [{ text: '【去哪儿旅行】南航 CZ3101 2026-12-26 广州白云T2 08:00起飞 - 北京大兴 11:05到达 登机口 A12' }, 'qunariphone://', '打开去哪儿'],
+      [{ text: '【飞常准】国航 CA1502 2026-12-27 上海浦东T2 10:00起飞 - 北京首都T3 12:15到达 登机口 D08' }, 'variflight://', '打开飞常准'],
+      [{ text: '瑞幸咖啡 取餐码 L092 制作中 前方还有2杯' }, 'luckincoffee://', '打开瑞幸咖啡'],
+      [{ text: '麦当劳(万达店) 取餐码 M108 制作中 前方还有1杯' }, 'mcdonaldscn://', '打开麦当劳'],
+      [{ text: '肯德基 取餐码 K204 制作中' }, 'kfcapp://', '打开肯德基'],
+      [{ text: '得物快递已到北门自提柜 取件码 7-1-4402' }, 'dewuapp://', '打开得物'],
+      [{ text: '【Shopee】您的包裹已到小区自提点 取件码 SHP8891' }, 'shopeemy://', '打开Shopee'],
+      [{ text: '【Lazada】您的快递已送达门卫处 取件码 LZD7721' }, 'lazada://', '打开Lazada'],
+      [{ text: 'Klook团购：新加坡环球影城门票，Voucher Code KLK4455，有效期至 2027-02-01' }, 'klook://', '打开Klook'],
+      [{ kind: 'food', title: '饿了么外卖自提', primary_code: 'EL88', source_app: '饿了么' }, 'eleme://', '打开饿了么'],
+      [{ kind: 'food', title: '盒马鲜生自提单', primary_code: 'HM12', source_app: '盒马' }, 'wdkhema://', '打开盒马'],
+      [{ kind: 'queue', title: '哈啰顺风车行程', primary_code: 'HL01', source_app: '哈啰' }, 'hellobike://', '打开哈啰'],
+      [{ kind: 'food', title: 'Foodpanda 自取订单', primary_code: 'FP32', source_app: 'Foodpanda' }, 'foodpanda://', '打开Foodpanda'],
+      [{ kind: 'ticket', title: 'TNG 电子抵用券', primary_code: 'TNG99', source_app: 'TNG' }, 'tngdwallet://', '打开TNG']
+    ];
+    for (const [payload, expectedLink, expectedLabel] of cases) {
+      const res = await svc.ingestInput(payload);
+      assert.equal(res.card.deep_link, expectedLink);
+      assert.equal(res.card.deep_link_label, expectedLabel);
+    }
+
+    // Unbound mini-program food/milk-tea brand falls back directly to WeChat (weixin://)
+    const heytea = await svc.ingestInput({ text: '喜茶(万象城店) 订单制作中，取茶码 H088，前方还有2杯' });
+    assert.equal(heytea.card.deep_link, 'weixin://');
+    assert.equal(heytea.card.deep_link_label, '打开微信');
+
+    // Medicine card with "解毒" in its name must NOT falsely match 得物
+    const med = await svc.ingestInput({ text: '用药提醒：清热解毒颗粒 1袋 饭后 20:00' });
+    assert.equal(med.card.kind, 'medicine');
+    assert.equal(med.card.deep_link, '');
+  } finally {
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});

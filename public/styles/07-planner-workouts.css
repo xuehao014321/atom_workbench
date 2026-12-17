@@ -1,851 +1,116 @@
-/* =========================================================
-   移动端弹窗与表单排版极致自适应优化 (防止字体挤压、凸出与不协调)
-   ========================================================= */
-.voice-field-item {
-  min-width: 0;
-}
-
-.voice-field-item input,
-.voice-field-item select {
-  min-width: 0;
-  box-sizing: border-box;
-}
-
+.voice-field-item { min-width: 0; }
+.voice-field-item input, .voice-field-item select { min-width: 0; box-sizing: border-box; }
 @media (max-width: 600px) {
-  /* 弹窗遮罩层与内边距 */
-  .voice-modal-backdrop,
-  .settings-backdrop {
-    padding: 12px 10px !important;
-    align-items: center !important;
-    justify-content: center !important;
-    box-sizing: border-box !important;
-  }
-
-  /* 弹窗主体卡片：限制最大宽度且不超出视口 */
-  .voice-modal-sheet,
-  .settings-sheet {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
-    border-radius: 20px !important;
-    padding: 16px 14px 14px !important;
-    max-height: 85vh !important;
-    height: 85vh !important;
-    overflow: hidden !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-
-  .voice-step-view {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 0% !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-  }
-
-  .voice-sheet-body {
-    display: flex !important;
-    flex-direction: column !important;
-    flex: 1 1 0% !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-    margin: 0 !important;
-  }
-
-  #calendarModal .voice-sheet-body {
-    display: block !important;
-    flex: 1 1 auto !important;
-    min-height: 0 !important;
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch !important;
-    touch-action: pan-y !important;
-    overscroll-behavior: contain !important;
-    padding-bottom: 24px !important;
-  }
-
-  .voice-confirm-scroll {
-    flex: 1 1 0% !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    overflow-y: auto !important;
-    -webkit-overflow-scrolling: touch !important;
-    touch-action: pan-y !important;
-    overscroll-behavior: contain !important;
-    padding-bottom: 16px !important;
-  }
-
-  /* 统一输入框与下拉选择框字号 >= 15px，防止 iOS Safari 聚焦时强制放大导致页面错位凸出 */
-  .voice-modal-sheet input,
-  .voice-modal-sheet select,
-  .voice-modal-sheet textarea,
-  .settings-sheet input,
-  .settings-sheet select,
-  .settings-sheet textarea,
-  #taskEditModal input,
-  #taskEditModal select,
-  #taskEditModal textarea {
-    font-size: 15px !important;
-    line-height: 1.4 !important;
-    min-width: 0 !important;
-    box-sizing: border-box !important;
-  }
-
-  /* 移动端两列表单容器自适应 */
-  .voice-field-row {
-    display: flex !important;
-    gap: 8px !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    box-sizing: border-box !important;
-  }
-
-  .voice-field-item {
-    flex: 1 1 0% !important;
-    min-width: 0 !important;
-    box-sizing: border-box !important;
-  }
-
-  .voice-confirm-card {
-    padding: 12px 10px !important;
-    border-radius: 14px !important;
-    margin-bottom: 0 !important;
-    box-sizing: border-box !important;
-    overflow: visible !important;
-    flex-shrink: 0 !important;
-    touch-action: pan-y !important;
-  }
-
-  .voice-sheet-head {
-    gap: 8px !important;
-    margin-bottom: 8px !important;
-    flex-shrink: 0 !important;
-  }
-
-  .voice-sheet-actions {
-    padding-top: 10px !important;
-    margin-top: 6px !important;
-    border-top: 1px solid rgba(85, 69, 55, 0.1) !important;
-    flex-shrink: 0 !important;
-  }
-
-  .voice-title-box h2 {
-    font-size: 1.05rem !important;
-  }
-
-  .voice-del-item-btn {
-    min-height: 32px !important;
-    padding: 4px 10px !important;
-    font-size: 12px !important;
-    white-space: nowrap !important;
-    flex-shrink: 0 !important;
-  }
-
-  .brand-preview {
-    padding: 10px !important;
-  }
+  .voice-modal-backdrop, .settings-backdrop { padding: 12px 10px !important; align-items: center !important; justify-content: center !important; box-sizing: border-box !important; }
+  .voice-modal-sheet, .settings-sheet { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; border-radius: 20px !important; padding: 16px 14px 14px !important; max-height: 85vh !important; height: 85vh !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; }
+  .voice-step-view { display: flex !important; flex-direction: column !important; flex: 1 1 0% !important; min-height: 0 !important; overflow: hidden !important; }
+  .voice-sheet-body { display: flex !important; flex-direction: column !important; flex: 1 1 0% !important; min-height: 0 !important; overflow: hidden !important; margin: 0 !important; }
+  #calendarModal .voice-sheet-body { display: block !important; flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; touch-action: pan-y !important; overscroll-behavior: contain !important; padding-bottom: 24px !important; }
+  .voice-confirm-scroll { flex: 1 1 0% !important; min-height: 0 !important; max-height: none !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; touch-action: pan-y !important; overscroll-behavior: contain !important; padding-bottom: 16px !important; }
+  .voice-modal-sheet input, .voice-modal-sheet select, .voice-modal-sheet textarea, .settings-sheet input, .settings-sheet select, .settings-sheet textarea, #taskEditModal input, #taskEditModal select, #taskEditModal textarea { font-size: 15px !important; line-height: 1.4 !important; min-width: 0 !important; box-sizing: border-box !important; }
+  .voice-field-row { display: flex !important; gap: 8px !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+  .voice-field-item { flex: 1 1 0% !important; min-width: 0 !important; box-sizing: border-box !important; }
+  .voice-confirm-card { padding: 12px 10px !important; border-radius: 14px !important; margin-bottom: 0 !important; box-sizing: border-box !important; overflow: visible !important; flex-shrink: 0 !important; touch-action: pan-y !important; }
+  .voice-sheet-head { gap: 8px !important; margin-bottom: 8px !important; flex-shrink: 0 !important; }
+  .voice-sheet-actions { padding-top: 10px !important; margin-top: 6px !important; border-top: 1px solid rgba(85, 69, 55, 0.1) !important; flex-shrink: 0 !important; }
+  .voice-title-box h2 { font-size: 1.05rem !important; }
+  .voice-del-item-btn { min-height: 32px !important; padding: 4px 10px !important; font-size: 12px !important; white-space: nowrap !important; flex-shrink: 0 !important; }
+  .brand-preview { padding: 10px !important; }
 }
-
-/* ==========================================================================
-   Task Status Lifecycle (Pending / Completed / Skipped with Reason) & Popover
-   ========================================================================== */
-
 @keyframes checkSpringPop {
   0% { transform: scale(0.8); }
   50% { transform: scale(1.18); }
   100% { transform: scale(1); }
 }
-
 @keyframes popoverSpringIn {
-  0% {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+  0% { opacity: 0; transform: translateY(-6px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
-
 @keyframes statusBadgeSlideIn {
-  0% {
-    opacity: 0;
-    transform: translateX(6px) scale(0.92);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-.task-row {
-  display: flex !important;
-  align-items: center;
-  gap: 10px;
-  min-height: 50px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  transition: background 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.22s ease,
-              transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-              opacity 0.25s ease;
-  position: relative;
-}
-
-.task-row:hover {
-  background: rgba(85, 69, 55, 0.045);
-  border-color: rgba(85, 69, 55, 0.08);
-}
-
-.task-row .task-title {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.task-row .check-btn {
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
-              background-color 0.2s ease,
-              border-color 0.2s ease;
-  cursor: pointer;
-}
-
-.task-row .check-btn:active {
-  transform: scale(0.86);
-}
-
-.task-row.done .check-btn.checked {
-  animation: checkSpringPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
-  background: #2e6f56 !important;
-  border-color: #2e6f56 !important;
-  color: #fff !important;
-}
-
-.task-row.done {
-  background: rgba(46, 111, 86, 0.04);
-  border-color: rgba(46, 111, 86, 0.12);
-}
-
-.task-row.skipped {
-  background: rgba(180, 118, 52, 0.05);
-  border-color: rgba(180, 118, 52, 0.15);
-}
-
-.task-row.skipped.skipped-subjective {
-  background: rgba(142, 92, 116, 0.05);
-  border-color: rgba(142, 92, 116, 0.16);
-}
-
-.task-row.skipped .task-title {
-  color: #6e655d;
-}
-
-.task-row.skipped .check-btn.skipped-box {
-  background: rgba(180, 118, 52, 0.14) !important;
-  border-color: rgba(180, 118, 52, 0.4) !important;
-  color: #9a5b13 !important;
-  font-size: 12px;
-}
-
-.task-row.skipped.skipped-subjective .check-btn.skipped-box {
-  background: rgba(142, 92, 116, 0.14) !important;
-  border-color: rgba(142, 92, 116, 0.4) !important;
-  color: #7d435f !important;
-}
-
-.task-status-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
-  animation: statusBadgeSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-  user-select: none;
-}
-
-.task-status-chip:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
-}
-
-.task-status-chip.chip-done {
-  background: rgba(46, 111, 86, 0.12);
-  color: #1f5741;
-  border-color: rgba(46, 111, 86, 0.22);
-}
-
-.task-status-chip.chip-skipped-objective {
-  background: rgba(217, 119, 6, 0.12);
-  color: #9a5206;
-  border-color: rgba(217, 119, 6, 0.26);
-}
-
-.task-status-chip.chip-skipped-subjective {
-  background: rgba(147, 75, 109, 0.12);
-  color: #7a3556;
-  border-color: rgba(147, 75, 109, 0.25);
-}
-
-.task-status-chip.chip-overdue-trigger {
-  background: rgba(190, 58, 44, 0.11);
-  color: #b42e20;
-  border-color: rgba(190, 58, 44, 0.28);
-}
-
-.task-status-chip.chip-overdue-trigger:hover {
-  background: rgba(190, 58, 44, 0.18);
-}
-
-.task-status-chip.chip-quick-skip {
-  background: rgba(85, 69, 55, 0.06);
-  color: #6b5e52;
-  border-color: rgba(85, 69, 55, 0.14);
-  opacity: 0.78;
-}
-
-.task-row:hover .task-status-chip.chip-quick-skip {
-  opacity: 1;
-  background: rgba(85, 69, 55, 0.1);
-}
-
-/* Calendar Pill Status Enhancements */
-.cal-task-pill.is-done {
-  text-decoration: none !important;
-  opacity: 0.85 !important;
-  background: rgba(16, 185, 129, 0.13) !important;
-  border-left-color: #10b981 !important;
-  color: #065f46 !important;
-}
-
-.cal-task-pill.is-done .pill-title-text {
-  text-decoration: line-through;
-  opacity: 0.78;
-}
-
-.cal-task-pill.is-skipped {
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(217, 119, 6, 0.09),
-    rgba(217, 119, 6, 0.09) 5px,
-    rgba(217, 119, 6, 0.15) 5px,
-    rgba(217, 119, 6, 0.15) 10px
-  ) !important;
-  border-left-color: #d97706 !important;
-  color: #78350f !important;
-  opacity: 0.9;
-}
-
-.cal-task-pill.is-skipped-subjective {
-  background: repeating-linear-gradient(
-    -45deg,
-    rgba(147, 75, 109, 0.09),
-    rgba(147, 75, 109, 0.09) 5px,
-    rgba(147, 75, 109, 0.15) 5px,
-    rgba(147, 75, 109, 0.15) 10px
-  ) !important;
-  border-left-color: #934b6d !important;
-  color: #6b2747 !important;
-  opacity: 0.9;
-}
-
-/* Floating Quick-Skip & Postpone Popover */
-.task-skip-popover-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 9500;
-  background: transparent;
-}
-
-.task-skip-popover {
-  position: fixed;
-  z-index: 9501;
-  width: 308px;
-  max-width: calc(100vw - 24px);
-  background: rgba(252, 249, 244, 0.96);
-  backdrop-filter: blur(20px) saturate(160%);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  border: 1px solid rgba(85, 69, 55, 0.16);
-  border-radius: 16px;
-  box-shadow: 0 18px 42px rgba(28, 22, 18, 0.16), 0 4px 12px rgba(28, 22, 18, 0.06);
-  padding: 12px;
-  animation: popoverSpringIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  color: #1f1b18;
-  box-sizing: border-box;
-}
-
-.skip-pop-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid rgba(85, 69, 55, 0.1);
-}
-
-.skip-pop-head strong {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #1f1b18;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.skip-pop-close {
-  border: none;
-  background: rgba(85, 69, 55, 0.08);
-  color: #5c5248;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  font-size: 12px;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.skip-pop-postpone-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 11px;
-  border-radius: 10px;
-  border: 1px solid rgba(46, 111, 86, 0.24);
-  background: rgba(46, 111, 86, 0.08);
-  color: #1f5741;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-bottom: 10px;
-  transition: all 0.16s ease;
-}
-
-.skip-pop-postpone-btn:hover {
-  background: rgba(46, 111, 86, 0.15);
-  transform: translateY(-1px);
-}
-
-.skip-pop-section-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #7c7065;
-  margin: 6px 0 5px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.skip-pop-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-
-.skip-reason-btn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  border: 1px solid rgba(85, 69, 55, 0.13);
-  background: rgba(255, 255, 255, 0.75);
-  color: #2c2621;
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.15s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.skip-reason-btn:hover {
-  transform: translateY(-1px);
-  border-color: rgba(217, 119, 6, 0.45);
-  background: rgba(217, 119, 6, 0.08);
-}
-
-.skip-reason-btn.subjective:hover {
-  border-color: rgba(147, 75, 109, 0.45);
-  background: rgba(147, 75, 109, 0.08);
-}
-
-.skip-reason-btn.active {
-  border-color: #0A0A0C;
-  background: #0A0A0C;
-  color: #fff;
-}
-
-.skip-pop-custom-row {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(85, 69, 55, 0.14);
-}
-
-.skip-pop-custom-input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 9px;
-  border-radius: 8px;
-  border: 1px solid rgba(85, 69, 55, 0.2);
-  font-size: 11.5px;
-  background: #fff;
-  outline: none;
-}
-
-.skip-pop-custom-input:focus {
-  border-color: #0A0A0C;
-}
-
-.skip-pop-custom-save {
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: none;
-  background: #0A0A0C;
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.skip-pop-footer-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.skip-pop-restore-btn {
-  flex: 1;
-  padding: 5px 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(85, 69, 55, 0.2);
-  background: transparent;
-  color: #52483e;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.skip-pop-restore-btn:hover {
-  background: rgba(85, 69, 55, 0.08);
-}
-
-/* ================= 专项运动滑块坞与三页联动组件样式 ================= */
-.workout-dock-panel {
-  margin-bottom: 20px;
-}
-
-.workout-slider-dock {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.workout-slider-card {
-  position: relative;
-  background: var(--card, #fffdfa);
-  border: 1px solid var(--line, #ded5c8);
-  border-radius: 14px;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-shadow: 0 2px 8px rgba(41, 37, 31, 0.04);
-  user-select: none;
-  cursor: grab;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
-}
-
-.workout-slider-card:active {
-  cursor: grabbing;
-}
-
-.workout-slider-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(41, 37, 31, 0.08);
-  border-color: var(--plum, #4d3045);
-}
-
-.workout-card-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.workout-card-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  background: var(--plum-soft, #e8dfe5);
-  flex-shrink: 0;
-}
-
-.workout-card-meta {
-  flex: 1;
-  min-width: 0;
-}
-
-.workout-card-meta strong {
-  display: block;
-  font-size: 14px;
-  color: var(--ink, #29251f);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.workout-card-meta small {
-  display: block;
-  font-size: 11.5px;
-  color: var(--muted, #746d63);
-  margin-top: 1px;
-}
-
-.workout-duration-tag {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: rgba(98, 122, 103, 0.12);
-  color: var(--sage, #627a67);
-  white-space: nowrap;
-}
-
-/* 滑块轨道 (Slide Track) */
-.workout-slide-track {
-  position: relative;
-  height: 36px;
-  background: #f4ede2;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  padding: 3px;
-  box-sizing: border-box;
-  overflow: hidden;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-
-.workout-slide-thumb {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--plum, #4d3045);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: bold;
-  box-shadow: 0 2px 6px rgba(77, 48, 69, 0.35);
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  z-index: 2;
-  transition: transform 0.05s ease-out;
-  cursor: grab;
-}
-
-.workout-slide-thumb:active {
-  cursor: grabbing;
-}
-
-.workout-slide-hint {
-  width: 100%;
-  text-align: center;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #8c7e6c;
-  pointer-events: none;
-  padding-left: 24px;
-}
-
-/* 日程页面上方的紧凑滑块坞 (Planner Workout Dock) */
-.planner-workout-dock {
-  background: rgba(255, 253, 250, 0.95);
-  border: 1px solid var(--line, #ded5c8);
-  border-radius: var(--radius, 16px);
-  padding: 12px 16px;
-  margin-bottom: 16px;
-  box-shadow: 0 2px 8px rgba(41, 37, 31, 0.04);
-}
-
-.planner-dock-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-
-.planner-dock-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink, #29251f);
-}
-
-.planner-dock-hint {
-  font-size: 11.5px;
-  color: var(--muted, #746d63);
-}
-
-.planner-workout-slider-row {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-}
-
-.planner-workout-chip {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #fbf8f3;
-  border: 1px solid var(--line, #ded5c8);
-  border-radius: 12px;
-  padding: 6px 12px;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: grab;
-  user-select: none;
-  transition: background 0.15s, border-color 0.15s, transform 0.15s;
-}
-
-.planner-workout-chip:hover {
-  background: var(--plum-soft, #e8dfe5);
-  border-color: rgba(77, 48, 69, 0.3);
-  transform: translateY(-1px);
-}
-
-.planner-workout-chip:active {
-  cursor: grabbing;
-}
-
-.planner-chip-action {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--plum, #4d3045);
-  background: rgba(77, 48, 69, 0.1);
-  padding: 2px 6px;
-  border-radius: 99px;
-  margin-left: 2px;
-}
-
-/* 拖拽放置高亮样式 (Calendar Drop Highlight) */
-.cal-cell.cal-drop-hover {
-  outline: 2px dashed var(--plum, #4d3045) !important;
-  background: rgba(77, 48, 69, 0.08) !important;
-}
-
-/* 本周运动日程看板 (Weekly Board) */
-.workout-week-board {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 8px;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px dashed rgba(116, 109, 99, 0.18);
-}
-
-.workout-week-day-col {
-  background: #fcf9f4;
-  border: 1px solid rgba(222, 213, 200, 0.8);
-  border-radius: 12px;
-  padding: 8px 6px;
-  min-height: 90px;
-  display: flex;
-  flex-direction: column;
-}
-
-.workout-week-day-col.is-today {
-  border-color: var(--plum, #4d3045);
-  background: rgba(232, 223, 229, 0.25);
-}
-
-.workout-day-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--muted, #746d63);
-  text-align: center;
-  margin-bottom: 6px;
-}
-
-.workout-day-items {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-}
-
-.workout-day-item-tag {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: #fff;
-  border: 1px solid var(--line, #ded5c8);
-  color: var(--ink, #29251f);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px;
-}
-
-.workout-day-item-tag.done {
-  background: rgba(98, 122, 103, 0.15);
-  border-color: rgba(98, 122, 103, 0.4);
-  color: #2e4733;
-}
-
-.task-note-flag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 5px;
-  font-size: 11px;
-  line-height: 1;
-  opacity: 0.78;
-  vertical-align: middle;
-  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
-}
-
-.task-title:hover .task-note-flag {
-  opacity: 1;
-  transform: scale(1.18) rotate(-6deg);
-}
-
-.pill-note-flag {
-  margin-left: 3px;
-  font-size: 9.5px;
-  opacity: 0.75;
-  flex-shrink: 0;
-}
-
+  0% { opacity: 0; transform: translateX(6px) scale(0.92); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+.task-row { display: flex !important; align-items: center; gap: 10px; min-height: 50px; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; transition: background 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease; position: relative; }
+.task-row:hover { background: rgba(85, 69, 55, 0.045); border-color: rgba(85, 69, 55, 0.08); }
+.task-row .task-title { flex: 1 1 auto; min-width: 0; }
+.task-row .check-btn { transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease; cursor: pointer; }
+.task-row .check-btn:active { transform: scale(0.86); }
+.task-row.done .check-btn.checked { animation: checkSpringPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); background: #2e6f56 !important; border-color: #2e6f56 !important; color: #fff !important; }
+.task-row.done { background: rgba(46, 111, 86, 0.04); border-color: rgba(46, 111, 86, 0.12); }
+.task-row.skipped { background: rgba(180, 118, 52, 0.05); border-color: rgba(180, 118, 52, 0.15); }
+.task-row.skipped.skipped-subjective { background: rgba(142, 92, 116, 0.05); border-color: rgba(142, 92, 116, 0.16); }
+.task-row.skipped .task-title { color: #6e655d; }
+.task-row.skipped .check-btn.skipped-box { background: rgba(180, 118, 52, 0.14) !important; border-color: rgba(180, 118, 52, 0.4) !important; color: #9a5b13 !important; font-size: 12px; }
+.task-row.skipped.skipped-subjective .check-btn.skipped-box { background: rgba(142, 92, 116, 0.14) !important; border-color: rgba(142, 92, 116, 0.4) !important; color: #7d435f !important; }
+.task-status-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.3; white-space: nowrap; cursor: pointer; border: 1px solid transparent; transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1); animation: statusBadgeSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1); user-select: none; }
+.task-status-chip:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06); }
+.task-status-chip.chip-done { background: rgba(46, 111, 86, 0.12); color: #1f5741; border-color: rgba(46, 111, 86, 0.22); }
+.task-status-chip.chip-skipped-objective { background: rgba(217, 119, 6, 0.12); color: #9a5206; border-color: rgba(217, 119, 6, 0.26); }
+.task-status-chip.chip-skipped-subjective { background: rgba(147, 75, 109, 0.12); color: #7a3556; border-color: rgba(147, 75, 109, 0.25); }
+.task-status-chip.chip-overdue-trigger { background: rgba(190, 58, 44, 0.11); color: #b42e20; border-color: rgba(190, 58, 44, 0.28); }
+.task-status-chip.chip-overdue-trigger:hover { background: rgba(190, 58, 44, 0.18); }
+.task-status-chip.chip-quick-skip { background: rgba(85, 69, 55, 0.06); color: #6b5e52; border-color: rgba(85, 69, 55, 0.14); opacity: 0.78; }
+.task-row:hover .task-status-chip.chip-quick-skip { opacity: 1; background: rgba(85, 69, 55, 0.1); }
+.cal-task-pill.is-done { text-decoration: none !important; opacity: 0.85 !important; background: rgba(16, 185, 129, 0.13) !important; border-left-color: #10b981 !important; color: #065f46 !important; }
+.cal-task-pill.is-done .pill-title-text { text-decoration: line-through; opacity: 0.78; }
+.cal-task-pill.is-skipped { background: repeating-linear-gradient( -45deg, rgba(217, 119, 6, 0.09), rgba(217, 119, 6, 0.09) 5px, rgba(217, 119, 6, 0.15) 5px, rgba(217, 119, 6, 0.15) 10px ) !important; border-left-color: #d97706 !important; color: #78350f !important; opacity: 0.9; }
+.cal-task-pill.is-skipped-subjective { background: repeating-linear-gradient( -45deg, rgba(147, 75, 109, 0.09), rgba(147, 75, 109, 0.09) 5px, rgba(147, 75, 109, 0.15) 5px, rgba(147, 75, 109, 0.15) 10px ) !important; border-left-color: #934b6d !important; color: #6b2747 !important; opacity: 0.9; }
+.task-skip-popover-backdrop { position: fixed; inset: 0; z-index: 9500; background: transparent; }
+.task-skip-popover { position: fixed; z-index: 9501; width: 308px; max-width: calc(100vw - 24px); background: rgba(252, 249, 244, 0.96); backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); border: 1px solid rgba(85, 69, 55, 0.16); border-radius: 16px; box-shadow: 0 18px 42px rgba(28, 22, 18, 0.16), 0 4px 12px rgba(28, 22, 18, 0.06); padding: 12px; animation: popoverSpringIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); color: #1f1b18; box-sizing: border-box; }
+.skip-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid rgba(85, 69, 55, 0.1); }
+.skip-pop-head strong { font-size: 12.5px; font-weight: 700; color: #1f1b18; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skip-pop-close { border: none; background: rgba(85, 69, 55, 0.08); color: #5c5248; width: 22px; height: 22px; border-radius: 50%; font-size: 12px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+.skip-pop-postpone-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 8px 11px; border-radius: 10px; border: 1px solid rgba(46, 111, 86, 0.24); background: rgba(46, 111, 86, 0.08); color: #1f5741; font-size: 12.5px; font-weight: 600; cursor: pointer; margin-bottom: 10px; transition: all 0.16s ease; }
+.skip-pop-postpone-btn:hover { background: rgba(46, 111, 86, 0.15); transform: translateY(-1px); }
+.skip-pop-section-label { font-size: 10.5px; font-weight: 700; color: #7c7065; margin: 6px 0 5px; display: flex; align-items: center; gap: 4px; }
+.skip-pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+.skip-reason-btn { display: flex; align-items: center; gap: 5px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(85, 69, 55, 0.13); background: rgba(255, 255, 255, 0.75); color: #2c2621; font-size: 11.5px; font-weight: 500; cursor: pointer; text-align: left; transition: all 0.15s cubic-bezier(0.22, 1, 0.36, 1); }
+.skip-reason-btn:hover { transform: translateY(-1px); border-color: rgba(217, 119, 6, 0.45); background: rgba(217, 119, 6, 0.08); }
+.skip-reason-btn.subjective:hover { border-color: rgba(147, 75, 109, 0.45); background: rgba(147, 75, 109, 0.08); }
+.skip-reason-btn.active { border-color: #0A0A0C; background: #0A0A0C; color: #fff; }
+.skip-pop-custom-row { display: flex; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed rgba(85, 69, 55, 0.14); }
+.skip-pop-custom-input { flex: 1; min-width: 0; padding: 5px 9px; border-radius: 8px; border: 1px solid rgba(85, 69, 55, 0.2); font-size: 11.5px; background: #fff; outline: none; }
+.skip-pop-custom-input:focus { border-color: #0A0A0C; }
+.skip-pop-custom-save { padding: 5px 10px; border-radius: 8px; border: none; background: #0A0A0C; color: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.skip-pop-footer-actions { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.skip-pop-restore-btn { flex: 1; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(85, 69, 55, 0.2); background: transparent; color: #52483e; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.skip-pop-restore-btn:hover { background: rgba(85, 69, 55, 0.08); }
+.workout-dock-panel { margin-bottom: 20px; }
+.workout-slider-dock { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.workout-slider-card { position: relative; background: var(--card, #fffdfa); border: 1px solid var(--line, #ded5c8); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 2px 8px rgba(41, 37, 31, 0.04); user-select: none; cursor: grab; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
+.workout-slider-card:active { cursor: grabbing; }
+.workout-slider-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(41, 37, 31, 0.08); border-color: var(--plum, #4d3045); }
+.workout-card-top { display: flex; align-items: center; gap: 10px; }
+.workout-card-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; background: var(--plum-soft, #e8dfe5); flex-shrink: 0; }
+.workout-card-meta { flex: 1; min-width: 0; }
+.workout-card-meta strong { display: block; font-size: 14px; color: var(--ink, #29251f); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workout-card-meta small { display: block; font-size: 11.5px; color: var(--muted, #746d63); margin-top: 1px; }
+.workout-duration-tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: rgba(98, 122, 103, 0.12); color: var(--sage, #627a67); white-space: nowrap; }
+.workout-slide-track { position: relative; height: 36px; background: #f4ede2; border-radius: 999px; display: flex; align-items: center; padding: 3px; box-sizing: border-box; overflow: hidden; cursor: pointer; touch-action: pan-y; }
+.workout-slide-thumb { width: 30px; height: 30px; border-radius: 50%; background: var(--plum, #4d3045); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; box-shadow: 0 2px 6px rgba(77, 48, 69, 0.35); position: absolute; left: 3px; top: 3px; z-index: 2; transition: transform 0.05s ease-out; cursor: grab; }
+.workout-slide-thumb:active { cursor: grabbing; }
+.workout-slide-hint { width: 100%; text-align: center; font-size: 11.5px; font-weight: 600; color: #8c7e6c; pointer-events: none; padding-left: 24px; }
+.planner-workout-dock { background: rgba(255, 253, 250, 0.95); border: 1px solid var(--line, #ded5c8); border-radius: var(--radius, 16px); padding: 12px 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(41, 37, 31, 0.04); }
+.planner-dock-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.planner-dock-title { font-size: 13px; font-weight: 700; color: var(--ink, #29251f); }
+.planner-dock-hint { font-size: 11.5px; color: var(--muted, #746d63); }
+.planner-workout-slider-row { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.planner-workout-chip { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; background: #fbf8f3; border: 1px solid var(--line, #ded5c8); border-radius: 12px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: grab; user-select: none; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+.planner-workout-chip:hover { background: var(--plum-soft, #e8dfe5); border-color: rgba(77, 48, 69, 0.3); transform: translateY(-1px); }
+.planner-workout-chip:active { cursor: grabbing; }
+.planner-chip-action { font-size: 11px; font-weight: 500; color: var(--plum, #4d3045); background: rgba(77, 48, 69, 0.1); padding: 2px 6px; border-radius: 99px; margin-left: 2px; }
+.cal-cell.cal-drop-hover { outline: 2px dashed var(--plum, #4d3045) !important; background: rgba(77, 48, 69, 0.08) !important; }
+.workout-week-board { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed rgba(116, 109, 99, 0.18); }
+.workout-week-day-col { background: #fcf9f4; border: 1px solid rgba(222, 213, 200, 0.8); border-radius: 12px; padding: 8px 6px; min-height: 90px; display: flex; flex-direction: column; }
+.workout-week-day-col.is-today { border-color: var(--plum, #4d3045); background: rgba(232, 223, 229, 0.25); }
+.workout-day-title { font-size: 11.5px; font-weight: 700; color: var(--muted, #746d63); text-align: center; margin-bottom: 6px; }
+.workout-day-items { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.workout-day-item-tag { font-size: 11px; font-weight: 600; padding: 3px 6px; border-radius: 6px; background: #fff; border: 1px solid var(--line, #ded5c8); color: var(--ink, #29251f); display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+.workout-day-item-tag.done { background: rgba(98, 122, 103, 0.15); border-color: rgba(98, 122, 103, 0.4); color: #2e4733; }
+.task-note-flag { display: inline-flex; align-items: center; justify-content: center; margin-left: 5px; font-size: 11px; line-height: 1; opacity: 0.78; vertical-align: middle; transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease; }
+.task-title:hover .task-note-flag { opacity: 1; transform: scale(1.18) rotate(-6deg); }
+.pill-note-flag { margin-left: 3px; font-size: 9.5px; opacity: 0.75; flex-shrink: 0; }
 @media (max-width: 768px) {
-  .workout-slider-dock {
-    grid-template-columns: 1fr;
-  }
-  .workout-week-board {
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-  }
+  .workout-slider-dock { grid-template-columns: 1fr; }
+  .workout-week-board { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
 }
-

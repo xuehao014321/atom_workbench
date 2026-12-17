@@ -100,6 +100,7 @@ jobs:
           fi
           echo "🔎 校验主 App URL Scheme 与小组件 NSExtension 声明..."
           /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes:0:CFBundleURLSchemes:0" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$APP_PATH/PlugIns/AtomicLifeWidget.appex/Info.plist"
           mkdir -p dist/Payload
           cp -R "$APP_PATH" dist/Payload/

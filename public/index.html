@@ -4,12 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>日常集 · ATOM LAB</title>
-  <link rel="stylesheet" href="/style.css?v=63">
-  <link rel="stylesheet" href="/finance.css?v=6">
+  <link rel="stylesheet" href="/style.css?v=65">
+  <link rel="stylesheet" href="/finance.css?v=7">
   <link rel="stylesheet" href="/auth.css?v=3">
   <link rel="stylesheet" href="/calorie-scanner.css?v=62">
   <link rel="stylesheet" href="/weekly-review.css?v=1">
-  <link rel="stylesheet" href="/ios-themes.css?v=15">
+  <link rel="stylesheet" href="/live-cards.css?v=4">
+  <link rel="stylesheet" href="/ios-themes.css?v=17">
   <script>
     (function(){try{var m=localStorage.getItem('atom_theme_mode');var id=localStorage.getItem('atom_theme_id');var pair=localStorage.getItem('atom_theme_pair')==='silver'?'silver':'kitty';var d=new Date(),mins=d.getHours()*60+d.getMinutes();var eve=(mins>=1110||mins<390);var auto=pair==='silver'?(eve?'silver-dark':'silver'):(eve?'midnight':'kitty');var valid=(id==='kitty'||id==='silver'||id==='silver-dark'||id==='midnight');var t=(m==='manual'&&valid)?id:auto;document.documentElement.setAttribute('data-atom-theme',t);document.documentElement.setAttribute('data-atom-dark',(t==='midnight'||t==='silver-dark')?'1':'0');}catch(e){document.documentElement.setAttribute('data-atom-theme','kitty');}})();
   </script>
@@ -47,6 +48,7 @@
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01"/></symbol>
     <symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 22c4 0 7-3 7-7 0-3-2-6-5-9 0 3-2 4-3 5 0-3-1-6-3-9 0 5-3 7-3 12 0 5 3 8 7 8z"/></symbol>
     <symbol id="i-media" viewBox="0 0 24 24"><path d="M4 4h7v16H4zM13 4h7v7h-7zM13 13h7v7h-7z"/><path d="m7 8 2 2-2 2z"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="6"/><circle cx="9" cy="12" r="2"/><path d="M14 10h3M14 14h2"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -78,6 +80,7 @@
       <nav aria-label="主导航" class="side-nav">
         <button class="nav-item active" data-nav="dashboard"><svg><use href="#i-home"/></svg><span>今日总览</span></button>
         <div class="nav-label">生活模块</div>
+        <button class="nav-item" data-nav="live"><svg><use href="#i-live"/></svg><span>实时动态</span><em class="nav-live-badge" id="navLiveBadge" hidden>0</em></button>
         <button class="nav-item" data-nav="money"><svg><use href="#i-wallet"/></svg><span>记账理财</span></button>
         <button class="nav-item" data-nav="habits"><svg><use href="#i-habit"/></svg><span>习惯健康</span></button>
         <button class="nav-item" data-nav="fitness"><svg><use href="#i-fitness"/></svg><span>减脂健身</span></button>
@@ -130,6 +133,7 @@
           <article class="panel stat-card"><div class="stat-icon terracotta"><svg><use href="#i-wallet"/></svg></div><div><div class="stat-head-flex"><span>本月支出</span><div class="currency-pills" id="dashboardCurrencyPills"><button type="button" class="pill-btn" data-currency="CNY">CNY</button><button type="button" class="pill-btn" data-currency="SGD">SGD</button><button type="button" class="pill-btn" data-currency="MYR">MYR</button></div></div><strong id="monthExpense">¥0</strong><small id="budgetHint">预算余量充足</small></div></article>
           <article class="panel stat-card"><div class="stat-icon sage"><svg><use href="#i-habit"/></svg></div><div><span>今日习惯</span><strong id="habitProgress">0 / 5</strong><small id="habitHint">从一件小事开始</small></div></article>
           <article class="panel stat-card"><div class="stat-icon plum"><svg><use href="#i-calendar"/></svg></div><div><span>今日待办</span><strong id="taskProgress">0 件</strong><small id="taskHint">节奏刚刚好</small></div></article>
+          <article class="panel span-3 live-dash-card" id="dashboardLiveCard"></article>
           <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">今日节奏</p><h2>待办清单</h2></div><button class="text-btn" data-nav="planner">查看全部</button></div><div class="clean-list" id="dashboardTasks"></div></article>
           <article class="panel habit-panel"><div class="panel-head"><div><p class="eyebrow">连续发生</p><h2>习惯打卡</h2></div><button class="text-btn" data-nav="habits">管理</button></div><div class="habit-stack" id="dashboardHabits"></div></article>
           <article class="panel span-3 ai-brief-card" id="dashboardAiBriefCard"><div class="panel-head"><div><p class="eyebrow">AI 每日简报</p><h2 class="ai-brief-heading">🤖 昨日 AI 简报 <span class="ai-brief-date-badge" id="aiBriefDateBadge">等待同步</span></h2></div><button class="text-btn" data-nav="planner">查看日程</button></div><div class="ai-brief-list" id="dashboardAiBriefList"></div></article>
@@ -151,6 +155,10 @@
           <article class="panel span-2"><div class="panel-head"><div><p class="eyebrow">生活脉络</p><h2>最近记录</h2></div><button class="text-btn" data-nav="archive">进入档案</button></div><div class="timeline" id="recentRecords"></div></article>
           <article class="panel insight-card"><p class="eyebrow">轻提醒</p><blockquote id="insightText">规律不是把每天塞满，而是知道什么值得留下。</blockquote><span>根据你的记录生成</span></article>
         </div>
+      </section>
+
+      <section class="view" data-title="实时动态" id="view-live">
+        <div id="liveCardsWorkbench"></div>
       </section>
 
       <section class="view" data-title="记账理财" id="view-money">
@@ -398,6 +406,7 @@
                   <label class="field" style="flex:1.2;"><span>公历日期 (可含年份)</span><input name="date" id="annivSolarDate" type="date"></input></label>
                   <label class="field" style="flex:1;"><span>分类</span><select name="type" id="annivSolarType"><option value="birthday">🎂 生日</option><option value="anniversary">💍 纪念日</option><option value="holiday">🎈 特殊节日</option></select></label>
                 </div>
+                <div id="annivSolarPreview" class="anniv-date-preview" style="display:none;"></div>
               </div>
 
               <!-- 农历字段组 -->
@@ -433,8 +442,74 @@
                     <span>闰月</span>
                   </label>
                 </div>
-                <div id="annivLunarPreview" style="font-size:12px; color:#b45309; margin-top:6px; font-weight:600; display:flex; align-items:center; gap:4px;">
+                <div id="annivLunarPreview" class="anniv-date-preview">
                   <span>✨ 对应今年公历推算中...</span>
+                </div>
+              </div>
+
+              <!-- 属相 + 大概年龄反推年份小助手（公历/农历生日通用） -->
+              <div id="annivZodiacAssistant" class="zodiac-assistant-wrap">
+                <button type="button" id="btnToggleZodiacHelper" class="zodiac-helper-toggle" aria-expanded="false">
+                  <span class="zodiac-toggle-left">
+                    <span class="zodiac-toggle-icon">🔮</span>
+                    <span>忘年份了？按属相 + 大概年龄推算</span>
+                  </span>
+                  <span class="zodiac-toggle-right">
+                    <span id="zodiacHelperPickedTag" class="zodiac-picked-tag" hidden></span>
+                    <span id="zodiacHelperChevron" class="zodiac-chevron">▾</span>
+                  </span>
+                </button>
+                <div id="annivZodiacPanel" class="zodiac-helper-panel" hidden>
+                  <div class="zodiac-step-block">
+                    <div class="zodiac-step-head">
+                      <span>1. 选择属相</span>
+                      <span class="zodiac-step-tip">按农历年（春节分界）校对</span>
+                    </div>
+                    <div id="zodiacAnimalGrid" class="zodiac-animal-grid">
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="鼠"><span class="z-emoji">🐭</span><span class="z-name">鼠</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="牛"><span class="z-emoji">🐮</span><span class="z-name">牛</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="虎"><span class="z-emoji">🐯</span><span class="z-name">虎</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="兔"><span class="z-emoji">🐰</span><span class="z-name">兔</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="龙"><span class="z-emoji">🐲</span><span class="z-name">龙</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="蛇"><span class="z-emoji">🐍</span><span class="z-name">蛇</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="马"><span class="z-emoji">🐴</span><span class="z-name">马</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="羊"><span class="z-emoji">🐑</span><span class="z-name">羊</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="猴"><span class="z-emoji">🐵</span><span class="z-name">猴</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="鸡"><span class="z-emoji">🐔</span><span class="z-name">鸡</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="狗"><span class="z-emoji">🐶</span><span class="z-name">狗</span></button>
+                      <button type="button" class="zodiac-animal-btn" data-zodiac="猪"><span class="z-emoji">🐷</span><span class="z-name">猪</span></button>
+                    </div>
+                  </div>
+                  <div class="zodiac-step-block">
+                    <div class="zodiac-step-head">
+                      <span>2. 大概年龄（周岁参考）</span>
+                      <button type="button" id="btnZodiacCustomRange" class="zodiac-custom-toggle">自定义区间</button>
+                    </div>
+                    <div id="zodiacDecadeGrid" class="zodiac-decade-grid">
+                      <button type="button" class="zodiac-decade-btn" data-min="10" data-max="19">10多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="20" data-max="29">20多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="30" data-max="39">30多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="40" data-max="49">40多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="50" data-max="59">50多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="60" data-max="69">60多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="70" data-max="79">70多岁</button>
+                      <button type="button" class="zodiac-decade-btn" data-min="80" data-max="89">80多岁</button>
+                    </div>
+                    <div id="zodiacCustomRangeRow" class="zodiac-custom-range" hidden>
+                      <input type="number" id="zodiacAgeMin" min="0" max="120" placeholder="最小岁数 如 40">
+                      <span class="zodiac-range-sep">~</span>
+                      <input type="number" id="zodiacAgeMax" min="0" max="120" placeholder="最大岁数 如 49">
+                      <span class="zodiac-range-unit">岁</span>
+                    </div>
+                  </div>
+                  <div class="zodiac-step-block">
+                    <div class="zodiac-step-head">
+                      <span>3. 点选候选出生年份</span>
+                    </div>
+                    <div id="zodiacCandidatesBox" class="zodiac-candidates-box">
+                      <div class="zodiac-empty-tip">先点选属相和大概年龄段，马上帮你列出候选年份</div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -560,7 +635,7 @@
                   <span id="annivCountBadge" style="font-size:0.75rem; background:rgba(217,119,6,0.12); color:#b45309; padding:3px 10px; border-radius:12px; font-weight:600;">共 0 个重要日子</span>
                 </div>
               </div>
-              <div id="annivListContainer" class="anniv-grid-container" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; margin-top:10px;">
+              <div id="annivListContainer" class="anniv-grid-container">
                 <!-- 动态渲染卡片列表 -->
               </div>
             </article>
@@ -1002,20 +1077,21 @@
     </section>
   </div>
 
-  <script src="/auth.js?v=3"></script>
-  <script src="/lunar.js?v=2"></script>
+  <script src="/auth.js?v=4"></script>
+  <script src="/lunar.js?v=3"></script>
   <script src="/planner-recurrence.js?v=2"></script>
-  <script src="/finance.js?v=14"></script>
-  <script src="/calorie-scanner.js?v=73"></script>
-  <script src="/weekly-review.js?v=1"></script>
-  <script src="/js/db-adapter.js?v=1"></script>
+  <script src="/finance.js?v=20"></script>
+  <script src="/calorie-scanner.js?v=74"></script>
+  <script src="/weekly-review.js?v=2"></script>
+  <script src="/live-cards.js?v=6"></script>
+  <script src="/js/db-adapter.js?v=2"></script>
   <script src="/js/i18n.js?v=1"></script>
-  <script src="/js/workout-dock.js?v=1"></script>
-  <script src="/js/anniversaries.js?v=1"></script>
-  <script src="/js/voice-assistant.js?v=2"></script>
-  <script src="/js/notifications.js?v=1"></script>
-  <script src="/js/trash-modal.js?v=1"></script>
-  <script src="/app.js?v=80"></script>
-  <script src="/ios-theme-switcher.js?v=8"></script>
+  <script src="/js/workout-dock.js?v=2"></script>
+  <script src="/js/anniversaries.js?v=3"></script>
+  <script src="/js/voice-assistant.js?v=3"></script>
+  <script src="/js/notifications.js?v=2"></script>
+  <script src="/js/trash-modal.js?v=2"></script>
+  <script src="/app.js?v=83"></script>
+  <script src="/ios-theme-switcher.js?v=10"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ const router = express.Router();
 const https = require('https');
 const { db } = require('../config/db');
 const finance = require('../services/finance-store');
+const LunarCalendar = require('../services/lunar');
 
 // ---- Voice Recognition & DeepSeek LLM Parser ---- //
 function getDeepSeekConfig() {
@@ -90,12 +91,20 @@ const VOICE_SYSTEM_PROMPT = `你是一个智能个人助理。你的任务是将
   ],
   "anniversaries": [
     {
-      "title": "事件全称，如：妈妈生日、结婚纪念日",
-      "name": "对象或人物，如：妈妈",
-      "date": "MM-DD 或 YYYY-MM-DD",
+      "title": "事件全称，如：妈妈生日、二舅生日、结婚纪念日",
+      "name": "对象或人物，如：妈妈、二舅",
+      "date": "MM-DD 或 YYYY-MM-DD（农历写对应的农历月日，如 05-08 或 1987-05-08）",
       "type": "birthday" | "anniversary" | "holiday",
+      "is_lunar": 0 或 1（明确提到农历/阴历/正月/腊月/初几/廿几时为1，否则为0）,
+      "lunar_month": 0 或 1到12的整数（农历月份）,
+      "lunar_day": 0 或 1到30的整数（农历日期）,
+      "is_leap": 0 或 1（是否闰月）,
+      "zodiac": "" 或 "鼠|牛|虎|兔|龙|蛇|马|羊|猴|鸡|狗|猪",
+      "age_min": null 或 整数（如“40多岁”填40，“五十几岁”填50，“42岁”填42）,
+      "age_max": null 或 整数（如“40多岁”填49，“五十几岁”填59，“42岁”填42）,
       "remind_days": 提前提醒天数的整数，例如0、1、3、7,
-      "blessing": "祝福备忘或礼物计划"
+      "blessing": "祝福备忘或礼物计划",
+      "source_text": "对应这句话原文"
     }
   ]
 }
@@ -144,8 +153,9 @@ const VOICE_SYSTEM_PROMPT = `你是一个智能个人助理。你的任务是将
    - 低：含“有空再做、不急、随便、暂缓”
    - 中：其他常规事项
 7. 金额必须为纯数字（Float/Int）。生日/纪念日若是月日请规范为 MM-DD（若含年份如1998年写为 YYYY-MM-DD）。
-8. 若输入未提及某一类，对应数组输出为 []。
-9. 必须输出合法可解析的纯 JSON，不要带有 Markdown 语法或包裹符号。`;
+8. 【农历生日与属相年龄反推】：如果用户提到农历/阴历生日（如“农历五月初八”），请设置 is_lunar=1 与 lunar_month/lunar_day；若未说具体年份但说了属相或大概年龄（如“40多岁属兔”、“五十多岁属猴”），请提取 zodiac、age_min、age_max，系统会按参考日期精准推算出生年份。
+9. 若输入未提及某一类，对应数组输出为 []。
+10. 必须输出合法可解析的纯 JSON，不要带有 Markdown 语法或包裹符号。`;
 
 function callDeepSeek(prompt, userText) {
     return new Promise((resolve, reject) => {
@@ -306,6 +316,89 @@ function normalizeParsedData(parsed, sourceText = '', reference = recurrence.tod
             // Apply only this task's source clause; a global summary can contaminate other tasks.
             const clause = task.source_text || (parsed.planner_tasks.length === 1 ? sourceText : '') || `${task.title || ''} ${task.detail || ''} ${task.note || ''}`;
             Object.assign(task, recurrence.normalize(task, { today: todayStr, text: clause }));
+        });
+    }
+
+    if (Array.isArray(parsed.anniversaries)) {
+        const pad = n => String(n).padStart(2, '0');
+        parsed.anniversaries.forEach(item => {
+            if (!item || typeof item !== 'object') return;
+            item.type = ['birthday', 'anniversary', 'holiday'].includes(item.type) ? item.type : 'birthday';
+            const clause = item.source_text || (parsed.anniversaries.length === 1 ? sourceText : '') || `${item.title || ''} ${item.blessing || ''}`;
+            const nlp = LunarCalendar.parseZodiacAgeFromText(clause);
+
+            item.is_lunar = (Number(item.is_lunar) === 1 || nlp.isLunar) ? 1 : 0;
+            item.is_leap = item.is_lunar && (Number(item.is_leap) === 1 || nlp.isLeap === 1) ? 1 : 0;
+
+            let year = null;
+            let month = 0;
+            let day = 0;
+            const rawDate = String(item.date || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+                const parts = rawDate.split('-').map(Number);
+                year = parts[0];
+                month = parts[1];
+                day = parts[2];
+            } else if (/^\d{1,2}-\d{1,2}$/.test(rawDate)) {
+                const parts = rawDate.split('-').map(Number);
+                month = parts[0];
+                day = parts[1];
+            }
+
+            if (item.is_lunar) {
+                const lm = Number(item.lunar_month) || nlp.lunarMonth || month || 0;
+                const ld = Number(item.lunar_day) || nlp.lunarDay || day || 0;
+                item.lunar_month = lm >= 1 && lm <= 12 ? lm : 0;
+                item.lunar_day = ld >= 1 && ld <= 30 ? ld : 0;
+                if (item.lunar_month) month = item.lunar_month;
+                if (item.lunar_day) day = item.lunar_day;
+            } else {
+                item.lunar_month = 0;
+                item.lunar_day = 0;
+            }
+
+            const rawZodiac = item.zodiac || nlp.zodiac || '';
+            const zodiacIdx = LunarCalendar.normalizeZodiacIndex(rawZodiac);
+            const minAge = item.age_min != null && item.age_min !== '' ? Number(item.age_min) : nlp.minAge;
+            const maxAge = item.age_max != null && item.age_max !== '' ? Number(item.age_max) : nlp.maxAge;
+
+            if (zodiacIdx >= 0 && (minAge != null || maxAge != null)) {
+                const candidates = LunarCalendar.inferBirthYearsByZodiac({
+                    zodiac: zodiacIdx,
+                    minAge: minAge != null ? minAge : maxAge,
+                    maxAge: maxAge != null ? maxAge : (minAge + 9),
+                    isLunar: item.is_lunar === 1,
+                    month: month || null,
+                    day: day || null,
+                    isLeap: item.is_leap === 1,
+                    referenceDate: todayStr
+                });
+                if (candidates.length > 0) {
+                    const top = candidates[0];
+                    item.zodiac_candidates = candidates;
+                    item.zodiac = top.zodiac;
+                    item.zodiac_emoji = top.emoji;
+                    const curZodiac = year ? LunarCalendar.getAnniversaryZodiac({ ...item, date: `${year}-${pad(month || 6)}-${pad(day || 15)}` }) : null;
+                    if (!year || !curZodiac || curZodiac.index !== zodiacIdx) {
+                        const targetYear = top.fillYear;
+                        const safeMonth = month || 1;
+                        let safeDay = day || 1;
+                        if (!item.is_lunar && safeMonth === 2 && safeDay === 29) {
+                            const isLeapYr = (targetYear % 4 === 0 && targetYear % 100 !== 0) || (targetYear % 400 === 0);
+                            if (!isLeapYr) safeDay = 28;
+                        }
+                        item.date = `${targetYear}-${pad(safeMonth)}-${pad(safeDay)}`;
+                        item.inferred_year = targetYear;
+                        year = targetYear;
+                    }
+                }
+            }
+
+            if (item.is_lunar === 1 && item.lunar_month && item.lunar_day && !item.inferred_year) {
+                item.date = year
+                    ? `${year}-${pad(item.lunar_month)}-${pad(item.lunar_day)}`
+                    : `${pad(item.lunar_month)}-${pad(item.lunar_day)}`;
+            }
         });
     }
     return parsed;

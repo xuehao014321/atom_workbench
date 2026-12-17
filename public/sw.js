@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atom-v106';
+const CACHE_NAME = 'atom-v119';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -15,8 +15,15 @@ const ASSETS_TO_CACHE = [
   '/calorie-scanner.js',
   '/weekly-review.css',
   '/weekly-review.js',
+  '/live-cards.css',
+  '/live-cards.js',
   '/ios-themes.css',
   '/ios-theme-switcher.js',
+  '/assets/hero.png',
+  '/assets/astro-daozai.png',
+  '/assets/astro-daozai-happy.png',
+  '/assets/astro-daozai-wink.png',
+  '/assets/astro-daozai-focused.png',
   '/assets/theme-kitty.webp',
   '/assets/theme-silver.webp',
   '/assets/theme-midnight.webp',
@@ -83,7 +90,7 @@ self.addEventListener('fetch', event => {
   }
   
   // Refresh application code and HTML online; retain a cached fallback offline.
-  if (/\/(?:auth|app|finance|planner-recurrence|lunar|calorie-scanner)\.(?:js|css)(?:\?|$)/.test(event.request.url) || (event.request.headers.get('accept') && event.request.headers.get('accept').includes('text/html'))) {
+  if (/\/(?:auth|app|finance|live-cards|planner-recurrence|lunar|calorie-scanner)\.(?:js|css)(?:\?|$)/.test(event.request.url) || (event.request.headers.get('accept') && event.request.headers.get('accept').includes('text/html'))) {
     event.respondWith(
       fetch(event.request).then(response => {
         if (response && response.status === 200) {

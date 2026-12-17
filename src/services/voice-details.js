@@ -53,11 +53,45 @@ async function saveVoiceDetails(db, parsed) {
       [randomUUID(),item.title,type,status,rating,item.review || '',finish]);
   });
   await persist('anniversaries', async item => {
-    const date = item.date || today().slice(5), sample = /^\d{2}-\d{2}$/.test(date) ? `2000-${date}` : date;
-    if (!validDate(sample)) throw new Error('纪念日日期无效');
-    const remind = number(item.remind_days,0); if (!Number.isInteger(remind) || remind > 365) throw new Error('提前提醒应为0–365天');
-    await run('INSERT INTO anniversaries (id,name,title,date,type,remind_days,blessing) VALUES (?,?,?,?,?,?,?)',
-      [randomUUID(),item.name || '',item.title || '纪念日',date,item.type || 'birthday',remind,item.blessing || '']);
+    const isLunar = Number(item.is_lunar) === 1 ? 1 : 0;
+    const isLeap = isLunar && Number(item.is_leap) === 1 ? 1 : 0;
+    let date = String(item.date || '').trim() || today().slice(5);
+    let lMonth = 0;
+    let lDay = 0;
+
+    if (isLunar) {
+      let year = null;
+      const fullMatch = date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      const mdMatch = !fullMatch ? date.match(/^(\d{1,2})-(\d{1,2})$/) : null;
+      if (fullMatch) {
+        year = parseInt(fullMatch[1], 10);
+        lMonth = parseInt(fullMatch[2], 10);
+        lDay = parseInt(fullMatch[3], 10);
+      } else if (mdMatch) {
+        lMonth = parseInt(mdMatch[1], 10);
+        lDay = parseInt(mdMatch[2], 10);
+      }
+      if (Number(item.lunar_month) >= 1 && Number(item.lunar_month) <= 12) lMonth = parseInt(item.lunar_month, 10);
+      if (Number(item.lunar_day) >= 1 && Number(item.lunar_day) <= 30) lDay = parseInt(item.lunar_day, 10);
+      if (!Number.isInteger(lMonth) || lMonth < 1 || lMonth > 12 || !Number.isInteger(lDay) || lDay < 1 || lDay > 30) {
+        throw new Error('农历日期无效');
+      }
+      if (year !== null && (!Number.isInteger(year) || year < 1900 || year > 2100)) {
+        throw new Error('农历出生年份需在 1900–2100 之间');
+      }
+      const pad = n => String(n).padStart(2, '0');
+      date = year ? `${year}-${pad(lMonth)}-${pad(lDay)}` : `${pad(lMonth)}-${pad(lDay)}`;
+    } else {
+      const sample = /^\d{2}-\d{2}$/.test(date) ? `2000-${date}` : date;
+      if (!validDate(sample)) throw new Error('纪念日日期无效');
+    }
+
+    const remind = number(item.remind_days, 0);
+    if (!Number.isInteger(remind) || remind > 365) throw new Error('提前提醒应为0–365天');
+    await run(
+      'INSERT INTO anniversaries (id,name,title,date,type,remind_days,blessing,is_lunar,lunar_month,lunar_day,is_leap) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      [randomUUID(), item.name || item.title || '', item.title || item.name || '纪念日', date, item.type || 'birthday', remind, item.blessing || '', isLunar, lMonth, lDay, isLeap]
+    );
   });
   return { stats, errors };
 }

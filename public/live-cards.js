@@ -1,0 +1,960 @@
+(() => {
+  'use strict';
+
+  const KIND_INFO = {
+    parcel: { label: '快递取件', emoji: '📦' },
+    food: { label: '餐饮取餐', emoji: '🧋' },
+    queue: { label: '餐厅排队', emoji: '🍽️' },
+    train: { label: '火车高铁', emoji: '🚄' },
+    flight: { label: '航班出行', emoji: '✈️' },
+    ticket: { label: '电影演出', emoji: '🎬' },
+    medicine: { label: '用药提醒', emoji: '💊' }
+  };
+
+  const SAMPLES = [
+    {
+      label: '📦 菜鸟驿站',
+      text: '【菜鸟驿站】您的顺丰快递(尾号8821)已到菜鸟驿站(南门3号店)，地址：北苑A栋楼下东侧，A架2层，取件码3-2-1048，请及时取件。'
+    },
+    {
+      label: '📦 丰巢智能柜',
+      text: '【丰巢】凭取件码882914至西区2栋门口丰巢智能柜2号柜B区12格取中通包裹。'
+    },
+    {
+      label: '🧋 霸王茶姬',
+      text: '霸王茶姬(万达店) 订单制作中，取茶码 A086，商品：伯牙绝弦(少冰)，前方还有3杯，请前往自取台'
+    },
+    {
+      label: '🍽️ 大众点评排队',
+      text: '【大众点评排队】海底捞火锅(万象天地店) 排号 A128，小桌，前方还有3桌，预计等待12分钟。'
+    },
+    {
+      label: '🚄 G1234高铁',
+      text: `【铁路12306】您购买的${new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)} G1234次 深圳北23:10开-广州南23:46到，05车12F号，检票口B12。`
+    },
+    {
+      label: '✈️ 亚航航班',
+      text: `【航旅纵横】亚航 AK520 ${new Date(Date.now() + 32 * 3600000).toISOString().slice(0, 10)} 吉隆坡T2 16:40起飞 - 广州T2 20:55到达，登机口 G18，值机柜台 L12，座位 12A。`
+    },
+    {
+      label: '🎬 猫眼电影票',
+      text: `【猫眼电影】《星际穿越》${new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)} 22:30 万达影城(南山店) IMAX 3号厅 7排08座，取票码 849201`
+    },
+    {
+      label: '🎫 美团团购券',
+      text: '【美团团购】太二酸菜鱼双人套餐券，券码 6291 8832，万象城店可用，有效期至 2027-01-20'
+    },
+    {
+      label: '🎟️ 抖音核销券',
+      text: '抖音团购：星聚会KTV 3小时欢唱代金券，核销码 DY884920，有效期至 2027-01-15'
+    }
+  ];
+
+  const state = {
+    cards: [],
+    deck: [],
+    lockSummary: [],
+    history: [],
+    medicinePlans: [],
+    brandLinks: [],
+    financeHints: [],
+    stats: { active_count: 0, deck_count: 0, urgent_count: 0, by_kind: {} },
+    deckIndex: 0,
+    islandExpanded: true,
+    activeTab: 'cards',
+    kindFilter: 'all',
+    showManualForm: false,
+    schedulingCardId: '',
+    loading: false,
+    lastMsg: ''
+  };
+
+  const esc = s => String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+  function formatCountdown(isoStr) {
+    if (!isoStr) return '';
+    const diff = Date.parse(isoStr) - Date.now();
+    if (!Number.isFinite(diff)) return '';
+    if (diff <= 0) {
+      const over = Math.abs(Math.floor(diff / 60000));
+      return over > 0 ? `已到点 ${over}m` : '现在';
+    }
+    const totalSec = Math.floor(diff / 1000);
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hrs >= 24) return `${Math.floor(hrs / 24)}天后`;
+    if (hrs > 0) return `剩 ${hrs}h ${String(mins).padStart(2, '0')}m`;
+    return `剩 ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function currentDeckItem() {
+    if (!state.deck.length) return null;
+    if (state.deckIndex >= state.deck.length) state.deckIndex = 0;
+    if (state.deckIndex < 0) state.deckIndex = state.deck.length - 1;
+    return state.deck[state.deckIndex];
+  }
+
+  function safeHref(url) {
+    const s = String(url || '').trim();
+    if (!s) return '';
+    if (/^(?:https?:|dianping:|imeituan:|snssdk1128:|xhsdiscover:|ctripwireless:|ctrip:|fliggy:|openapp\.jdmobile:|pinduoduo:|diditaxi:|taobao:|fleamarket:|iosamap:|grab:|cn\.12306:|cainiao:|sfexpress:|umetrip:|taopiaopiao:|meituanmovie:|alipays:|weixin:|eleme:|damai:|qunariphone:|variflight:|luckincoffee:|mcdonaldscn:|kfcapp:|wdkhema:|dewuapp:|hellobike:|baidumap:|maps:|shoebox:|shopeemy:|shopee:|lazada:|foodpanda:|klook:|tngdwallet:)/i.test(s)) {
+      return s;
+    }
+    return '';
+  }
+
+  function renderJumpButtons(item, btnClass, extraStyle = '') {
+    const rawLink = String(item.deep_link || '').trim();
+    const isWxHash = rawLink.startsWith('#小程序://');
+    const href = isWxHash ? 'weixin://' : safeHref(rawLink);
+    const navHref = safeHref(item.nav_link);
+    const jumpLabel = item.deep_link_label || (item.kind === 'queue' ? '打开排队页' : '打开原App');
+    const copyCode = (item.primary_code && !/^(?:待核销|1次|待取件)$/.test(item.primary_code)) ? item.primary_code : '';
+    const styleAttr = extraStyle ? ` style="${extraStyle}"` : '';
+    const jumpBtn = href
+      ? `<a class="${btnClass}"${styleAttr} href="${esc(href)}" target="_blank" rel="noopener" data-lc-jump="1" data-copy-code="${esc(copyCode)}" data-wx-hash="${esc(isWxHash ? rawLink : '')}" data-app-label="${esc(jumpLabel)}">↗ ${esc(jumpLabel)}</a>`
+      : '';
+    const navBtn = (navHref && !href.toLowerCase().startsWith('iosamap:'))
+      ? `<a class="${btnClass}"${styleAttr} href="${esc(navHref)}" target="_blank" rel="noopener" data-lc-jump="1" data-copy-code="" data-wx-hash="" data-app-label="打开高德地图" title="高德导航：${esc(item.nav_label || '')}">🧭 导航</a>`
+      : '';
+    return `${jumpBtn}${navBtn}`;
+  }
+
+  function updateBadge() {
+    const badge = document.getElementById('navLiveBadge');
+    if (!badge) return;
+    const count = state.stats?.active_count || state.cards.length || 0;
+    badge.textContent = String(count);
+    badge.hidden = count <= 0;
+  }
+
+  function notifyToast(msg) {
+    if (!msg) return;
+    if (window.AtomApp?.toast) window.AtomApp.toast(msg);
+  }
+
+  async function api(url, options = {}) {
+    const resp = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.error || data.message || `请求失败 (${resp.status})`);
+    return data;
+  }
+
+  async function refresh() {
+    if (!window.ATOM_AUTH?.authenticated || window.ATOM_AUTH.isGuest) {
+      state.cards = [];
+      state.deck = [];
+      state.lockSummary = [];
+      updateBadge();
+      renderAll();
+      return;
+    }
+    state.loading = true;
+    try {
+      const data = await api('/api/live-cards');
+      state.cards = data.cards || [];
+      state.deck = data.deck || [];
+      state.lockSummary = data.lock_screen_summary || [];
+      state.history = data.history || [];
+      state.medicinePlans = data.medicine_plans || [];
+      state.brandLinks = data.brand_links || [];
+      state.financeHints = data.recent_finance_hints || [];
+      state.stats = data.stats || { active_count: state.cards.length, deck_count: state.deck.length, urgent_count: 0, by_kind: {} };
+      if (state.deckIndex >= state.deck.length) state.deckIndex = 0;
+      updateBadge();
+      renderAll();
+    } catch (err) {
+      console.warn('[live-cards] refresh failed:', err.message);
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function renderManualFormHtml() {
+    if (!state.showManualForm) return '';
+    return `
+      <form id="lcManualForm" class="lc-inline-form" style="margin-top:10px;margin-bottom:0;">
+        <select class="lc-input" name="kind">
+          <option value="parcel">📦 快递取件</option>
+          <option value="food">🧋 餐饮取餐</option>
+          <option value="queue">🍽️ 餐厅排队</option>
+          <option value="train">🚄 火车高铁</option>
+          <option value="flight">✈️ 航班信息</option>
+          <option value="ticket">🎬 电影演出</option>
+          <option value="medicine">💊 用药提醒</option>
+        </select>
+        <input class="lc-input" name="title" placeholder="标题/驿站/门店" required>
+        <input class="lc-input" name="primary_code" placeholder="核心码（取件码/取餐码/检票口）" required>
+        <input class="lc-input" name="subtitle" placeholder="地点/柜号/详情">
+        <button type="submit" class="btn primary compact" style="min-height:42px;">写入卡片</button>
+      </form>`;
+  }
+
+  function ensureLiveDrawer() {
+    let backdrop = document.getElementById('lcDrawerBackdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.id = 'lcDrawerBackdrop';
+      backdrop.className = 'atom-drawer-backdrop';
+      backdrop.addEventListener('click', closeLiveDrawer);
+      document.body.appendChild(backdrop);
+    }
+
+    let drawer = document.getElementById('lcIngestDrawer');
+    if (!drawer) {
+      drawer = document.createElement('aside');
+      drawer.id = 'lcIngestDrawer';
+      drawer.className = 'atom-form-drawer lc-ingest-drawer';
+      drawer.setAttribute('aria-label', '粘贴解析与录入实时卡片');
+      drawer.innerHTML = `
+        <button type="button" class="atom-drawer-close-btn" data-lc-action="close-drawer" aria-label="收起录卡抽屉">×</button>
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">实时动态录入</p>
+            <h2>粘贴解析 &amp; 7 场景试跑</h2>
+          </div>
+          <span class="lc-subchip">零假进度 · 自动去重</span>
+        </div>
+        <div class="lc-sample-pills">
+          ${SAMPLES.map((s, i) => `<button type="button" class="lc-sample-btn" data-lc-action="fill-sample" data-idx="${i}">${esc(s.label)}</button>`).join('')}
+        </div>
+        <form id="lcIngestForm">
+          <textarea class="lc-textarea" id="lcRawInput" name="text" rows="4" placeholder="任意 App 通用：粘贴快递短信（取件码/驿站/地点/柜号）、奶茶取餐、排队、高铁/航班、电影票、美团/抖音/小红书团购券或用药文本…"></textarea>
+          <div class="lc-input-row">
+            <input class="lc-input" id="lcUrlInput" name="url" placeholder="可选：公开 H5 排队/订单链接（支持后续刷新真实桌数）">
+            <button type="submit" class="btn primary" style="min-height:42px;padding:0 16px;white-space:nowrap;">⚡ 识别并上卡</button>
+          </div>
+        </form>
+        <div style="margin-top:10px;font-size:11.5px;color:var(--atom-ink-sub);line-height:1.5;">
+          💡 <b>一拍双用接口：</b>快捷指令请求 <code>POST /api/shortcut/capture</code> 时，系统会自动判断「只建卡片 / 只记账 / 记账+建卡+联动日程同步完成」。
+        </div>
+        <div style="margin-top:12px;">
+          <button type="button" class="btn ghost compact" id="lcToggleManualBtn" data-lc-action="toggle-manual" style="min-height:32px;padding:0 12px;font-size:12px;">+ 手动精确录卡 ▼</button>
+          <div id="lcManualFormBox"></div>
+        </div>
+      `;
+      document.body.appendChild(drawer);
+    }
+    return { backdrop, drawer };
+  }
+
+  function openLiveDrawer() {
+    document.querySelectorAll('.atom-form-drawer.open').forEach(el => {
+      if (el.id !== 'lcIngestDrawer') el.classList.remove('open');
+    });
+    document.querySelectorAll('.atom-drawer-backdrop.open').forEach(el => {
+      if (el.id !== 'lcDrawerBackdrop') el.classList.remove('open');
+    });
+    const { backdrop, drawer } = ensureLiveDrawer();
+    backdrop.classList.add('open');
+    drawer.scrollTop = 0;
+    drawer.classList.add('open');
+    document.documentElement.classList.add('atom-drawer-open');
+    setTimeout(() => {
+      try { document.getElementById('lcRawInput')?.focus({ preventScroll: true }); } catch {}
+    }, 220);
+  }
+
+  function closeLiveDrawer() {
+    const backdrop = document.getElementById('lcDrawerBackdrop');
+    const drawer = document.getElementById('lcIngestDrawer');
+    drawer?.classList.remove('open');
+    backdrop?.classList.remove('open');
+    if (!document.querySelector('.atom-form-drawer.open')) {
+      document.documentElement.classList.remove('atom-drawer-open');
+    }
+  }
+
+  function syncManualFormBox() {
+    const box = document.getElementById('lcManualFormBox');
+    const btn = document.getElementById('lcToggleManualBtn');
+    if (btn) btn.textContent = state.showManualForm ? '收起手动录卡 ▲' : '+ 手动精确录卡 ▼';
+    if (box) box.innerHTML = renderManualFormHtml();
+  }
+
+  function renderDashboardCard() {
+    const host = document.getElementById('dashboardLiveCard');
+    if (!host) return;
+    const isGuest = !window.ATOM_AUTH?.authenticated || window.ATOM_AUTH.isGuest;
+    if (isGuest) {
+      host.innerHTML = `<div class="live-dash-head"><h2 class="live-dash-title">⚡ 实时动态 · 锁屏与灵动岛中心</h2><button type="button" class="text-btn" data-nav="live">查看模块 →</button></div><div class="live-dash-row"><span style="font-size:12.5px;color:var(--atom-ink-sub);">登录后可集中管理快递、取餐码、排队、高铁、航班、电影票与每日用药计划，并联动日程与记账。</span></div>`;
+      return;
+    }
+
+    const top = currentDeckItem();
+    const total = state.deck.length;
+    const urgentCls = top?.urgent ? 'urgent' : '';
+
+    if (!top) {
+      const hint = state.financeHints[0];
+      host.innerHTML = `
+        <div class="live-dash-head">
+          <h2 class="live-dash-title">⚡ 实时动态 <span class="live-dash-pill">暂无待办卡片</span></h2>
+          <button type="button" class="text-btn" data-nav="live">粘贴/测试 7 大场景 →</button>
+        </div>
+        <div class="live-dash-row">
+          <span style="font-size:12.5px;color:var(--atom-ink-sub);">${hint ? `💳 检测到刚有一笔「${esc(hint.merchant)}」消费 · ${esc(hint.hint)}` : '短信、iOS 通知或双击截屏写入的快递/取餐/行程会按优先级自动置顶到这里。'}</span>
+          <button type="button" class="btn ghost compact" data-lc-action="open-live-drawer-from-dash" style="min-height:30px;padding:0 12px;font-size:12px;">+ 上一张卡</button>
+        </div>`;
+      return;
+    }
+
+    const emoji = top.meta?.emoji || KIND_INFO[top.kind]?.emoji || '⚡';
+    const countdown = top.countdown_target ? formatCountdown(top.countdown_target) : '';
+    const href = safeHref(top.deep_link);
+    const targetId = top.representative_id || top.id;
+
+    host.innerHTML = `
+      <div class="live-dash-head">
+        <h2 class="live-dash-title">
+          ⚡ 实时动态
+          <span class="live-dash-pill ${urgentCls}">${esc(top.page_label || `1/${total}`)} · ${esc(top.state_label || top.badge_text)}</span>
+        </h2>
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${total > 1 ? `<button type="button" class="btn ghost compact" data-lc-action="prev-deck" style="min-height:28px;padding:0 9px;font-size:11px;">▲</button><button type="button" class="btn ghost compact" data-lc-action="next-deck" style="min-height:28px;padding:0 9px;font-size:11px;">▼</button>` : ''}
+          <button type="button" class="text-btn" data-nav="live">展开全部 (${state.cards.length}) →</button>
+        </div>
+      </div>
+      <div class="live-dash-row">
+        <div class="live-dash-main">
+          <span style="font-size:20px;">${emoji}</span>
+          <span class="live-dash-code">${esc(top.primary_code)}</span>
+          <div class="live-dash-meta">
+            <strong>${esc(top.title)}</strong>
+            <span>${esc(top.subtitle || (top.kind === 'parcel' && top.items?.[0]?.details?.location) || '')}</span>
+          </div>
+        </div>
+        <div class="live-dash-actions">
+          ${countdown ? `<span class="live-dash-pill" data-lc-countdown="${esc(top.countdown_target)}">${esc(countdown)}</span>` : ''}
+          ${href ? `<a class="btn ghost compact" href="${esc(href)}" target="_blank" rel="noopener" style="min-height:30px;padding:0 10px;font-size:11.5px;text-decoration:none;">↗ 直达</a>` : ''}
+          <button type="button" class="btn primary compact" data-lc-action="complete" data-id="${esc(targetId)}" style="min-height:30px;padding:0 12px;font-size:11.5px;">✓ 完成</button>
+        </div>
+      </div>`;
+  }
+
+  function renderLockCardContent(item) {
+    const emoji = item.meta?.emoji || KIND_INFO[item.kind]?.emoji || '⚡';
+    const statusCls = item.urgent ? 'urgent' : '';
+    const href = safeHref(item.deep_link);
+    const countdown = item.countdown_target ? formatCountdown(item.countdown_target) : '';
+    const details = item.details || {};
+    const targetId = item.representative_id || item.id;
+
+    if (item.kind === 'parcel' && Array.isArray(item.items)) {
+      const visible = item.items.slice(0, 4);
+      return `
+        <div class="lc-lock-head">
+          <div class="lc-lock-brand">
+            <span class="lc-kind-ico parcel">${emoji}</span>
+            <strong>快递待取 · ${item.items.length} 件</strong>
+          </div>
+          <span class="lc-lock-status ${statusCls}">锁屏主页聚合</span>
+        </div>
+        <div class="lc-parcel-list">
+          ${visible.map(p => {
+            const d = p.details || {};
+            const sub = [d.location, d.cabinet_info, d.courier ? `${d.courier}${d.tracking_tail ? `(${d.tracking_tail})` : ''}` : ''].filter(Boolean).join(' · ') || p.subtitle;
+            return `
+              <div class="lc-parcel-row">
+                <div class="lc-parcel-left">
+                  <div class="lc-parcel-top">
+                    <span class="lc-parcel-code">${esc(p.primary_code)}</span>
+                    <span class="lc-parcel-station">${esc(d.station_name || p.title)}</span>
+                  </div>
+                  <div class="lc-parcel-sub">${esc(sub || '暂无地点说明')}</div>
+                </div>
+                <button type="button" class="lc-lock-btn primary" data-lc-action="complete" data-id="${esc(p.id)}" title="标记此件已取">✓</button>
+              </div>`;
+          }).join('')}
+        </div>
+        <div class="lc-lock-foot">
+          <span style="font-size:11px;color:rgba(246,247,251,0.55);">${item.items.length > 4 ? `还有 ${item.items.length - 4} 件在下方列表` : '已摘出码 / 驿站 / 地点 / 柜号'}</span>
+          ${href ? `<a class="lc-lock-btn" href="${esc(href)}" target="_blank" rel="noopener">↗ 打开菜鸟/快递</a>` : ''}
+        </div>`;
+    }
+
+    if (item.kind === 'train' || item.kind === 'flight') {
+      const fromName = item.kind === 'train' ? (details.from_station || '出发站') : `${details.from_airport || '出发'}${details.from_terminal ? ' ' + details.from_terminal : ''}`;
+      const toName = item.kind === 'train' ? (details.to_station || '到达站') : `${details.to_airport || '到达'}${details.to_terminal ? ' ' + details.to_terminal : ''}`;
+      const t1Label = item.kind === 'train' ? '检票口' : '登机口';
+      const t1Val = item.kind === 'train' ? (details.check_in_gate || '待分配') : (details.boarding_gate || '待公布');
+      const t2Label = item.kind === 'train' ? '车厢座位' : '值机柜台';
+      const t2Val = item.kind === 'train' ? ([details.carriage, details.seat].filter(Boolean).join(' ') || '待核对') : (details.checkin_counter || '无');
+      const t3Label = item.kind === 'train' ? '席别' : '座位';
+      const t3Val = item.kind === 'train' ? (details.seat_class || details.depart_time || '-') : (details.seat || details.depart_time || '-');
+
+      return `
+        <div class="lc-lock-head">
+          <div class="lc-lock-brand">
+            <span class="lc-kind-ico ${esc(item.kind)}">${emoji}</span>
+            <strong>${esc(item.title)}</strong>
+          </div>
+          <span class="lc-lock-status ${statusCls}">${esc(item.state_label || item.badge_text)}</span>
+        </div>
+        <div class="lc-route-track">
+          <div class="lc-route-stop">
+            <strong>${esc(fromName)}</strong>
+            <small>${esc(details.depart_time || '')}</small>
+          </div>
+          <div class="lc-route-line"><span>${emoji}</span></div>
+          <div class="lc-route-stop" style="text-align:right;">
+            <strong>${esc(toName)}</strong>
+            <small>${esc(details.arrive_time || '')}</small>
+          </div>
+        </div>
+        <div class="lc-metric-trio">
+          <div class="lc-trio-cell"><small>${t1Label}</small><strong>${esc(t1Val)}</strong></div>
+          <div class="lc-trio-cell"><small>${t2Label}</small><strong>${esc(t2Val)}</strong></div>
+          <div class="lc-trio-cell"><small>${t3Label}</small><strong>${esc(t3Val)}</strong></div>
+        </div>
+        <div class="lc-lock-foot">
+          ${countdown ? `<span class="lc-countdown-val" data-lc-countdown="${esc(item.countdown_target)}">${esc(countdown)}</span>` : `<span style="font-size:11px;color:rgba(246,247,251,0.55);">${esc(details.event_date || '')}</span>`}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${renderJumpButtons(item, 'lc-lock-btn')}
+            <button type="button" class="lc-lock-btn primary" data-lc-action="complete" data-id="${esc(targetId)}">✓ 已完成</button>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="lc-lock-head">
+        <div class="lc-lock-brand">
+          <span class="lc-kind-ico ${esc(item.kind)}">${emoji}</span>
+          <strong>${esc(item.title)}</strong>
+        </div>
+        <span class="lc-lock-status ${statusCls}">${esc(item.state_label || item.badge_text)}</span>
+      </div>
+      <div class="lc-big-code-row">
+        <span class="lc-big-code">${esc(item.primary_code)}</span>
+        ${countdown ? `<span class="lc-countdown-val" data-lc-countdown="${esc(item.countdown_target)}">${esc(countdown)}</span>` : ''}
+      </div>
+      <div style="font-size:12.5px;color:rgba(246,247,251,0.78);line-height:1.5;">
+        ${esc(item.subtitle || '点击右侧直达或完成后打勾消卡')}
+      </div>
+      <div class="lc-lock-foot">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${item.kind === 'queue' && item.track_url ? `<button type="button" class="lc-lock-btn" data-lc-action="refresh" data-id="${esc(targetId)}">↻ 刷新桌数</button>` : ''}
+          ${renderJumpButtons(item, 'lc-lock-btn')}
+        </div>
+        <button type="button" class="lc-lock-btn primary" data-lc-action="complete" data-id="${esc(targetId)}">✓ ${item.kind === 'medicine' ? '已服药' : '已完成'}</button>
+      </div>`;
+  }
+
+  function astroAvatarSrc(item) {
+    if (!item) return '/assets/astro-daozai-happy.png';
+    if (item.urgent) return '/assets/astro-daozai-focused.png';
+    if (item.kind === 'food' || item.kind === 'queue') return '/assets/astro-daozai-wink.png';
+    return '/assets/astro-daozai.png';
+  }
+
+  function renderDynamicIslandAndLock(item) {
+    const astroSrc = astroAvatarSrc(item);
+    if (!item) {
+      return `
+        <div class="lc-island-stage">
+          <div class="lc-island-pill">
+            <div class="lc-island-compact-row">
+              <span class="lc-island-leading"><img class="lc-island-astro" src="${astroSrc}" alt="阿童木">日常集 Live</span>
+              <span class="lc-island-camera" aria-hidden="true"></span>
+              <span class="lc-island-trailing" style="color:rgba(255,255,255,0.55);">空闲中</span>
+            </div>
+          </div>
+          <span style="font-size:11.5px;color:var(--atom-ink-sub);text-align:center;">点上方「＋ 粘贴 / 录入实时卡片」试跑 7 大场景，这里会实时呈现阿童木灵动岛 &amp; 锁屏卡片</span>
+        </div>`;
+    }
+
+    const total = state.deck.length;
+    const emoji = item.meta?.emoji || KIND_INFO[item.kind]?.emoji || '⚡';
+    const countdown = item.countdown_target ? formatCountdown(item.countdown_target) : '';
+    const trailing = countdown || item.badge_text || item.primary_code;
+    const targetId = item.representative_id || item.id;
+
+    return `
+      <div class="lc-island-stage">
+        <div class="lc-island-pill ${state.islandExpanded ? 'expanded' : ''}" data-lc-action="toggle-island" title="点击切换收起/展开灵动岛">
+          <div class="lc-island-compact-row">
+            <span class="lc-island-leading"><img class="lc-island-astro" src="${astroSrc}" alt="阿童木">${emoji} ${esc(item.title)}</span>
+            <span class="lc-island-camera" aria-hidden="true"></span>
+            <span class="lc-island-trailing ${item.urgent ? 'urgent' : ''}" ${item.countdown_target ? `data-lc-countdown="${esc(item.countdown_target)}"` : ''}>${esc(trailing)}</span>
+          </div>
+          ${state.islandExpanded ? `
+            <div class="lc-island-expanded-body">
+              <div class="lc-island-exp-top">
+                <span class="lc-island-exp-code">${esc(item.primary_code)}</span>
+                <span class="lc-lock-status ${item.urgent ? 'urgent' : ''}">${esc(item.page_label || `1/${total}`)} · ${esc(item.state_label || item.badge_text)}</span>
+              </div>
+              <div class="lc-island-exp-sub">${esc(item.subtitle || '')}</div>
+              <div class="lc-island-exp-foot">
+                <div style="display:flex;gap:6px;">
+                  ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck" onclick="event.stopPropagation()">▲ 上一张</button><button type="button" class="lc-island-btn" data-lc-action="next-deck" onclick="event.stopPropagation()">▼ 下一张</button>` : ''}
+                </div>
+                <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}" onclick="event.stopPropagation()">✓ 已完成</button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+        <span style="font-size:11px;color:var(--atom-ink-mute);">轻点黑岛切换「收起 / 展开」，右侧 ▲ ▼ 模拟单岛竖向翻页</span>
+      </div>
+
+      <div class="lc-lock-wrapper">
+        <div class="lc-lock-card">${renderLockCardContent(item)}</div>
+        <div class="lc-pager-rail" aria-label="竖向切换卡片">
+          <button type="button" class="lc-pager-btn" data-lc-action="prev-deck" ${total <= 1 ? 'disabled' : ''} title="上一张">▲</button>
+          <div class="lc-pager-dots">
+            ${state.deck.map((d, idx) => `<button type="button" class="lc-pager-dot ${idx === state.deckIndex ? 'active' : ''}" data-lc-action="set-deck" data-index="${idx}" title="${esc(d.title)}"></button>`).join('')}
+          </div>
+          <span class="lc-pager-label">${state.deckIndex + 1}/${total}</span>
+          <button type="button" class="lc-pager-btn" data-lc-action="next-deck" ${total <= 1 ? 'disabled' : ''} title="下一张">▼</button>
+        </div>
+      </div>
+
+      ${state.lockSummary.length ? `
+        <div class="lc-summary-box">
+          <strong style="color:var(--atom-ink);display:block;margin-bottom:3px;">🔒 锁屏时钟下方小组件常驻摘要：</strong>
+          ${state.lockSummary.map(line => `<div>${esc(line)}</div>`).join('')}
+        </div>
+      ` : ''}`;
+  }
+
+  function renderCardsTab() {
+    const filtered = state.kindFilter === 'all'
+      ? state.cards
+      : state.cards.filter(c => c.kind === state.kindFilter);
+
+    const filterButtons = [
+      { key: 'all', label: `全部 (${state.cards.length})` },
+      ...Object.keys(KIND_INFO).map(k => ({
+        key: k,
+        label: `${KIND_INFO[k].emoji} ${KIND_INFO[k].label} (${state.stats.by_kind?.[k] || 0})`
+      }))
+    ];
+
+    const listHtml = filtered.length
+      ? `<div class="lc-card-grid">${filtered.map(card => {
+          const emoji = KIND_INFO[card.kind]?.emoji || '⚡';
+          const href = safeHref(card.deep_link);
+          const countdown = card.event_time ? formatCountdown(card.event_time) : '';
+          return `
+            <article class="lc-item-card ${card.urgent ? 'urgent' : ''}">
+              <div class="lc-item-top">
+                <strong style="font-size:14px;">${emoji} ${esc(card.title)}</strong>
+                <span class="live-dash-pill ${card.urgent ? 'urgent' : ''}">${esc(card.state_label || card.badge_text)}</span>
+              </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+                <span class="lc-item-code">${esc(card.primary_code)}</span>
+                ${countdown ? `<span style="font-size:12px;font-weight:700;color:var(--atom-accent);" data-lc-countdown="${esc(card.event_time)}">${esc(countdown)}</span>` : ''}
+              </div>
+              <div class="lc-item-sub">${esc(card.subtitle || '暂无补充说明')}</div>
+              <div class="lc-item-tags">
+                <span class="lc-mini-tag">优先级 ${esc(card.tier || 'P2')}</span>
+                <span class="lc-mini-tag">${card.parse_method === 'ai' ? 'AI结构化' : card.parse_method === 'plan' ? '周期计划' : card.parse_method === 'manual' ? '手动创建' : '本地秒解析'}</span>
+                ${card.planner_task_id ? `<span class="lc-mini-tag">📅 已联动日程</span>` : ''}
+                ${card.linked_finance ? `<span class="lc-mini-tag">💳 ${esc(card.linked_finance.currency || 'CNY')} ${esc(card.linked_finance.amount)}</span>` : ''}
+              </div>
+              <div class="lc-item-actions">
+                <button type="button" class="btn primary compact" data-lc-action="complete" data-id="${esc(card.id)}" style="min-height:30px;padding:0 11px;font-size:11.5px;">✓ 完成</button>
+                ${(card.kind === 'ticket' || card.details?.subtype === 'voucher') ? `<button type="button" class="btn ghost compact" data-lc-action="toggle-schedule" data-id="${esc(card.id)}" style="min-height:30px;padding:0 10px;font-size:11.5px;">📅 排进日程</button>` : ''}
+                ${card.kind === 'queue' && card.track_url ? `<button type="button" class="btn ghost compact" data-lc-action="refresh" data-id="${esc(card.id)}" style="min-height:30px;padding:0 10px;font-size:11.5px;">↻ 刷新</button>` : ''}
+                ${renderJumpButtons(card, 'btn ghost compact', 'min-height:30px;padding:0 10px;font-size:11.5px;text-decoration:none;')}
+                <button type="button" class="btn ghost compact" data-lc-action="delete-card" data-id="${esc(card.id)}" style="min-height:30px;padding:0 9px;font-size:11.5px;margin-left:auto;color:var(--red);">删除</button>
+              </div>
+              ${state.schedulingCardId === card.id ? `
+                <form class="lc-schedule-form lc-inline-form" data-card-id="${esc(card.id)}" style="margin-top:8px;margin-bottom:0;grid-template-columns:1fr 1fr auto;">
+                  <input class="lc-input" type="date" name="date" value="${esc(card.details?.planned_date || new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10))}" required>
+                  <input class="lc-input" type="time" name="time" value="${esc(card.details?.planned_time || '12:00')}" required>
+                  <button type="submit" class="btn primary compact" style="min-height:38px;padding:0 12px;">确定</button>
+                </form>` : ''}
+            </article>`;
+        }).join('')}</div>`
+      : `<div style="padding:20px;text-align:center;color:var(--atom-ink-sub);font-size:13px;">当前筛选暂无进行中卡片。</div>`;
+
+    const histHtml = state.history.length
+      ? `<details style="margin-top:14px;">
+          <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--atom-ink-sub);">已完成 / 已过期记录（${state.history.length} 条）</summary>
+          <div class="lc-list-stack" style="margin-top:10px;">
+            ${state.history.slice(0, 15).map(h => `
+              <div class="lc-list-row">
+                <div style="min-width:0;flex:1;">
+                  <strong>${KIND_INFO[h.kind]?.emoji || '⚡'} ${esc(h.title)} · ${esc(h.primary_code)}</strong>
+                  <div style="font-size:11.5px;color:var(--atom-ink-sub);">${esc(h.subtitle)} · ${h.status === 'completed' ? '已完成' : '已自动归档'}</div>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn ghost compact" data-lc-action="reopen" data-id="${esc(h.id)}" style="min-height:28px;padding:0 9px;font-size:11px;">↺ 恢复</button>
+                  <button type="button" class="btn ghost compact" data-lc-action="delete-card" data-id="${esc(h.id)}" style="min-height:28px;padding:0 9px;font-size:11px;color:var(--red);">移除</button>
+                </div>
+              </div>`).join('')}
+          </div>
+        </details>`
+      : '';
+
+    return `
+      <div class="lc-sample-pills" style="margin-bottom:12px;">
+        ${filterButtons.map(b => `<button type="button" class="lc-sample-btn ${state.kindFilter === b.key ? 'active' : ''}" style="${state.kindFilter === b.key ? 'background:var(--atom-accent);color:var(--atom-accent-ink);border-color:transparent;' : ''}" data-lc-action="filter-kind" data-kind="${esc(b.key)}">${esc(b.label)}</button>`).join('')}
+      </div>
+      ${listHtml}
+      ${histHtml}`;
+  }
+
+  function renderMedicineTab() {
+    return `
+      <form id="lcMedicineForm" class="lc-inline-form">
+        <input class="lc-input" name="name" placeholder="药名，例如 维生素D3" required>
+        <input class="lc-input" name="dosage" placeholder="剂量，例如 1粒 / 2片" value="1粒">
+        <input class="lc-input" name="timing_note" placeholder="时机，例如 午饭后30分钟">
+        <input class="lc-input" name="schedule_times" placeholder="每天时间，逗号隔开 08:30,20:00" value="08:30" required>
+        <button type="submit" class="btn primary compact" style="min-height:38px;">+ 添加每日用药计划</button>
+      </form>
+      <div class="lc-list-stack">
+        ${state.medicinePlans.length ? state.medicinePlans.map(p => `
+          <div class="lc-list-row">
+            <div style="min-width:0;flex:1;">
+              <strong>💊 ${esc(p.name)} · ${esc(p.dosage)}</strong>
+              <div style="font-size:11.5px;color:var(--atom-ink-sub);">每日时间：${esc((p.schedule_times || []).join(', '))}${p.timing_note ? ` · ${esc(p.timing_note)}` : ''} · ${p.sync_planner ? '已同步日程' : '仅实时卡'}</div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn ghost compact" data-lc-action="toggle-med" data-id="${esc(p.id)}" data-active="${p.active ? '1' : '0'}" style="min-height:30px;padding:0 10px;font-size:11.5px;">${p.active ? '⏸ 暂停' : '▶ 启用'}</button>
+              <button type="button" class="btn ghost compact" data-lc-action="delete-med" data-id="${esc(p.id)}" style="min-height:30px;padding:0 10px;font-size:11.5px;color:var(--red);">删除</button>
+            </div>
+          </div>`).join('') : '<div style="font-size:12.5px;color:var(--atom-ink-sub);">暂无每日用药计划。添加后系统每天自动生成今日待服药实时卡片并联动日程。</div>'}
+      </div>`;
+  }
+
+  function renderBrandLinksTab() {
+    return `
+      <div style="font-size:12px;color:var(--atom-ink-sub);margin-bottom:10px;line-height:1.6;">
+        已预置 39 个国内外常用 App 直达协议（涵盖抖音/美团/点评/12306/携程/滴滴/淘宝/闲鱼/小红书/高德/京东/拼多多/饿了么/大麦/瑞幸/麦当劳/肯德基/盒马/得物/Shopee/Lazada/Klook/TNG/Grab 等）。常用微信小程序可粘贴 <code>https://wxaurl.cn/xxx</code>、<code>weixin://dl/business/?t=xxx</code>、<code>#小程序://...</code>，或使用永久有效的支付宝小程序 <code>alipays://platformapi/startapp?appId=...</code>。
+      </div>
+      <form id="lcBrandForm" class="lc-inline-form">
+        <input class="lc-input" name="display_name" placeholder="品牌名，例如 霸王茶姬" required>
+        <input class="lc-input" name="target_url" placeholder="微信小程序短链 / URL Scheme" required>
+        <input class="lc-input" name="keywords" placeholder="触发关键词（逗号分隔）">
+        <button type="submit" class="btn primary compact" style="min-height:38px;">保存直达绑定</button>
+      </form>
+      <div class="lc-list-stack">
+        ${state.brandLinks.map(b => `
+          <div class="lc-list-row">
+            <div style="min-width:0;flex:1;">
+              <strong>🔗 ${esc(b.display_name)} <span class="lc-mini-tag">${b.link_type === 'wechat_miniprogram' ? '微信小程序' : b.link_type === 'h5' ? 'H5网页' : '原生App'}</span></strong>
+              <div style="font-size:11.5px;color:var(--atom-ink-sub);overflow-wrap:anywhere;">${esc(b.target_url)} · 关键词：${esc(b.keywords || b.display_name)}</div>
+            </div>
+            <button type="button" class="btn ghost compact" data-lc-action="delete-brand" data-id="${esc(b.id)}" style="min-height:28px;padding:0 10px;font-size:11px;color:var(--red);">删除</button>
+          </div>`).join('')}
+      </div>`;
+  }
+
+  function renderWorkbench() {
+    const mount = document.getElementById('liveCardsWorkbench');
+    if (!mount) return;
+    const isGuest = !window.ATOM_AUTH?.authenticated || window.ATOM_AUTH.isGuest;
+    if (isGuest) {
+      mount.innerHTML = `<div class="lc-panel"><div class="lc-panel-head"><h2>⚡ 实时动态中心</h2></div><p style="font-size:13.5px;color:var(--atom-ink-sub);margin:0;">请先登录日常集账号以管理实时卡片、每日用药计划与微信小程序直达绑定。</p></div>`;
+      return;
+    }
+
+    ensureLiveDrawer();
+    const activeItem = currentDeckItem();
+    const tabHtml = state.activeTab === 'medicine'
+      ? renderMedicineTab()
+      : state.activeTab === 'brands'
+        ? renderBrandLinksTab()
+        : renderCardsTab();
+
+    mount.innerHTML = `
+      <div class="lc-shell">
+        <div class="atom-view-actionbar">
+          <button type="button" class="atom-drawer-trigger" data-lc-action="open-drawer">＋ 粘贴 / 录入实时卡片</button>
+          <span class="mini-note">全宽灵动岛视野 · 点此展开录卡与 7 场景试跑</span>
+        </div>
+
+        <div class="lc-top-stats">
+          <div class="lc-stat-box"><span>进行中卡片</span><strong>${state.stats.active_count || 0}</strong></div>
+          <div class="lc-stat-box"><span>岛卡页数 (选项一)</span><strong>${state.deck.length}</strong></div>
+          <div class="lc-stat-box"><span>高优/临界提醒</span><strong style="color:${state.stats.urgent_count ? 'var(--red)' : 'var(--atom-ink)'};">${state.stats.urgent_count || 0}</strong></div>
+        </div>
+
+        <div class="lc-stage-grid">
+          <section class="lc-panel">
+            <div class="lc-panel-head">
+              <h2>选项一 · 灵动岛与锁屏实景预览</h2>
+              <button type="button" class="btn ghost compact" data-lc-action="reload" style="min-height:30px;padding:0 11px;font-size:11.5px;">↻ 同步最新</button>
+            </div>
+            ${renderDynamicIslandAndLock(activeItem)}
+            ${state.financeHints.length ? `
+              <div class="lc-hint-banner">
+                <span>💳 <b>记账联动：</b>检测到 ${esc(state.financeHints[0].merchant)} (${esc(state.financeHints[0].currency)} ${esc(state.financeHints[0].amount)})，${esc(state.financeHints[0].hint)}</span>
+              </div>` : ''}
+          </section>
+        </div>
+
+        <section class="lc-panel">
+          <div class="lc-tabs">
+            <button type="button" class="lc-tab-btn ${state.activeTab === 'cards' ? 'active' : ''}" data-lc-action="tab" data-tab="cards">📋 卡片队列 (${state.cards.length})</button>
+            <button type="button" class="lc-tab-btn ${state.activeTab === 'medicine' ? 'active' : ''}" data-lc-action="tab" data-tab="medicine">💊 用药计划 (${state.medicinePlans.length})</button>
+            <button type="button" class="lc-tab-btn ${state.activeTab === 'brands' ? 'active' : ''}" data-lc-action="tab" data-tab="brands">🔗 App直达 (${state.brandLinks.length})</button>
+          </div>
+          ${tabHtml}
+        </section>
+      </div>`;
+  }
+
+  function renderAll() {
+    renderDashboardCard();
+    renderWorkbench();
+  }
+
+  function tickCountdowns() {
+    document.querySelectorAll('[data-lc-countdown]').forEach(el => {
+      const target = el.getAttribute('data-lc-countdown');
+      if (!target) return;
+      const text = formatCountdown(target);
+      if (text) el.textContent = text;
+    });
+  }
+
+  async function handleAction(btn) {
+    const action = btn.dataset.lcAction;
+    if (!action) return;
+    if (action === 'toggle-island') {
+      state.islandExpanded = !state.islandExpanded;
+      renderWorkbench();
+    } else if (action === 'next-deck') {
+      if (state.deck.length) state.deckIndex = (state.deckIndex + 1) % state.deck.length;
+      renderAll();
+    } else if (action === 'prev-deck') {
+      if (state.deck.length) state.deckIndex = (state.deckIndex - 1 + state.deck.length) % state.deck.length;
+      renderAll();
+    } else if (action === 'set-deck') {
+      state.deckIndex = Number(btn.dataset.index) || 0;
+      renderAll();
+    } else if (action === 'open-drawer') {
+      openLiveDrawer();
+    } else if (action === 'close-drawer') {
+      closeLiveDrawer();
+    } else if (action === 'open-live-drawer-from-dash') {
+      document.querySelector('.sidebar [data-nav="live"], .mobile-nav [data-nav="live"]')?.click();
+      setTimeout(openLiveDrawer, 80);
+    } else if (action === 'tab') {
+      state.activeTab = btn.dataset.tab || 'cards';
+      renderWorkbench();
+    } else if (action === 'filter-kind') {
+      state.kindFilter = btn.dataset.kind || 'all';
+      renderWorkbench();
+    } else if (action === 'toggle-manual') {
+      state.showManualForm = !state.showManualForm;
+      syncManualFormBox();
+    } else if (action === 'reload') {
+      await refresh();
+      notifyToast('⚡ 已同步最新实时卡片');
+    } else if (action === 'fill-sample') {
+      const s = SAMPLES[Number(btn.dataset.idx)];
+      openLiveDrawer();
+      const ta = document.getElementById('lcRawInput');
+      if (s && ta) { ta.value = s.text; ta.focus(); }
+    } else if (action === 'complete') {
+      const id = btn.dataset.id;
+      if (!id) return;
+      btn.disabled = true;
+      try {
+        const res = await api(`/api/live-cards/${encodeURIComponent(id)}/complete`, { method: 'POST' });
+        notifyToast(res.message || '✓ 已完成');
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      } finally { btn.disabled = false; }
+    } else if (action === 'refresh') {
+      const id = btn.dataset.id;
+      if (!id) return;
+      btn.disabled = true;
+      try {
+        const res = await api(`/api/live-cards/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
+        notifyToast(res.message || res.reason || '已检查最新排队页');
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      } finally { btn.disabled = false; }
+    } else if (action === 'toggle-schedule') {
+      const id = btn.dataset.id;
+      state.schedulingCardId = state.schedulingCardId === id ? '' : id;
+      renderWorkbench();
+    } else if (action === 'reopen') {
+      const id = btn.dataset.id;
+      if (!id) return;
+      const res = await api(`/api/live-cards/${encodeURIComponent(id)}/reopen`, { method: 'POST' });
+      notifyToast(res.message || '↺ 已恢复卡片');
+      await refresh();
+    } else if (action === 'delete-card') {
+      const id = btn.dataset.id;
+      if (!id) return;
+      await api(`/api/live-cards/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      notifyToast('已移除实时卡片');
+      await refresh();
+    } else if (action === 'toggle-med') {
+      const id = btn.dataset.id;
+      const cur = btn.dataset.active === '1';
+      await api(`/api/medicine-plans/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ active: !cur }) });
+      await refresh();
+    } else if (action === 'delete-med') {
+      await api(`/api/medicine-plans/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+      await refresh();
+    } else if (action === 'delete-brand') {
+      await api(`/api/live-brand-links/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+      await refresh();
+    }
+  }
+
+  document.addEventListener('click', e => {
+    const jumpLink = e.target.closest('a[data-lc-jump]');
+    if (jumpLink) {
+      const href = jumpLink.getAttribute('href') || '';
+      const code = jumpLink.dataset.copyCode || '';
+      const wxHash = jumpLink.dataset.wxHash || '';
+      const appLabel = jumpLink.dataset.appLabel || '打开原App';
+      const inWeChat = /MicroMessenger/i.test(navigator.userAgent || '');
+      if (wxHash) {
+        navigator.clipboard?.writeText(wxHash).catch(() => {});
+        notifyToast('📋 已复制小程序链接，正在打开微信（粘贴到文件传输助手点开即达）');
+        return;
+      }
+      if (inWeChat && !/^https?:/i.test(href) && !/^weixin:/i.test(href)) {
+        e.preventDefault();
+        if (code) navigator.clipboard?.writeText(code).catch(() => {});
+        notifyToast(`⚠️ 微信内置浏览器会拦截跳外部App，${code ? `已复制「${code}」，` : ''}请用 Safari 或桌面日常集打开即可一键直跳！`);
+        return;
+      }
+      if (code) {
+        navigator.clipboard?.writeText(code).catch(() => {});
+        notifyToast(`📋 已复制「${code}」，正在${appLabel}…`);
+      }
+      return;
+    }
+    const actionBtn = e.target.closest('[data-lc-action]');
+    if (actionBtn) {
+      handleAction(actionBtn).catch(err => notifyToast(err.message));
+      return;
+    }
+    const navBtn = e.target.closest('[data-nav="live"], [data-nav="dashboard"]');
+    if (navBtn) {
+      closeLiveDrawer();
+      setTimeout(refresh, 40);
+    } else if (e.target.closest('[data-quick], .atom-drawer-trigger:not([data-lc-action])')) {
+      closeLiveDrawer();
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeLiveDrawer();
+  });
+
+  document.addEventListener('submit', async e => {
+    if (e.target.id === 'lcIngestForm') {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const text = String(fd.get('text') || '').trim();
+      const url = String(fd.get('url') || '').trim();
+      if (!text) return notifyToast('请先粘贴内容或点上方场景示例');
+      try {
+        const res = await api('/api/live-cards', {
+          method: 'POST',
+          body: JSON.stringify({ source: 'web', text, url })
+        });
+        notifyToast(res.message || '✓ 已上实时卡片');
+        state.deckIndex = 0;
+        e.target.reset();
+        closeLiveDrawer();
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      }
+    } else if (e.target.id === 'lcManualForm') {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const res = await api('/api/live-cards', {
+          method: 'POST',
+          body: JSON.stringify({
+            source: 'manual',
+            kind: fd.get('kind'),
+            title: fd.get('title'),
+            primary_code: fd.get('primary_code'),
+            subtitle: fd.get('subtitle')
+          })
+        });
+        notifyToast(res.message || '✓ 已添加');
+        state.showManualForm = false;
+        syncManualFormBox();
+        closeLiveDrawer();
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      }
+    } else if (e.target.id === 'lcMedicineForm') {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await api('/api/medicine-plans', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            dosage: fd.get('dosage'),
+            timing_note: fd.get('timing_note'),
+            schedule_times: fd.get('schedule_times'),
+            sync_planner: true
+          })
+        });
+        notifyToast('💊 已保存每日用药计划并生成今日卡片');
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      }
+    } else if (e.target.classList?.contains('lc-schedule-form')) {
+      e.preventDefault();
+      const cardId = e.target.dataset.cardId;
+      const fd = new FormData(e.target);
+      try {
+        const res = await api(`/api/live-cards/${encodeURIComponent(cardId)}/schedule`, {
+          method: 'POST',
+          body: JSON.stringify({ date: fd.get('date'), time: fd.get('time') })
+        });
+        state.schedulingCardId = '';
+        notifyToast(res.message || '📅 已排入日程');
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      }
+    } else if (e.target.id === 'lcBrandForm') {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        await api('/api/live-brand-links', {
+          method: 'POST',
+          body: JSON.stringify({
+            display_name: fd.get('display_name'),
+            target_url: fd.get('target_url'),
+            keywords: fd.get('keywords')
+          })
+        });
+        notifyToast('🔗 已绑定品牌直达链接');
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      }
+    }
+  });
+
+  window.LiveCardsApp = { refresh, renderAll, getState: () => state };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    renderAll();
+    setTimeout(refresh, 120);
+    setInterval(tickCountdowns, 1000);
+  });
+})();

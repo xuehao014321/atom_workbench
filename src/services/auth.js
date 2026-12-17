@@ -5,8 +5,10 @@ const sqlite3 = require('sqlite3').verbose();
 const { rawDb, initDb } = require('../config/db');
 const { createFinanceService } = require('./finance');
 const { createPlannerService } = require('./planner');
+const { createLiveCardsService } = require('./live-cards');
 const { defaultFinance } = require('./finance-store');
 const { defaultPlanner } = require('./planner-store');
+const { defaultLiveCards } = require('./live-cards-store');
 
 const SESSION_DURATION_MS = 90 * 86400 * 1000;
 const USER_DB_DIR = process.env.ATOM_USER_DB_DIR || path.join(__dirname, '..', '..', 'data', 'users');
@@ -115,11 +117,13 @@ async function getUserContext(user) {
 
     if (Number(user.is_owner) === 1 || user.isOwner === true) {
         await defaultFinance.ready;
+        await defaultLiveCards.ready;
         return {
             user,
             db: rawDb,
             finance: defaultFinance,
-            planner: defaultPlanner
+            planner: defaultPlanner,
+            liveCards: defaultLiveCards
         };
     }
 
@@ -127,6 +131,7 @@ async function getUserContext(user) {
     if (cached) {
         cached.user = user;
         await cached.finance.ready;
+        await cached.liveCards.ready;
         return cached;
     }
 
@@ -148,13 +153,16 @@ async function getUserContext(user) {
     initDb(userDb);
     const userFinance = createFinanceService(userDb);
     const userPlanner = createPlannerService(userDb);
+    const userLiveCards = createLiveCardsService(userDb);
     await userFinance.ready;
+    await userLiveCards.ready;
 
     const ctx = {
         user,
         db: userDb,
         finance: userFinance,
         planner: userPlanner,
+        liveCards: userLiveCards,
         dbPath: targetPath
     };
     userContextCache.set(user.id, ctx);
@@ -379,11 +387,13 @@ async function getAllTenantContexts() {
     const rows = await allSql(rawDb, `SELECT * FROM auth_users ORDER BY is_owner DESC, created_at ASC`);
     if (!rows || rows.length === 0) {
         await defaultFinance.ready;
+        await defaultLiveCards.ready;
         return [{
             user: { id: 'default-owner', username: 'owner', displayName: 'owner', isOwner: true, is_owner: 1 },
             db: rawDb,
             finance: defaultFinance,
-            planner: defaultPlanner
+            planner: defaultPlanner,
+            liveCards: defaultLiveCards
         }];
     }
     const contexts = [];

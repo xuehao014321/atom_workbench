@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 import WidgetKit
 
@@ -108,6 +109,12 @@ struct AtomicWebView: UIViewRepresentable {
 
         @objc func handleRefresh(_ sender: UIRefreshControl) {
             WidgetCenter.shared.reloadAllTimelines()
+            Task {
+                _ = await LiveActivityManager.syncFromServer(
+                    startIfMissing: true,
+                    allowCompanionFallback: LiveActivityManager.isCompanionEnabled
+                )
+            }
             if let scrollView = sender.superview as? UIScrollView,
                let webView = scrollView.superview as? WKWebView {
                 webView.reload()
@@ -115,6 +122,21 @@ struct AtomicWebView: UIViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 sender.endRefreshing()
             }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = navigationAction.request.url,
+                  let scheme = url.scheme?.lowercased(),
+                  scheme != "http" && scheme != "https" && scheme != "about" && scheme != "data" && scheme != "blob" else {
+                decisionHandler(.allow)
+                return
+            }
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            decisionHandler(.cancel)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
