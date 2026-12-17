@@ -1,16 +1,96 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const http = require('node:http');
 const https = require('node:https');
 const { isTestEnv } = require('./finance-parser');
-const getDeepSeekConfig = () => ({
-  apiKey: String(process.env.DEEPSEEK_API_KEY || '').trim(),
-  baseUrl: String(process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim(),
-  model: String(process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim()
+
+const getLiveCardAIConfig = () => ({
+  apiKey: String(process.env.LIVE_CARD_API_KEY || process.env.DEEPSEEK_API_KEY || '').trim(),
+  baseUrl: String(process.env.LIVE_CARD_BASE_URL || process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com').trim(),
+  model: String(process.env.LIVE_CARD_MODEL || process.env.DEEPSEEK_MODEL || 'deepseek-chat').trim(),
+  timeoutMs: Number(process.env.LIVE_CARD_AI_TIMEOUT_MS) || 7000
 });
+
+const LIVE_CARD_AI_CACHE = new Map();
+const LIVE_CARD_AI_CACHE_TTL_MS = 5 * 60 * 1000;
+const LIVE_CARD_AI_CACHE_MAX = 200;
 
 const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 8 });
 const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 8 });
+
+const INVALID_DETAIL_PLACEHOLDER_RE = /^(?:无|暂无|未知|不详|待定|待公布|未公布|未分配|待分配|未选座|待选座|未值机|待值机|未出|暂未公布|暂未分配|暂无信息|暂缺|没有|空|none|null|n\/a|na|tbd|unknown|nil|—+|--*|-+|\/+)$/i;
+const CLOCK_TIME_RE = /^\d{1,2}:\d{2}(?::\d{2})?$/;
+
+function cleanDetailToken(val, maxLen = 64) {
+  const s = String(val ?? '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+  if (!s || INVALID_DETAIL_PLACEHOLDER_RE.test(s)) return '';
+  return s;
+}
+
+function sanitizeCardDetails(kind, rawDetails = {}) {
+  const src = (rawDetails && typeof rawDetails === 'object' && !Array.isArray(rawDetails)) ? { ...rawDetails } : {};
+  for (const [k, v] of Object.entries(src)) {
+    if (typeof v === 'string') {
+      src[k] = cleanDetailToken(v, 100);
+    }
+  }
+
+  if (kind === 'flight') {
+    const cleanAirport = v => {
+      const s = cleanDetailToken(v, 32);
+      if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发地|目的地|始发|终到)$/.test(s)) return '';
+      return s;
+    };
+    const cleanHm = v => {
+      const s = cleanDetailToken(v, 10);
+      return /^\d{1,2}:\d{2}$/.test(s) ? s : '';
+    };
+    src.from_airport = cleanAirport(src.from_airport);
+    src.to_airport = cleanAirport(src.to_airport);
+    src.depart_time = cleanHm(src.depart_time);
+    src.arrive_time = cleanHm(src.arrive_time);
+    const gate = cleanDetailToken(src.boarding_gate, 14).toUpperCase();
+    src.boarding_gate = (gate && !CLOCK_TIME_RE.test(gate) && /^[A-Z0-9][A-Z0-9,\s-]{0,11}$/.test(gate)) ? gate : '';
+    const counter = cleanDetailToken(src.checkin_counter, 16).toUpperCase();
+    src.checkin_counter = (counter && !CLOCK_TIME_RE.test(counter) && /^[A-Z0-9一二三四][A-Z0-9区,\s/-]{0,14}$/.test(counter)) ? counter : '';
+    const seat = cleanDetailToken(src.seat, 10).toUpperCase();
+    src.seat = (seat && !CLOCK_TIME_RE.test(seat) && /^\d{1,2}[A-Z]$/.test(seat)) ? seat : '';
+    const ref = cleanDetailToken(src.booking_ref, 20).toUpperCase();
+    src.booking_ref = (ref && !CLOCK_TIME_RE.test(ref) && /^[A-Z0-9-]{4,18}$/.test(ref)) ? ref : '';
+  } else if (kind === 'train') {
+    const cleanSt = v => {
+      const s = cleanDetailToken(v, 24);
+      if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发站|到达站)$/.test(s)) return '';
+      return s;
+    };
+    src.from_station = cleanSt(src.from_station);
+    src.to_station = cleanSt(src.to_station);
+    const gate = cleanDetailToken(src.check_in_gate, 14).toUpperCase();
+    src.check_in_gate = (gate && !CLOCK_TIME_RE.test(gate) && /^[A-Z0-9][A-Z0-9,\s-]{0,11}$/.test(gate)) ? gate : '';
+    const seat = cleanDetailToken(src.seat, 14);
+    src.seat = (seat && !CLOCK_TIME_RE.test(seat) && /^\d{1,3}[A-Za-z]?(?:上铺|中铺|下铺|号)?$/.test(seat)) ? seat.toUpperCase() : '';
+  } else if (kind === 'parcel') {
+    const code = cleanDetailToken(src.pickup_code, 32).toUpperCase();
+    const cab = cleanDetailToken(src.cabinet_info, 32);
+    src.cabinet_info = (cab && !CLOCK_TIME_RE.test(cab) && cab.toUpperCase() !== code) ? cab : '';
+    const loc = cleanDetailToken(src.location, 64);
+    src.location = (loc && !CLOCK_TIME_RE.test(loc) && loc !== cleanDetailToken(src.station_name, 64)) ? loc : '';
+  } else if (kind === 'food' || kind === 'queue' || kind === 'ticket' || kind === 'medicine') {
+    for (const key of ['pickup_spot', 'items', 'hall', 'seat', 'venue', 'dosage', 'timing_note', 'location']) {
+      if (typeof src[key] === 'string' && CLOCK_TIME_RE.test(src[key])) src[key] = '';
+    }
+    for (const numKey of ['cups_ahead', 'tables_ahead', 'wait_minutes']) {
+      if (src[numKey] !== undefined && src[numKey] !== null && src[numKey] !== '') {
+        const n = Number(src[numKey]);
+        src[numKey] = (Number.isInteger(n) && n >= 0) ? n : null;
+      } else if (numKey in src) {
+        src[numKey] = null;
+      }
+    }
+  }
+  return src;
+}
 
 const CARD_KINDS = ['parcel', 'food', 'queue', 'train', 'flight', 'ticket', 'medicine'];
 
@@ -242,7 +322,7 @@ function parseParcelText(text, options = {}) {
   let pickupCode = '';
   const codePatterns = [
     /(?:取件码|提货码|取货码|出库码|取码|取件号)[：:\s为是【\[]*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,6}){1,3}|[A-Za-z]{1,4}\d{3,8}|\d{3,4}\s+\d{3,4}|\d{4,8})/,
-    /(?:^|\n)\s*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,6}){1,3}|[A-Za-z]{1,3}\d{3,8}|\d{3,4}\s+\d{3,4}|\d{5,8})\s*\n+\s*(?:取件码|提货码|取货码|出库码)/,
+    /(?:^|\n)\s*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,6}){1,3}|[A-Za-z]{1,3}\d{3,8}|\d{3,4}\s+\d{3,4}|\d{5,8})\s*\n+(?:[^\n]{0,18}\n+)?\s*(?:取件码|提货码|取货码|出库码|凭取件码|扫码取件)/,
     /凭[：:\s]*([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,6}){1,3}|\d{5,8})/,
     /(?<![\d-])(\d{1,3}-\d{1,2}-\d{2,6})(?![\d-])/,
     /取[：:\s]*([A-Za-z0-9-]{4,12})/
@@ -268,15 +348,16 @@ function parseParcelText(text, options = {}) {
     /(丰巢(?:智能)?(?:快递)?柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
     /(兔喜生活(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
     /(妈妈驿站(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）))/,
-    /(菜鸟驿站(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
+    /(菜鸟(?:驿站|自提柜)(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
     /(丰巢(?:智能)?(?:快递)?柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
-    /(兔喜生活(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
+    /(兔喜(?:生活|快递超市)(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
     /(妈妈驿站(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
     /(近邻宝(?:智能)?(?:快递)?柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
-    /(京东自提柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
-    /(顺丰(?:速运)?(?:智能)?柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
-    /(蜜罐(?:智能)?(?:快递)?柜|中邮速递易|速递易|小兵驿站|熊猫快收)/,
-    /([\u4e00-\u9fa5A-Za-z0-9]{2,16}(?:驿站|快递柜|智能柜|自提柜|代收点)(?:\([^)）\n]{1,24}\)|（[^）\n]{1,24}）)?)/
+    /(京东(?:自提柜|快递柜)(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
+    /(顺丰(?:速运)?(?:智能)?(?:快递)?柜(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/,
+    /(蜜罐(?:智能)?(?:快递)?柜|中邮速递易|速递易|小兵驿站|熊猫快收|多多驿站|多多买菜自提点|韵达快递超市|极兔邻里|百世邻里|便民驿站|快递超市)/,
+    /([\u4e00-\u9fa5A-Za-z0-9]{2,16}(?:驿站|快递柜|智能柜|自提柜|代收点|快递超市)(?:\([^)）\n]{1,24}\)|（[^）\n]{1,24}）)?)/,
+    /(丰巢(?:\([^)）\n]{1,30}\)|（[^）\n]{1,30}）)?)/
   ];
   for (const re of stationPatterns) {
     const m = bodyText.match(re);
@@ -295,14 +376,14 @@ function parseParcelText(text, options = {}) {
     }
   }
 
-  // 4) 柜号 / 货架 / 格口
+  // 4) 柜号 / 货架 / 格口 / 大小箱
   let cabinetInfo = '';
   const cabParts = [];
-  const cabMatch = bodyText.match(/(\d+\s*号(?:快递)?柜(?:\s*[A-Za-z0-9一二三四]+\s*[区排列组]\s*\d+\s*格口?)?|\d+\s*号(?:智能)?柜(?:[大小中]号?格(?:口)?)?|[A-Za-z0-9]+\s*号?货?架(?:\s*\d+\s*层)?|\d+\s*号货架(?:\s*\d+\s*层)?|[A-Za-z0-9]+\s*区\s*\d+\s*格口?)/i);
+  const cabMatch = bodyText.match(/(\d+\s*号(?:快递)?柜(?:\s*[A-Za-z0-9一二三四]+\s*[区排列组]\s*\d+\s*格口?)?|\d+\s*号(?:智能)?柜(?:[大小中超]{1,2}号?[格箱](?:口)?)?|[A-Za-z0-9]+\s*号?货?架(?:\s*\d+\s*层)?|\d+\s*号货架(?:\s*\d+\s*层)?|[A-Za-z0-9]+\s*区\s*\d+\s*格口?|[A-Za-z]\d{1,3}格口?|\d+\s*号箱)/i);
   if (cabMatch && cabMatch[1]) {
     cabParts.push(cabMatch[1].replace(/\s+/g, ''));
   } else {
-    const slotMatch = bodyText.match(/([大小中](?:号)?格(?:口)?)/);
+    const slotMatch = bodyText.match(/([大小中超]{1,2}(?:号)?[格箱](?:口)?)/);
     if (slotMatch) cabParts.push(slotMatch[1]);
   }
   cabinetInfo = cabParts.join(' ');
@@ -564,39 +645,43 @@ function parseQueueText(text, options = {}) {
 // =========================================================
 // 3. 🧋 餐饮取餐解析（严格零假杯数，支持大号取茶码上下排版）
 // =========================================================
-const KNOWN_FOOD_BRANDS = /(霸王茶姬|CHAGEE|瑞幸咖啡|瑞幸|luckin|喜茶|HEYTEA|星巴克|Starbucks|库迪咖啡|库迪|蜜雪冰城|Mixue|茶百道|古茗|奈雪的茶|奈雪|茶话弄|茉莉奶白|沪上阿姨|茶颜悦色|爷爷不泡茶|书亦烧仙草|益禾堂|甜啦啦|乐乐茶|Manner|M\s*Stand|Peet's|Tim\s*Hortons|Tims|麦当劳|McDonald's|肯德基|KFC|必胜客|汉堡王|塔斯汀|达美乐|萨莉亚|CoCo都可|一点点|KOI)/i;
+const KNOWN_FOOD_BRANDS = /(霸王茶姬|CHAGEE|瑞幸咖啡|瑞幸|luckin|喜茶|HEYTEA|星巴克|Starbucks|库迪咖啡|库迪|蜜雪冰城|Mixue|茶百道|古茗|奈雪的茶|奈雪|茶话弄|茉莉奶白|沪上阿姨|茶颜悦色|爷爷不泡茶|书亦烧仙草|益禾堂|甜啦啦|乐乐茶|茶救星球|煲珠公|阿嬷手作|林香柠|柠季|LINLEE|丘大叔|茉酸奶|Blueglass|Seesaw|Lavazza|Costa|挪瓦咖啡|NOWWA|皮爷咖啡|好利来|鲍师傅|Manner|M\s*Stand|Peet's|Tim\s*Hortons|Tims|麦当劳|McDonald's|肯德基|KFC|必胜客|汉堡王|塔斯汀|达美乐|萨莉亚|华莱士|德克士|老乡鸡|乡村基|大米先生|永和大王|真功夫|吉野家|食其家|和府捞面|遇见小面|DQ|哈根达斯|CoCo都可|一点点|KOI)/i;
 
 function parseFoodText(text, options = {}) {
-  const foodTrigger = /(取餐码|取茶码|取杯码|取餐号|取茶号|饮品码|自取台|外卖柜|制作中|已出餐|请取餐|前方(?:还有)?\s*\d+\s*[杯单])|霸王茶姬|瑞幸|喜茶|星巴克|库迪|蜜雪冰城|茶百道|古茗|奈雪|茶话弄|茉莉奶白|沪上阿姨|爷爷不泡茶|书亦烧仙草|益禾堂|麦当劳|肯德基/i;
+  const foodTrigger = /(取餐码|取茶码|取杯码|取餐号|取茶号|饮品码|自取台|外卖柜|制作中|已出餐|请取餐|前方(?:还有)?\s*\d+\s*[杯单])|霸王茶姬|瑞幸|喜茶|星巴克|库迪|蜜雪冰城|茶百道|古茗|奈雪|茶话弄|茉莉奶白|沪上阿姨|爷爷不泡茶|书亦烧仙草|益禾堂|麦当劳|肯德基|茶救星球|煲珠公|阿嬷手作|林香柠|柠季|老乡鸡/i;
   if (!foodTrigger.test(text)) return null;
+
+  const bodyText = stripLeadingStatusBarLines(text);
+  const bodyLines = bodyText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
   let pickupCode = '';
   const codePatterns = [
     /(?:取餐码|取茶码|取杯码|取餐号|取茶号|取号)[：:\s为是#【\[]*([A-Za-z]?\d{2,5}(?:-\d{1,3})?|[A-Za-z]{1,2}\d{2,4})/,
-    /(?:^|\n)\s*#?([A-Za-z]?\d{2,5}(?:-\d{1,3})?|[A-Za-z]{1,2}\d{2,4})\s*\n+\s*(?:取餐码|取茶码|取杯码|取餐号|取茶号|取号)/,
+    /(?:取餐码|取茶码|取杯码|取餐号|取茶号|取号)\s*\n+\s*(?:制作中|已出餐|待取餐|请取餐|请取茶|正在制作)\s*\n+\s*#?([A-Za-z]?\d{2,5}(?:-\d{1,3})?|[A-Za-z]{1,2}\d{2,4})/,
+    /(?:^|\n)\s*#?([A-Za-z]?\d{2,5}(?:-\d{1,3})?|[A-Za-z]{1,2}\d{2,4})\s*\n+(?:(?:制作中|已出餐|待取餐|请取餐|请取茶|正在制作)\s*\n+)?\s*(?:取餐码|取茶码|取杯码|取餐号|取茶号|取号)/,
     /#([A-Za-z]?\d{2,5})\b/
   ];
   for (const re of codePatterns) {
-    const m = text.match(re);
+    const m = bodyText.match(re);
     if (m && m[1]) {
       pickupCode = m[1].trim().toUpperCase();
       break;
     }
   }
-  const cupsMatch = text.match(/(?:前方|前面|前面还有|前方还有|还有)\s*(\d{1,3})\s*[杯单]/);
+  const cupsMatch = bodyText.match(/(?:前方|前面|前面还有|前方还有|还有)\s*(\d{1,3})\s*[杯单]/);
   const cupsAhead = cupsMatch ? Number(cupsMatch[1]) : null;
-  const waitMatch = text.match(/(?:预计等待|约需|预计)\s*(\d{1,3})\s*(?:分钟|min)/i);
+  const waitMatch = bodyText.match(/(?:预计等待|约需|预计)\s*(\d{1,3})\s*(?:分钟|min)/i);
   const waitMinutes = waitMatch ? Number(waitMatch[1]) : null;
 
   if (!pickupCode && cupsAhead === null) return null;
 
   let brand = '';
   let storeName = '';
-  const brandStoreMatch = text.match(new RegExp(`(${KNOWN_FOOD_BRANDS.source}(?:\\([^)）\\n]{1,24}\\)|（[^）\\n]{1,24}）|\\s*[\\u4e00-\\u9fa5A-Za-z0-9]{1,12}店)?)`, 'i'));
+  const brandStoreMatch = bodyText.match(new RegExp(`(${KNOWN_FOOD_BRANDS.source}(?:\\([^)）\\n]{1,24}\\)|（[^）\\n]{1,24}）|\\s*[\\u4e00-\\u9fa5A-Za-z0-9]{1,12}店)?)`, 'i'));
   if (brandStoreMatch) {
     brand = brandStoreMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim();
   }
-  const separateStoreMatch = text.match(/([\u4e00-\u9fa5A-Za-z0-9()（）]{2,20}(?:门店|分店|广场店|天街店|万达店|中心店|城店|路店|街店|店))/);
+  const separateStoreMatch = bodyText.match(/([\u4e00-\u9fa5A-Za-z0-9()（）]{2,20}(?:门店|分店|广场店|天街店|万达店|中心店|城店|路店|街店|店))/);
   if (separateStoreMatch) {
     storeName = separateStoreMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim();
     if (brand && !brand.includes('店') && !brand.includes('(') && !storeName.startsWith(brand)) {
@@ -606,33 +691,47 @@ function parseFoodText(text, options = {}) {
     }
   }
   if (!brand) {
-    const m = text.match(/^【?([^\n】\]，,]{2,20})】?\s*(?:取餐|取茶|订单|制作)/);
+    const m = bodyText.match(/^【?([^\n】\]，,]{2,20})】?\s*(?:取餐|取茶|订单|制作)/);
     if (m) brand = m[1].trim();
   }
+  if (!brand) {
+    for (const line of bodyLines.slice(0, 5)) {
+      if (pickupCode && line.toUpperCase() === pickupCode) continue;
+      if (/^(?:取餐码|取茶码|取杯码|取餐号|取茶号|制作中|已出餐|请取餐|请取茶|待取餐|订单详情|查看详情|微信|小程序|返回|关闭)$/i.test(line)) continue;
+      if (/^(?:前方|前面|预计|实付|[¥￥]|#?[A-Za-z]?\d{1,5}$)/.test(line)) continue;
+      const cand = line.replace(/^【.*?】\s*/, '').replace(/（/g, '(').replace(/）/g, ')').trim();
+      if (cand && cand.length >= 2 && cand.length <= 28) {
+        brand = cand;
+        break;
+      }
+    }
+  }
+  const hasRealBrand = Boolean(brand && brand !== '餐饮取餐');
   if (!brand) brand = '餐饮取餐';
 
   let items = '';
-  const itemMatch = text.match(/(?:商品|餐品|饮品|点单内容|已点|内容)[：:\s]*([^\n，,；;]{2,48})/);
+  const itemMatch = bodyText.match(/(?:商品|餐品|饮品|点单内容|已点|内容)[：:\s]*([^\n，,；;]{2,48})/);
   if (itemMatch) {
     items = itemMatch[1].trim();
   } else {
-    const drinkMatch = text.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,14}(?:拿铁|美式|摩卡|卡布奇诺|澳白|冷萃|生椰|绝弦|轻乳茶|乌龙|果茶|奶茶|柠檬茶|柠檬水|杨枝甘露|多肉葡萄|抹[茶绿]|波波|牛乳|芝士|冰淇淋|圣代|鸡腿堡|薯条|炸鸡|披萨|可乐|汉堡|套餐)(?:\([^)）\n]{1,20}\)|（[^）\n]{1,20}）)?)/i);
+    const drinkMatch = bodyText.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,14}(?:拿铁|美式|摩卡|卡布奇诺|澳白|冷萃|生椰|绝弦|轻乳茶|乌龙|果茶|奶茶|柠檬茶|柠檬水|杨枝甘露|多肉葡萄|抹[茶绿]|波波|牛乳|芝士|冰淇淋|圣代|鸡腿堡|薯条|炸鸡|披萨|可乐|汉堡|套餐)(?:\([^)）\n]{1,20}\)|（[^）\n]{1,20}）)?)/i);
     if (drinkMatch) items = drinkMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim();
   }
 
   let pickupSpot = '';
-  const spotMatch = text.match(/(外卖柜\s*[A-Za-z0-9-]*\d*号?格?|自取台|取餐台|取茶台|取茶区|取餐口|吧台自取|\d+号柜)/);
+  const spotMatch = bodyText.match(/(外卖柜\s*[A-Za-z0-9-]*\d*号?格?|自取台|取餐台|取茶台|取茶区|取餐口|吧台自取|\d+号柜)/);
   if (spotMatch) pickupSpot = spotMatch[1].replace(/\s+/g, '');
 
-  const ready = /(请取餐|请取茶|制作完成|已出餐|待取餐|已放入外卖柜|已做好|可取餐|可取茶)/.test(text);
+  const ready = /(请取餐|请取茶|制作完成|已出餐|待取餐|已放入外卖柜|已做好|可取餐|可取茶)/.test(bodyText);
   const foodStatus = ready ? 'ready' : (cupsAhead !== null && cupsAhead <= 2 ? 'near' : 'preparing');
   const urgent = foodStatus === 'ready' || (cupsAhead !== null && cupsAhead <= 2);
   const badge = foodStatus === 'ready' ? '请取餐' : (cupsAhead !== null ? `前方 ${cupsAhead} 杯` : '制作中');
-  const urls = extractUrls(text);
+  const urls = extractUrls(bodyText);
 
   const cleanBrandRoot = brand.replace(/\(.*\)/, '').trim();
   const explicitFoodApp = options.app && !/^(?:微信|短信|ocr|shortcut|manual|notification)$/i.test(options.app) ? options.app : '';
   const subParts = [items, pickupSpot, cupsAhead !== null ? `前方 ${cupsAhead} 杯` : '', waitMinutes !== null ? `约 ${waitMinutes} 分钟` : ''].filter(Boolean);
+  const confidence = (pickupCode && hasRealBrand) ? 0.92 : 0.65;
 
   return {
     kind: 'food',
@@ -644,7 +743,7 @@ function parseFoodText(text, options = {}) {
     event_time: null,
     end_time: null,
     expires_at: addHoursIso(new Date().toISOString(), 4),
-    source_app: cleanStr(explicitFoodApp || cleanBrandRoot, 40),
+    source_app: cleanStr(explicitFoodApp || (hasRealBrand ? cleanBrandRoot : ''), 40),
     parse_method: 'rule',
     details: {
       brand,
@@ -659,7 +758,7 @@ function parseFoodText(text, options = {}) {
     track_url: urls[0] || '',
     deep_link: '',
     dedupe_key: `food:${cleanBrandRoot}:${pickupCode || 'order'}`,
-    confidence: pickupCode ? 0.91 : 0.78
+    confidence
   };
 }
 
@@ -790,7 +889,7 @@ function parseTrainText(text, options = {}) {
     passenger ? `乘车人 ${passenger}` : ''
   ].filter(Boolean);
 
-  const confidence = (fromStation && toStation && departTime) ? 0.94 : (fromStation || toStation || checkInGate || departTime) ? 0.80 : 0.62;
+  const confidence = (fromStation && toStation && departTime) ? 0.94 : 0.62;
 
   return {
     kind: 'train',
@@ -857,7 +956,41 @@ function detectFlightPlatform(text, options = {}) {
   return '';
 }
 
-const KNOWN_AIRPORT_RE = /(上海浦东|上海虹桥|北京首都|北京大兴|广州白云|深圳宝安|成都天府|成都双流|重庆江北|杭州萧山|南京禄口|西安咸阳|昆明长水|厦门高崎|青岛胶东|武汉天河|长沙黄花|郑州新郑|三亚凤凰|海口美兰|新加坡樟宜|吉隆坡|槟城|亚庇|香港|澳门|台北桃园|东京羽田|东京成田|大阪关西|首尔仁川|首尔金浦|曼谷素万那普|曼谷廊曼|普吉|巴厘岛|悉尼|墨尔本|伦敦希思罗|[\u4e00-\u9fa5]{2,8}机场|\b(?:PVG|SHA|SIN|KUL|PEK|PKX|CAN|SZX|HKG|NRT|HND|ICN|BKK|KIX|TPE)\b)/i;
+const IATA_TO_AIRPORT = {
+  PVG: '上海浦东', SHA: '上海虹桥', SIN: '新加坡樟宜', KUL: '吉隆坡',
+  PEK: '北京首都', PKX: '北京大兴', CAN: '广州白云', SZX: '深圳宝安',
+  HKG: '香港', MFM: '澳门', TPE: '台北桃园', TSA: '台北松山', KHH: '高雄小港',
+  YNT: '烟台蓬莱', YNZ: '盐城南洋', WUX: '无锡硕放', NKG: '南京禄口', HGH: '杭州萧山',
+  CZX: '常州奔牛', NTG: '南通兴东', YTY: '扬州泰州', XUZ: '徐州观音', LYG: '连云港花果山', HIA: '淮安涟水',
+  HFE: '合肥新桥', NGB: '宁波栎社', WNZ: '温州龙湾', FOC: '福州长乐', XMN: '厦门高崎', JJN: '泉州晋江',
+  CTU: '成都双流', TFU: '成都天府', CKG: '重庆江北', XIY: '西安咸阳', KMG: '昆明长水',
+  WUH: '武汉天河', CSX: '长沙黄花', CGO: '郑州新郑', SYX: '三亚凤凰', HAK: '海口美兰',
+  TAO: '青岛胶东', TNA: '济南遥墙', DLC: '大连周水子', SHE: '沈阳桃仙', HRB: '哈尔滨太平', CGQ: '长春龙嘉',
+  TSN: '天津滨海', SJW: '石家庄正定', TYN: '太原武宿', HET: '呼和浩特白塔',
+  KWE: '贵阳龙洞堡', NNG: '南宁吴圩', KWL: '桂林两江', LHW: '兰州中川', URC: '乌鲁木齐地窝堡',
+  INC: '银川河东', XNN: '西宁曹家堡', LXA: '拉萨贡嘎', KHN: '南昌昌北', ZUH: '珠海金湾', SWA: '揭阳潮汕', HUZ: '惠州平潭',
+  LJG: '丽江三义', DLU: '大理凤仪', JHG: '西双版纳嘎洒', WEH: '威海大水泊',
+  PEN: '槟城', BKI: '亚庇', JHB: '新山士乃', KCH: '古晋', LGK: '兰卡威',
+  NRT: '东京成田', HND: '东京羽田', KIX: '大阪关西', NGO: '名古屋中部', FUK: '福冈', CTS: '札幌新千岁', OKA: '冲绳那霸',
+  ICN: '首尔仁川', GMP: '首尔金浦', CJU: '济州', PUS: '釜山',
+  BKK: '曼谷素万那普', DMK: '曼谷廊曼', HKT: '普吉', CNX: '清迈',
+  HAN: '河内', SGN: '胡志明', PNH: '金边', CGK: '雅加达', DPS: '巴厘岛', MNL: '马尼拉',
+  SYD: '悉尼', MEL: '墨尔本', LHR: '伦敦希思罗', DXB: '迪拜', DOH: '多哈',
+  IST: '伊斯坦布尔', CDG: '巴黎戴高乐', FRA: '法兰克福', AMS: '阿姆斯特丹',
+  SFO: '旧金山', LAX: '洛杉矶', JFK: '纽约肯尼迪', YVR: '温哥华', YYZ: '多伦多', AKL: '奥克兰'
+};
+
+const AIRLINE_BY_IATA = {
+  HO: '吉祥航空', MU: '东方航空', CA: '中国国航', CZ: '南方航空', HU: '海南航空',
+  ZH: '深圳航空', MF: '厦门航空', '3U': '四川航空', '9C': '春秋航空', FM: '上海航空',
+  SC: '山东航空', GS: '天津航空', EU: '成都航空', G5: '华夏航空', KY: '昆明航空',
+  GJ: '长龙航空', KN: '中联航', AK: '亚航', D7: '亚航', MH: '马航', SQ: '新加坡航空',
+  TR: '酷航', CX: '国泰航空', HX: '香港航空', UO: '香港快运', BR: '长荣航空',
+  CI: '中华航空', NH: '全日空', JL: '日本航空', KE: '大韩航空', OZ: '韩亚航空',
+  TG: '泰航', VJ: '越捷航空'
+};
+
+const KNOWN_AIRPORT_RE = /(上海浦东|上海虹桥|北京首都|北京大兴|广州白云|深圳宝安|成都天府|成都双流|重庆江北|杭州萧山|南京禄口|西安咸阳|昆明长水|厦门高崎|青岛胶东|武汉天河|长沙黄花|郑州新郑|三亚凤凰|海口美兰|盐城南洋|无锡硕放|苏南硕放|常州奔牛|南通兴东|扬州泰州|徐州观音|连云港花果山|淮安涟水|合肥新桥|宁波栎社|温州龙湾|福州长乐|泉州晋江|济南遥墙|烟台蓬莱|大连周水子|沈阳桃仙|哈尔滨太平|长春龙嘉|天津滨海|石家庄正定|太原武宿|呼和浩特白塔|贵阳龙洞堡|南宁吴圩|桂林两江|兰州中川|乌鲁木齐地窝堡|银川河东|西宁曹家堡|拉萨贡嘎|南昌昌北|珠海金湾|揭阳潮汕|惠州平潭|丽江三义|大理凤仪|西双版纳嘎洒|威海大水泊|新加坡樟宜|吉隆坡国际|吉隆坡|梳邦|新山士乃|槟城|亚庇|古晋|美里|兰卡威|怡保|香港|澳门|台北桃园|台北松山|高雄小港|东京羽田|东京成田|大阪关西|名古屋中部|福冈|札幌新千岁|冲绳那霸|首尔仁川|首尔金浦|济州|釜山|曼谷素万那普|曼谷廊曼|普吉|清迈|河内|胡志明|金边|雅加达|巴厘岛|马尼拉|悉尼|墨尔本|伦敦希思罗|迪拜|多哈|伊斯坦布尔|巴黎戴高乐|法兰克福|阿姆斯特丹|旧金山|洛杉矶|纽约肯尼迪|温哥华|多伦多|奥克兰|[\u4e00-\u9fa5]{2,8}(?:国际)?机场|\b(?:PVG|SHA|SIN|KUL|PEK|PKX|CAN|SZX|HKG|MFM|NRT|HND|ICN|GMP|BKK|DMK|KIX|TPE|YNZ|WUX|NKG|HGH|CTU|TFU|CKG|XIY|WUH|CSX|CGO|KMG|XMN|TAO|FOC|SYX|HAK|PEN|BKI|JHB|KCH|LGK|CNX|HKT|DPS|MNL|SYD|MEL|LHR|DXB|DOH|LAX|SFO|JFK)\b)/i;
 
 function normalizeFlightNoToken(rawToken) {
   const tok = String(rawToken || '').trim().toUpperCase();
@@ -865,15 +998,20 @@ function normalizeFlightNoToken(rawToken) {
 }
 
 function cleanAirportToken(rawName) {
-  return String(rawName || '')
-    .replace(/^(?:前往|飞往|出发|到达|起飞|落地|至|到)\s*/, '')
+  const cleaned = String(rawName || '')
+    .replace(/^(?:前往|飞往|出发地?|起飞机场|始发地?|到达地?|到达机场|目的地?|起飞|降落|落地|至|到)\s*/, '')
     .replace(/(?:国际)?机场$/, '')
     .trim();
+  if (/^[A-Z]{3}$/i.test(cleaned) && IATA_TO_AIRPORT[cleaned.toUpperCase()]) {
+    return IATA_TO_AIRPORT[cleaned.toUpperCase()];
+  }
+  return cleaned;
 }
 
 function extractFlightCardBlock(text, rawFlightToken, airline) {
-  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return String(text || '');
+  const cleanedText = stripLeadingStatusBarLines(text);
+  const lines = String(cleanedText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return String(cleanedText || '');
   let startIdx = -1;
   const escapedTok = rawFlightToken ? rawFlightToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
   for (let i = 0; i < lines.length; i++) {
@@ -883,12 +1021,22 @@ function extractFlightCardBlock(text, rawFlightToken, airline) {
       break;
     }
   }
-  if (startIdx < 0) return String(text || '');
+  if (startIdx < 0) return String(cleanedText || '');
+
+  // 若航司/航班号前 1-2 行是航线标题（带机场/箭头，非顶部广告导航），一并纳入解析块
+  let blockStart = startIdx;
+  for (let b = startIdx - 1; b >= Math.max(0, startIdx - 2); b--) {
+    const prev = lines[b];
+    if (/外币兑换|WIFI|电话卡|旅游险|免税购物|添加行程|我的线路|AI行程规划|根据您的订单/.test(prev)) break;
+    if (/(?:→|->|➔|✈|\b(?:PVG|SHA|SIN|KUL|PEK|PKX|CAN|SZX|HKG|YNZ|WUX)\b|机场|T\d[A-Za-z]?)/i.test(prev)) {
+      blockStart = b;
+    }
+  }
 
   const picked = [];
-  for (let i = startIdx; i < Math.min(lines.length, startIdx + 14); i++) {
+  for (let i = blockStart; i < Math.min(lines.length, startIdx + 16); i++) {
     const line = lines[i];
-    if (picked.length > 0 && /^(?:订单详情|查看全部订单|预订送机|预订接机|新客最高立减|旅行线路|问AI或按住说话|前往.{2,10}(?:T\d|机场)?$)/.test(line)) {
+    if (picked.length >= 3 && /^(?:订单详情|查看全部订单|预订送机|预订接机|新客最高立减|旅行线路|问AI或按住说话|前往.{2,12}(?:T\d|机场)?$)/.test(line)) {
       break;
     }
     picked.push(line);
@@ -896,25 +1044,71 @@ function extractFlightCardBlock(text, rawFlightToken, airline) {
   return picked.join('\n');
 }
 
+function collectStopsFromBlock(blockText) {
+  const raw = String(blockText || '');
+  const found = [];
+  const pushWithPos = (rawName, rawTerm, index) => {
+    const name = cleanAirportToken(rawName);
+    const term = String(rawTerm || '').toUpperCase().replace(/\s+/g, '');
+    if (!name || name.length < 2) return;
+    if (/^(?:吉祥|航空|航班|行程|已出票|预订号|预定号|出行人|乘机人|飞行|小时|分钟|订单|详情|在线选座|行李规定|退改政策|出发|到达|起飞|降落|落地|时间)$/.test(name)) return;
+    const existing = found.find(s => s.name === name);
+    if (existing) {
+      if (!existing.term && term) existing.term = term;
+      return;
+    }
+    found.push({ name, term, index });
+  };
+
+  const termRe = /([\u4e00-\u9fa5]{2,8}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼|S[12])(?![A-Za-z0-9])/gi;
+  let tm;
+  while ((tm = termRe.exec(raw)) !== null) {
+    pushWithPos(tm[1], tm[2], tm.index);
+  }
+
+  const cityRe = new RegExp(KNOWN_AIRPORT_RE.source, 'gi');
+  let cm;
+  while ((cm = cityRe.exec(raw)) !== null) {
+    pushWithPos(cm[1], '', cm.index);
+  }
+
+  // 按原文先后顺序排序，避免一侧有航站楼、一侧无航站楼导致出发地与目的地颠倒
+  found.sort((a, b) => a.index - b.index);
+  return found;
+}
+
+function parseFlightStopToken(rawToken) {
+  const s = String(rawToken || '').trim().replace(/^[\s\-–—→>✈]+|[\s\-–—→>✈]+$/g, '');
+  if (!s) return { name: '', term: '' };
+  const tm = s.match(/^([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼|S[12])?$/i);
+  if (!tm) return { name: '', term: '' };
+  const name = cleanAirportToken(tm[1]);
+  if (!name || name.length < 2 || /^(?:吉祥|航空|航班|行程|已出票|预订号|出行人|飞行|小时|分钟|订单|详情)$/.test(name)) {
+    return { name: '', term: '' };
+  }
+  return { name, term: (tm[2] || '').toUpperCase() };
+}
+
 function parseFlightText(text, options = {}) {
-  const avTrigger = /(航班|登机口|航站楼|起飞|航空|机场|航旅纵横|已出票|预订号|出行人|在线选座|行李规定|退改政策|Boarding|Gate|Terminal|Flight|AirAsia|Malaysia Airlines|Singapore Airlines|Scoot|Air China|China Southern|China Eastern|Juneyao)/i;
+  const avTrigger = /(航班|登机口|航站楼|起飞|航空|机场|航旅纵横|已出票|预订号|出行人|在线选座|行李规定|退改政策|中国联航|中联航|国航|东航|南航|海航|厦航|川航|深航|山航|上航|亚航|马航|新航|酷航|Boarding|Gate|Terminal|Flight|AirAsia|Malaysia Airlines|Singapore Airlines|Scoot|Air China|China Southern|China Eastern|Juneyao)/i;
   if (!avTrigger.test(text)) return null;
 
-  const airlineListRe = /(吉祥航空|中国国航|国航|中国东方航空|东方航空|东航|中国南方航空|南方航空|南航|海南航空|海航|厦门航空|厦航|四川航空|川航|深圳航空|深航|春秋航空|山东航空|山航|上海航空|上航|首都航空|天津航空|成都航空|华夏航空|昆明航空|长龙航空|瑞丽航空|青岛航空|东海航空|西部航空|九元航空|中联航|新加坡航空|新航|酷航|亚航|亚洲航空|马航|马来西亚航空|峇迪航空|国泰航空|香港航空|香港快运|长荣航空|中华航空|全日空|日本航空|大韩航空|韩亚航空|泰航|越捷航空|AirAsia|Scoot|Malaysia Airlines|Singapore Airlines|Cathay Pacific|ANA|JAL|Air China|China Southern|China Eastern|Juneyao Air)/i;
-  const airlineMatch = text.match(airlineListRe) || text.match(/([\u4e00-\u9fa5]{2,6}航空)/);
-  const airline = airlineMatch ? airlineMatch[1] : '';
+  const cleanedFullText = stripLeadingStatusBarLines(text);
+  const airlineListRe = /(吉祥航空|中国国航|国航|中国东方航空|东方航空|东航|中国南方航空|南方航空|南航|海南航空|海航|厦门航空|厦航|四川航空|川航|深圳航空|深航|春秋航空|山东航空|山航|上海航空|上航|首都航空|天津航空|成都航空|华夏航空|昆明航空|长龙航空|瑞丽航空|青岛航空|东海航空|西部航空|九元航空|中国联航|中联航|新加坡航空|新航|酷航|亚航|亚洲航空|马航|马来西亚航空|峇迪航空|国泰航空|香港航空|香港快运|长荣航空|中华航空|全日空|日本航空|大韩航空|韩亚航空|泰航|越捷航空|AirAsia|Scoot|Malaysia Airlines|Singapore Airlines|Cathay Pacific|ANA|JAL|Air China|China Southern|China Eastern|Juneyao Air)/i;
+  const airlineMatch = cleanedFullText.match(airlineListRe) || cleanedFullText.match(/([\u4e00-\u9fa5]{2,6}航空)/);
+  let airline = airlineMatch ? airlineMatch[1] : '';
 
   let rawFlightToken = '';
-  const afterAirline = text.match(/(?:航空|航司|Airlines?|AirAsia|Scoot|Air\s+[A-Za-z]+)\s*([A-Z0-9]{2}\d{2,4})\b/i);
+  const afterAirline = cleanedFullText.match(/(?:航空|航司|Airlines?|AirAsia|Scoot|Air\s+[A-Za-z]+)\s*([A-Z0-9]{2}\d{2,4})\b/i);
   if (afterAirline) {
     rawFlightToken = afterAirline[1];
   } else {
     const codeRe = /\b((?:[A-Z]{2}|[A-Z]\d|\d[A-Z])\d{2,4})\b/gi;
     let m;
-    while ((m = codeRe.exec(text)) !== null) {
+    while ((m = codeRe.exec(cleanedFullText)) !== null) {
       const cand = m[1].toUpperCase();
       if (/^(?:T\d+|4G|5G|WIFI)$/i.test(cand)) continue;
-      const before = text.slice(Math.max(0, m.index - 14), m.index);
+      const before = cleanedFullText.slice(Math.max(0, m.index - 14), m.index);
       if (/(?:预订号|预定号|订单号|确认码|PNR)[：:\s#]*$/i.test(before)) continue;
       rawFlightToken = m[1];
       break;
@@ -923,8 +1117,11 @@ function parseFlightText(text, options = {}) {
   if (!rawFlightToken) return null;
 
   const flightNo = normalizeFlightNoToken(rawFlightToken);
-  const eventDate = normalizeDateFromText(text, options.fallback_date);
-  const cardBlock = extractFlightCardBlock(text, rawFlightToken, airline);
+  if (!airline) {
+    airline = AIRLINE_BY_IATA[flightNo.slice(0, 2)] || '';
+  }
+  const eventDate = normalizeDateFromText(cleanedFullText, options.fallback_date);
+  const cardBlock = extractFlightCardBlock(cleanedFullText, rawFlightToken, airline);
 
   let fromAirport = '';
   let fromTerminal = '';
@@ -933,8 +1130,8 @@ function parseFlightText(text, options = {}) {
   let departTime = '';
   let arriveTime = '';
 
-  // 路径 A：经典单行短信横杠航线格式
-  const routeMatch = cardBlock.match(/([\u4e00-\u9fa5A-Za-z]{2,12}?)(?:机场)?\s*(T\d[A-Za-z]?|[1-4]号航站楼)?\s*(\d{1,2}:\d{2})\s*(?:起飞|出发)?\s*[-–—~至到→>]+\s*([\u4e00-\u9fa5A-Za-z]{2,12}?)(?:机场)?\s*(T\d[A-Za-z]?|[1-4]号航站楼)?\s*(\d{1,2}:\d{2})?\s*(?:到达|降落|落地)?/);
+  // 路径 A：经典单行短信横杠/箭头+时间格式
+  const routeMatch = cardBlock.match(/([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?\s*(\d{1,2}:\d{2})\s*(?:起飞|出发)?\s*[-–—~至到→>]+\s*([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?\s*(\d{1,2}:\d{2})?\s*(?:到达|降落|落地)?/);
   if (routeMatch) {
     fromAirport = cleanAirportToken(routeMatch[1]);
     fromTerminal = (routeMatch[2] || '').toUpperCase();
@@ -944,7 +1141,46 @@ function parseFlightText(text, options = {}) {
     arriveTime = routeMatch[6] || '';
   }
 
-  // 路径 B：多行卡片 OCR 回退解析（携程/航旅/飞猪App卡片）
+  // 路径 A2：不带时间的箭头航线（例如 "上海浦东T2 → 盐城南洋" 或 "PVG → SIN"）
+  if (!fromAirport || !toAirport) {
+    const arrowRoute = cardBlock.match(/([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?\s*(?:→|->|➔|✈|至|飞往)\s*([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?(?:\s|$|\n)/);
+    if (arrowRoute) {
+      const f = parseFlightStopToken(`${arrowRoute[1]} ${arrowRoute[2] || ''}`);
+      const t = parseFlightStopToken(`${arrowRoute[3]} ${arrowRoute[4] || ''}`);
+      if (!fromAirport && f.name) {
+        fromAirport = f.name;
+        fromTerminal = fromTerminal || f.term;
+      }
+      if (!toAirport && t.name && t.name !== fromAirport) {
+        toAirport = t.name;
+        toTerminal = toTerminal || t.term;
+      }
+    }
+  }
+
+  // 路径 A3：显式“出发/目的地”标签
+  if (!fromAirport) {
+    const depLabelM = cardBlock.match(/(?:出发地?|起飞机场|始发地?)[：:\s]+([^\n，,]{2,18})/);
+    if (depLabelM) {
+      const parsedStop = parseFlightStopToken(depLabelM[1]);
+      if (parsedStop.name) {
+        fromAirport = parsedStop.name;
+        fromTerminal = fromTerminal || parsedStop.term;
+      }
+    }
+  }
+  if (!toAirport) {
+    const arrLabelM = cardBlock.match(/(?:目的地?|到达地?|到达机场|降落机场)[：:\s]+([^\n，,]{2,18})/);
+    if (arrLabelM) {
+      const parsedStop = parseFlightStopToken(arrLabelM[1]);
+      if (parsedStop.name && parsedStop.name !== fromAirport) {
+        toAirport = parsedStop.name;
+        toTerminal = toTerminal || parsedStop.term;
+      }
+    }
+  }
+
+  // 路径 B：多行卡片 OCR 回退解析起落时间
   if (!departTime) {
     const depTimeM = cardBlock.match(/(\d{1,2}:\d{2})\s*(?:起飞|出发)/);
     if (depTimeM) departTime = depTimeM[1];
@@ -960,54 +1196,92 @@ function parseFlightText(text, options = {}) {
     if (!arriveTime && timeMatches[1]) arriveTime = timeMatches[1];
   }
 
+  // 路径 B2：利用飞行时长左右分割（例如 "北京大兴 2小时15分 威海大水泊" 或 "上海浦东T1 1小时15分 盐城南洋"）
   if (!fromAirport || !toAirport) {
-    const stops = [];
-    const seen = new Set();
-    const pushStop = (rawName, rawTerm) => {
-      const name = cleanAirportToken(rawName);
-      const term = String(rawTerm || '').toUpperCase();
-      if (!name || name.length < 2) return;
-      if (/^(?:吉祥|航空|航班|行程|已出票|预订号|出行人|飞行|小时|分钟)$/.test(name)) return;
-      const key = `${name}:${term}`;
-      if (!seen.has(key) && !stops.some(s => s.name === name)) {
-        seen.add(key);
-        stops.push({ name, term });
-      }
-    };
-
-    const termRe = /([\u4e00-\u9fa5]{2,8}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|[1-4]号航站楼|S[12])(?![A-Za-z0-9])/gi;
-    let tm;
-    while ((tm = termRe.exec(cardBlock)) !== null) {
-      pushStop(tm[1], tm[2]);
-    }
-
-    if (stops.length < 2) {
-      const cityRe = new RegExp(KNOWN_AIRPORT_RE.source, 'gi');
-      let cm;
-      while ((cm = cityRe.exec(cardBlock)) !== null) {
-        pushStop(cm[1], '');
+    for (const line of cardBlock.split(/\r?\n/)) {
+      const splitM = line.match(/^(.{2,18}?)\s+(?:总时长|飞行|历时)?\s*\d{1,2}\s*(?:小时|h)\s*(?:\d{1,2}\s*(?:分钟?|分|m))?\s+(.{2,18})$/i);
+      if (splitM) {
+        const leftStop = parseFlightStopToken(splitM[1]);
+        const rightStop = parseFlightStopToken(splitM[2]);
+        if (!fromAirport && leftStop.name) {
+          fromAirport = leftStop.name;
+          fromTerminal = fromTerminal || leftStop.term;
+        }
+        if (!toAirport && rightStop.name && rightStop.name !== fromAirport) {
+          toAirport = rightStop.name;
+          toTerminal = toTerminal || rightStop.term;
+        }
+        if (fromAirport && toAirport) break;
       }
     }
+  }
 
+  // 路径 B3：按原文坐标顺序收集航站楼 + 100+知名机场 + 含“机场”城市名
+  if (!fromAirport || !toAirport) {
+    const stops = collectStopsFromBlock(cardBlock);
     if (!fromAirport && stops[0]) {
       fromAirport = stops[0].name;
       fromTerminal = fromTerminal || stops[0].term;
     }
-    if (!toAirport && stops[1]) {
-      toAirport = stops[1].name;
-      toTerminal = toTerminal || stops[1].term;
+    if (!toAirport) {
+      const second = stops.find(s => s.name !== fromAirport);
+      if (second) {
+        toAirport = second.name;
+        toTerminal = toTerminal || second.term;
+      }
+    }
+  }
+
+  // 路径 B4：紧跟出发/到达时间的下一行纯地名兜底
+  if (!fromAirport || !toAirport) {
+    const blockLines = cardBlock.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const isPlaceLine = line => line && !/^\d{1,2}:\d{2}/.test(line)
+      && !/(?:小时|分钟|预订号|出行人|已出票|登机口|柜台|选座|行李|退改|订单|航班|航空|\d)/.test(line.replace(/T\d/g, ''))
+      && /^[\u4e00-\u9fa5A-Za-z]{2,12}(?:\s*(?:T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼))?$/i.test(line);
+    for (let i = 0; i < blockLines.length - 1; i++) {
+      if (departTime && blockLines[i].includes(departTime) && !fromAirport && isPlaceLine(blockLines[i + 1])) {
+        const s = parseFlightStopToken(blockLines[i + 1]);
+        if (s.name) {
+          fromAirport = s.name;
+          fromTerminal = fromTerminal || s.term;
+        }
+      } else if (arriveTime && blockLines[i].includes(arriveTime) && !toAirport && isPlaceLine(blockLines[i + 1])) {
+        const s = parseFlightStopToken(blockLines[i + 1]);
+        if (s.name && s.name !== fromAirport) {
+          toAirport = s.name;
+          toTerminal = toTerminal || s.term;
+        }
+      }
+    }
+  }
+
+  // 路径 B5：全文兜底（先剥离底部“预订送机/新客立减”以免干扰目的地识别）
+  if (!fromAirport || !toAirport) {
+    const promoStripped = cleanedFullText
+      .replace(/(?:前往.{2,12}(?:T\d|机场)?|新客最高立减.*|预订送机|预订接机|旅行线路.*|查看全部订单.*)/g, ' ');
+    const fullStops = collectStopsFromBlock(promoStripped);
+    if (!fromAirport && fullStops[0]) {
+      fromAirport = fullStops[0].name;
+      fromTerminal = fromTerminal || fullStops[0].term;
+    }
+    if (!toAirport) {
+      const second = fullStops.find(s => s.name !== fromAirport);
+      if (second) {
+        toAirport = second.name;
+        toTerminal = toTerminal || second.term;
+      }
     }
   }
 
   const durationMatch = cardBlock.match(/(?:总时长|飞行|历时)?\s*(\d{1,2}\s*(?:小时|h)\s*(?:\d{1,2}\s*(?:分钟?|分|m))?|\d{1,3}\s*分钟)/i)
-    || text.match(/(\d{1,2}\s*小时\s*\d{1,2}\s*分)/);
+    || cleanedFullText.match(/(\d{1,2}\s*小时\s*\d{1,2}\s*分)/);
   const duration = durationMatch ? durationMatch[1].replace(/\s+/g, '') : '';
 
-  const bookingMatch = text.match(/(?:预订号|预定号|订座号|确认码|确认号|客票号|PNR|Booking\s*(?:Ref|Reference|Code|No\.?)|Confirmation\s*(?:Code|No\.?))[：:\s#]*([A-Z0-9]{5,14})\b/i);
+  const bookingMatch = cleanedFullText.match(/(?:预订号|预定号|订座号|确认码|确认号|客票号|PNR|Booking\s*(?:Ref|Reference|Code|No\.?)|Confirmation\s*(?:Code|No\.?))[：:\s#]*([A-Z0-9]{4,14})\b/i);
   const bookingRef = bookingMatch ? bookingMatch[1].toUpperCase() : '';
 
   let passenger = '';
-  const paxMatch = text.match(/(?:出行人|乘机人|旅客|乘客|Passenger)[：:\s]*([A-Z][A-Z/\s-]{1,24}|[\u4e00-\u9fa5·]{2,8})/i);
+  const paxMatch = cleanedFullText.match(/(?:出行人|乘机人|旅客|乘客|Passenger)[：:\s]*([A-Z][A-Z/\s-]{1,24}|[\u4e00-\u9fa5·]{2,8})/i);
   if (paxMatch) {
     passenger = paxMatch[1]
       .replace(/\s*(?:预订号|预定号|订单|座位|已出票|身份证|护照).*$/i, '')
@@ -1016,14 +1290,14 @@ function parseFlightText(text, options = {}) {
   }
 
   const ticketStatusMatch = cardBlock.match(/(已出票|待值机|已值机|办理值机|正在登机|催促登机|即将登机|登机中|准点|延误|已起飞|已到达)/)
-    || text.match(/(已出票|待值机|已值机|正在登机|即将登机|延误)/);
+    || cleanedFullText.match(/(已出票|待值机|已值机|正在登机|即将登机|延误)/);
   const ticketStatus = ticketStatusMatch ? ticketStatusMatch[1] : '';
 
-  const gateMatch = text.match(/(?:登机口|Boarding\s*Gate|Gate)[：:\s为是]*([A-Za-z0-9]+)/i);
-  const boardingGate = gateMatch ? gateMatch[1].toUpperCase() : '';
-  const counterMatch = text.match(/(?:值机柜台|柜台|Counter)[：:\s为是]*([A-Za-z0-9-]+)/i);
-  const checkinCounter = counterMatch ? counterMatch[1].toUpperCase() : '';
-  const seatMatch = text.match(/(?:座位|Seat)[：:\s为是]*(\d{1,2}[A-Za-z])/i);
+  const gateMatch = cleanedFullText.match(/(?:登机口|Boarding\s*Gate|Gate)[：:\s为是]*([A-Za-z0-9]+)/i);
+  const boardingGate = cleanDetailToken(gateMatch ? gateMatch[1].toUpperCase() : '');
+  const counterMatch = cleanedFullText.match(/(?:值机柜台|柜台|Counter)[：:\s为是]*([A-Za-z0-9-]+)/i);
+  const checkinCounter = cleanDetailToken(counterMatch ? counterMatch[1].toUpperCase() : '');
+  const seatMatch = cleanedFullText.match(/(?:座位|Seat)[：:\s为是]*(\d{1,2}[A-Za-z])/i);
   const seat = seatMatch ? seatMatch[1].toUpperCase() : '';
 
   const eventTime = buildIsoDateTime(eventDate, departTime);
@@ -1033,60 +1307,64 @@ function parseFlightText(text, options = {}) {
   }
   const expiresAt = endTime ? addHoursIso(endTime, 3) : (eventTime ? addHoursIso(eventTime, 10) : addHoursIso(new Date().toISOString(), 36));
 
-  const fromDisp = fromAirport ? (fromTerminal && !fromAirport.endsWith(fromTerminal) ? `${fromAirport} ${fromTerminal}` : fromAirport) : '';
-  const toDisp = toAirport ? (toTerminal && !toAirport.endsWith(toTerminal) ? `${toAirport} ${toTerminal}` : toAirport) : '';
-  const eventDateLabel = formatShortDateCn(eventDate);
+  const details = sanitizeCardDetails('flight', {
+    flight_no: flightNo,
+    airline,
+    event_date: eventDate,
+    event_date_label: formatShortDateCn(eventDate),
+    from_airport: fromAirport,
+    from_terminal: fromTerminal,
+    to_airport: toAirport,
+    to_terminal: toTerminal,
+    depart_time: departTime,
+    arrive_time: arriveTime,
+    duration,
+    boarding_gate: boardingGate,
+    checkin_counter: checkinCounter,
+    seat,
+    booking_ref: bookingRef,
+    passenger,
+    ticket_status: ticketStatus,
+    platform: detectFlightPlatform(cleanedFullText, options)
+  });
 
+  const fromDisp = details.from_airport ? (details.from_terminal && !details.from_airport.endsWith(details.from_terminal) ? `${details.from_airport} ${details.from_terminal}` : details.from_airport) : '';
+  const toDisp = details.to_airport ? (details.to_terminal && !details.to_airport.endsWith(details.to_terminal) ? `${details.to_airport} ${details.to_terminal}` : details.to_airport) : '';
   const title = (fromDisp && toDisp)
     ? `${airline ? airline + ' ' : ''}${flightNo} · ${fromDisp}→${toDisp}`
     : `${airline ? airline + ' ' : ''}${flightNo}`;
   const subParts = [
-    eventDateLabel,
-    (departTime && arriveTime) ? `${departTime}-${arriveTime}` : (departTime ? `${departTime}起飞` : ''),
-    duration,
-    bookingRef ? `预订号 ${bookingRef}` : '',
-    boardingGate ? `登机口 ${boardingGate}` : '',
-    checkinCounter ? `柜台 ${checkinCounter}` : '',
-    seat ? `座位 ${seat}` : '',
-    passenger ? `出行人 ${passenger}` : ''
+    details.event_date_label,
+    (details.depart_time && details.arrive_time) ? `${details.depart_time}-${details.arrive_time}` : (details.depart_time ? `${details.depart_time}起飞` : ''),
+    details.duration,
+    details.booking_ref ? `预订号 ${details.booking_ref}` : '',
+    details.boarding_gate ? `登机口 ${details.boarding_gate}` : '',
+    details.checkin_counter ? `柜台 ${details.checkin_counter}` : '',
+    details.seat ? `座位 ${details.seat}` : '',
+    details.passenger ? `出行人 ${details.passenger}` : ''
   ].filter(Boolean);
 
-  const flightPlatform = detectFlightPlatform(text, options);
-  const confidence = (fromAirport && toAirport && departTime) ? 0.94 : (fromAirport || toAirport || departTime || boardingGate) ? 0.80 : 0.62;
+  // 缺出发地/目的地/起飞时间时主动降到 0.62，强制触发 DeepSeek AI 补全
+  const confidence = (details.from_airport && details.to_airport && details.depart_time && details.arrive_time)
+    ? 0.95
+    : (details.from_airport && details.to_airport && details.depart_time)
+      ? 0.90
+      : 0.62;
 
   return {
     kind: 'flight',
     title: cleanStr(title, 64),
     subtitle: cleanStr(subParts.join(' · ') || `${eventDate} 航班`, 120),
-    primary_code: cleanStr(boardingGate ? `Gate ${boardingGate}` : flightNo, 24),
-    badge_text: cleanStr(boardingGate ? `登机口 ${boardingGate}` : (ticketStatus || departTime || '航班'), 32),
+    primary_code: cleanStr(details.boarding_gate ? `Gate ${details.boarding_gate}` : flightNo, 24),
+    badge_text: cleanStr(details.boarding_gate ? `登机口 ${details.boarding_gate}` : (details.ticket_status || details.depart_time || '航班'), 32),
     urgent: false,
     event_time: eventTime,
     end_time: endTime,
     expires_at: expiresAt,
-    source_app: cleanStr(options.app || flightPlatform || airline || '航旅纵横', 40),
+    source_app: cleanStr(options.app || details.platform || airline || '航旅纵横', 40),
     parse_method: 'rule',
-    details: {
-      flight_no: flightNo,
-      airline,
-      event_date: eventDate,
-      event_date_label: eventDateLabel,
-      from_airport: fromAirport,
-      from_terminal: fromTerminal,
-      to_airport: toAirport,
-      to_terminal: toTerminal,
-      depart_time: departTime,
-      arrive_time: arriveTime,
-      duration,
-      boarding_gate: boardingGate,
-      checkin_counter: checkinCounter,
-      seat,
-      booking_ref: bookingRef,
-      passenger,
-      ticket_status: ticketStatus,
-      platform: flightPlatform
-    },
-    track_url: extractUrls(text)[0] || '',
+    details,
+    track_url: extractUrls(cleanedFullText)[0] || '',
     deep_link: '',
     dedupe_key: `flight:${flightNo}:${eventDate}`,
     confidence
@@ -1499,16 +1777,19 @@ function parseLiveCardText(rawText, options = {}) {
   ];
   for (const fn of parsers) {
     const res = fn(text, options);
-    if (res) return res;
+    if (res) {
+      res.details = sanitizeCardDetails(res.kind, res.details);
+      return res;
+    }
   }
   return null;
 }
 
 // =========================================================
-// DeepSeek 兜底结构化解析（不虚构任何未出现字段）
+// DeepSeek / 多厂商高速 AI 结构化补全（不虚构任何未出现字段）
 // =========================================================
 async function callDeepSeekLiveCard(rawText, options = {}) {
-  const cfg = getDeepSeekConfig();
+  const cfg = getLiveCardAIConfig();
   if (!cfg.apiKey && !options.callAI) return null;
 
   const systemPrompt = `你是手机生活通知、截图OCR文本与订单卡片结构化专家。把输入的文字归类为以下 7 种之一，并返回严格纯 JSON（不要 markdown）：
@@ -1516,22 +1797,35 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
 - food（餐饮取餐）：提取 brand（品牌门店）、pickup_code（取餐码）、items（饮品/餐品）、cups_ahead（前方杯数整数或null）、pickup_spot（取餐口/外卖柜）
 - queue（餐厅排队）：提取 restaurant（店名）、queue_no（排号）、table_type（桌型）、tables_ahead（前方桌数整数或null）、wait_minutes（预计分钟整数或null）、location（商场楼层或门店地址）、platform（如大众点评/美味不用等/美团）
 - train（高铁火车）：提取 train_no、event_date（YYYY-MM-DD）、from_station、to_station、depart_time（HH:MM）、arrive_time（HH:MM）、check_in_gate（检票口）、carriage、seat
-- flight（航班）：提取 flight_no（如HO1601，注意区分字母O与数字0）、airline（如吉祥航空）、event_date（YYYY-MM-DD）、event_date_label（如1月4日 周一）、from_airport、from_terminal、to_airport、to_terminal、depart_time、arrive_time、duration（如5小时40分）、boarding_gate、checkin_counter、seat、booking_ref（预订号/PNR）、passenger（出行人）、ticket_status（如已出票）、platform（如携程/飞猪/航旅纵横）
+- flight（航班）：必须同时提取出发地和目的地！包括 flight_no（如HO1601，注意区分字母O与数字0）、airline（如吉祥航空）、event_date（YYYY-MM-DD）、event_date_label（如1月4日 周一）、from_airport、from_terminal、to_airport、to_terminal、depart_time、arrive_time、duration（如5小时40分）、boarding_gate、checkin_counter、seat、booking_ref（预订号/PNR）、passenger（出行人）、ticket_status（如已出票）、platform（如携程/飞猪/航旅纵横）
 - ticket（电影演出及任意平台团购券/代金券）：区分 subtype 为 "show"（有明确开场时间/座位的演出，片名可能没有书名号《》）或 "voucher"（有有效期无固定场次的团购券/消费券）；提取 event_name、venue、hall、seat、pickup_code、valid_until（YYYY-MM-DD或空）、platform（如猫眼/淘票票/大麦/美团/抖音/大众点评）、event_date、start_time（严禁把截图顶部状态栏时间或门店营业时间当成开场时间）
 - medicine（用药）：提取 medicine_name、dosage、timing_note、schedule_time（严禁把截图顶部状态栏时间当成服药时间）
 
-铁律：如果原文没有写明杯数/桌数/等待时间/检票口/登机口，对应字段必须填 null 或空字符串，绝对禁止猜测或编造！若不属于这7类请返回 {"kind":null}。
+铁律：
+1. 原文没有写明杯数/桌数/等待时间/登机口/值机柜台/座位/检票口时，对应字段必须填 null 或 ""！
+2. 严禁填写“待公布”、“无”、“暂无”、“未知”、“待定”、“未选座”，也严禁把起飞/到达时间（如 09:30）填进 seat、boarding_gate 或 checkin_counter！
+3. 若不属于这7类请返回 {"kind":null}。
 输出格式：{"kind":"parcel|food|queue|train|flight|ticket|medicine|null","title":"","subtitle":"","primary_code":"","badge_text":"","source_app":"","event_date":"YYYY-MM-DD或null","event_time":"HH:MM或null","end_time":"HH:MM或null","details":{}}`;
 
   if (options.callAI) {
     return options.callAI(rawText, { systemPrompt });
   }
 
-  const endpoint = new URL(`${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`);
+  const cacheKey = createHash('sha256')
+    .update(`${String(options.app || '')}\n${String(rawText || '').trim()}`)
+    .digest('hex');
+  const cached = LIVE_CARD_AI_CACHE.get(cacheKey);
+  if (cached && (Date.now() - cached.ts) < LIVE_CARD_AI_CACHE_TTL_MS) {
+    return cached.value;
+  }
+
+  const cleanBase = cfg.baseUrl.replace(/\/+$/, '');
+  const endpoint = new URL(/\/chat\/completions$/i.test(cleanBase) ? cleanBase : `${cleanBase}/chat/completions`);
   const payload = JSON.stringify({
     model: cfg.model || 'deepseek-chat',
-    temperature: 0.1,
-    max_tokens: 420,
+    temperature: 0.05,
+    max_tokens: 360,
+    response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: String(rawText).slice(0, 3000) }
@@ -1545,7 +1839,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
     const req = transport.request(endpoint, {
       method: 'POST',
       agent,
-      timeout: 10000,
+      timeout: cfg.timeoutMs,
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${cfg.apiKey}`,
@@ -1574,7 +1868,13 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   const match = stripped.match(/\{[\s\S]*\}/);
   if (!match) return null;
   try {
-    return JSON.parse(match[0]);
+    const parsed = JSON.parse(match[0]);
+    if (LIVE_CARD_AI_CACHE.size >= LIVE_CARD_AI_CACHE_MAX) {
+      const oldest = LIVE_CARD_AI_CACHE.keys().next().value;
+      if (oldest) LIVE_CARD_AI_CACHE.delete(oldest);
+    }
+    LIVE_CARD_AI_CACHE.set(cacheKey, { ts: Date.now(), value: parsed });
+    return parsed;
   } catch {
     return null;
   }
@@ -1582,14 +1882,31 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
 
 function normalizeAiCard(ai, rawText, options = {}) {
   if (!ai || typeof ai !== 'object' || !CARD_KINDS.includes(ai.kind)) return null;
-  const details = (ai.details && typeof ai.details === 'object' && !Array.isArray(ai.details)) ? { ...ai.details } : {};
-  const eventDate = normalizeDateFromText(ai.event_date || rawText, options.fallback_date);
-  const startHm = typeof ai.event_time === 'string' && /^\d{1,2}:\d{2}$/.test(ai.event_time) ? ai.event_time : '';
-  const endHm = typeof ai.end_time === 'string' && /^\d{1,2}:\d{2}$/.test(ai.end_time) ? ai.end_time : '';
+  const details = sanitizeCardDetails(ai.kind, ai.details);
+  if (ai.kind === 'flight') {
+    if (details.flight_no) details.flight_no = normalizeFlightNoToken(details.flight_no);
+    if (details.from_airport) details.from_airport = cleanAirportToken(details.from_airport);
+    if (details.to_airport) details.to_airport = cleanAirportToken(details.to_airport);
+    if (!details.event_date_label && ai.event_date) {
+      details.event_date_label = formatShortDateCn(normalizeDateFromText(ai.event_date, options.fallback_date));
+    }
+  }
+  const eventDate = normalizeDateFromText(ai.event_date || details.event_date || rawText, options.fallback_date);
+  const startHm = typeof (ai.event_time || details.depart_time || details.start_time) === 'string'
+    && /^\d{1,2}:\d{2}$/.test(ai.event_time || details.depart_time || details.start_time)
+    ? (ai.event_time || details.depart_time || details.start_time)
+    : '';
+  const endHm = typeof (ai.end_time || details.arrive_time) === 'string'
+    && /^\d{1,2}:\d{2}$/.test(ai.end_time || details.arrive_time)
+    ? (ai.end_time || details.arrive_time)
+    : '';
   const eventTime = buildIsoDateTime(eventDate, startHm);
-  const endTime = buildIsoDateTime(eventDate, endHm);
+  let endTime = buildIsoDateTime(eventDate, endHm);
+  if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
+    endTime = addHoursIso(endTime, 24);
+  }
   const urls = extractUrls(rawText);
-  const code = cleanStr(ai.primary_code || details.pickup_code || details.queue_no || details.check_in_gate || details.boarding_gate || KIND_META[ai.kind].short, 24);
+  const code = cleanStr(ai.primary_code || details.pickup_code || details.queue_no || details.check_in_gate || details.boarding_gate || details.flight_no || details.train_no || KIND_META[ai.kind].short, 24);
   const title = cleanStr(ai.title || KIND_META[ai.kind].label, 64);
 
   return {
@@ -1607,7 +1924,7 @@ function normalizeAiCard(ai, rawText, options = {}) {
     details,
     track_url: urls[0] || '',
     deep_link: '',
-    dedupe_key: `${ai.kind}:${title}:${code}:${eventDate}`,
+    dedupe_key: `${ai.kind}:${ai.kind === 'flight' ? (details.flight_no || code) : title}:${ai.kind === 'flight' ? eventDate : `${code}:${eventDate}`}`,
     confidence: 0.72
   };
 }
@@ -1619,21 +1936,24 @@ const GENERIC_PLACEHOLDER_VALUES = new Set([
 ]);
 
 function isMeaningfulField(val) {
-  const s = String(val ?? '').trim();
+  const s = cleanDetailToken(val, 100);
   if (!s || GENERIC_PLACEHOLDER_VALUES.has(s)) return false;
   if (/(?:取件通知|到件通知|快递通知|取餐通知|排队通知|系统通知)$/.test(s)) return false;
   return true;
 }
 
 function mergeLocalAndAiCard(local, normalized) {
-  const mergedDetails = { ...(local.details || {}) };
-  for (const [k, v] of Object.entries(normalized.details || {})) {
+  const localClean = sanitizeCardDetails(local.kind, local.details);
+  const aiClean = sanitizeCardDetails(local.kind, normalized.details);
+  const mergedDetails = { ...localClean };
+  for (const [k, v] of Object.entries(aiClean)) {
     if (v === '' || v === null || v === undefined) continue;
     const cur = mergedDetails[k];
     if (!isMeaningfulField(cur) || (typeof cur === 'string' && !cur.trim())) {
       mergedDetails[k] = v;
     }
   }
+  const finalDetails = sanitizeCardDetails(local.kind, mergedDetails);
 
   const pickVal = (localVal, aiVal) => {
     if (isMeaningfulField(localVal)) return localVal;
@@ -1641,30 +1961,51 @@ function mergeLocalAndAiCard(local, normalized) {
     return localVal || aiVal || '';
   };
 
-  const resolvedTitle = pickVal(local.title, normalized.title);
+  let resolvedTitle = pickVal(local.title, normalized.title);
   const resolvedCode = pickVal(local.primary_code, normalized.primary_code);
-  if (mergedDetails.cabinet_info && resolvedCode && String(mergedDetails.cabinet_info).trim().toUpperCase() === String(resolvedCode).trim().toUpperCase()) {
-    mergedDetails.cabinet_info = '';
-  }
-  if (mergedDetails.location && mergedDetails.station_name && String(mergedDetails.location).trim() === String(mergedDetails.station_name).trim()) {
-    mergedDetails.location = '';
+  let resolvedSubtitle = cleanStr(normalized.subtitle || local.subtitle || '', 120);
+
+  if (local.kind === 'flight') {
+    const fDisp = finalDetails.from_airport
+      ? (finalDetails.from_terminal && !finalDetails.from_airport.endsWith(finalDetails.from_terminal)
+        ? `${finalDetails.from_airport} ${finalDetails.from_terminal}`
+        : finalDetails.from_airport)
+      : '';
+    const tDisp = finalDetails.to_airport
+      ? (finalDetails.to_terminal && !finalDetails.to_airport.endsWith(finalDetails.to_terminal)
+        ? `${finalDetails.to_airport} ${finalDetails.to_terminal}`
+        : finalDetails.to_airport)
+      : '';
+    if (fDisp && tDisp) {
+      resolvedTitle = `${finalDetails.airline ? finalDetails.airline + ' ' : ''}${finalDetails.flight_no || resolvedCode} · ${fDisp}→${tDisp}`;
+    }
+    const flightSub = [
+      finalDetails.event_date_label,
+      (finalDetails.depart_time && finalDetails.arrive_time)
+        ? `${finalDetails.depart_time}-${finalDetails.arrive_time}`
+        : (finalDetails.depart_time ? `${finalDetails.depart_time}起飞` : ''),
+      finalDetails.duration,
+      finalDetails.booking_ref ? `预订号 ${finalDetails.booking_ref}` : '',
+      finalDetails.boarding_gate ? `登机口 ${finalDetails.boarding_gate}` : '',
+      finalDetails.seat ? `座位 ${finalDetails.seat}` : '',
+      finalDetails.passenger ? `出行人 ${finalDetails.passenger}` : ''
+    ].filter(Boolean);
+    if (flightSub.length) resolvedSubtitle = cleanStr(flightSub.join(' · '), 120);
+  } else if (local.kind === 'parcel' && resolvedTitle === finalDetails.station_name && (!resolvedSubtitle || resolvedSubtitle === resolvedTitle)) {
+    resolvedSubtitle = cleanStr([finalDetails.location, finalDetails.cabinet_info, finalDetails.courier].filter(Boolean).join(' · '), 120);
   }
 
-  let resolvedSubtitle = cleanStr(normalized.subtitle || local.subtitle || '', 120);
-  if (local.kind === 'parcel' && resolvedTitle === mergedDetails.station_name && (!resolvedSubtitle || resolvedSubtitle === resolvedTitle)) {
-    resolvedSubtitle = cleanStr([mergedDetails.location, mergedDetails.cabinet_info, mergedDetails.courier].filter(Boolean).join(' · '), 120);
-  }
   const resolvedBadge = pickVal(local.badge_text, normalized.badge_text);
-  const resolvedSourceApp = local.source_app || normalized.source_app || mergedDetails.platform || '';
+  const resolvedSourceApp = local.source_app || normalized.source_app || finalDetails.platform || '';
 
   let dedupeKey = local.dedupe_key || normalized.dedupe_key;
   if (local.kind === 'parcel' && String(dedupeKey).endsWith(':station')) {
-    const st = mergedDetails.station_name && mergedDetails.station_name !== '快递驿站'
-      ? mergedDetails.station_name
-      : (mergedDetails.courier || resolvedTitle);
+    const st = finalDetails.station_name && finalDetails.station_name !== '快递驿站'
+      ? finalDetails.station_name
+      : (finalDetails.courier || resolvedTitle);
     dedupeKey = `parcel:${resolvedCode.toUpperCase()}:${st || 'station'}`;
   } else if (local.kind === 'queue' && String(dedupeKey).includes('queue:餐厅排队:')) {
-    dedupeKey = `queue:${mergedDetails.restaurant || resolvedTitle}:${mergedDetails.queue_no || 'active'}`;
+    dedupeKey = `queue:${finalDetails.restaurant || resolvedTitle}:${finalDetails.queue_no || 'active'}`;
   }
 
   return {
@@ -1676,7 +2017,7 @@ function mergeLocalAndAiCard(local, normalized) {
     badge_text: cleanStr(resolvedBadge, 32),
     event_time: local.event_time || normalized.event_time,
     end_time: local.end_time || normalized.end_time,
-    details: mergedDetails,
+    details: finalDetails,
     source_app: cleanStr(resolvedSourceApp, 40),
     dedupe_key: dedupeKey
   };
@@ -1762,22 +2103,53 @@ function isZeroYuanPayment(rawText) {
   return !positiveActualPayRe.test(text);
 }
 
-function hasPaymentEvidence(rawText) {
+function isCodeLikeAmount(amount, cardHint = null) {
+  if (amount == null || amount === '' || !cardHint) return false;
+  const numVal = Number(String(amount).replace(/,/g, ''));
+  if (!Number.isFinite(numVal) || numVal <= 0) return false;
+  const d = cardHint.details || {};
+  const rawTokens = [cardHint.primary_code, d.pickup_code, d.queue_no, d.cups_ahead, d.tables_ahead]
+    .filter(v => v !== undefined && v !== null && v !== '')
+    .map(v => String(v).trim());
+  for (const tok of rawTokens) {
+    const digitsOnly = tok.replace(/[^0-9]/g, '');
+    if (digitsOnly && Number(digitsOnly) === numVal) return true;
+  }
+  return false;
+}
+
+function hasPaymentEvidence(rawText, cardHint = null) {
   const text = String(rawText || '').trim();
   if (!text || isZeroYuanPayment(text)) return false;
 
-  const positiveMatch = re => {
-    const m = text.match(re);
-    if (!m) return false;
-    const numStr = String(m[1] || '').replace(/,/g, '');
-    return Number.isFinite(Number(numStr)) && Number(numStr) > 0;
-  };
+  const nonSettlementPrefixRe = /(?:原价|优惠|立减|满减|抵扣|减免|余额|券后|省了|取餐码|取茶码|取杯码|取件码|核销码|取票码|排号|排队号)\s*[：:\s]*$/;
 
-  const labelThenAmount = /(?:实付|实付款|已支付|付款成功|支付成功|支付金额|已扣款?|扣款金额|总计|合计|订单金额|Paid|Total\s*Paid)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|US\$|\$)?\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)/i;
-  const currencyWithVerb = /(?:[¥￥]|CNY|RMB|\bRM\b|MYR|SGD|S\$|US\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*元?/i;
-  const verbPattern = /(?:已支付|付款成功|支付成功|实付|支付|扣款|支出|购买|下单成功|微信支付|支付宝|TNG|Paid)/i;
-  const minusCurrency = /(?:^|\n)\s*[-−]\s*(?:[¥￥]|RM|S\$|\$)?\s*(\d+(?:,\d{3})*(?:\.\d{1,2}))\s*(?:元)?(?:\n|$)/;
-  return positiveMatch(labelThenAmount) || (positiveMatch(currencyWithVerb) && verbPattern.test(text)) || positiveMatch(minusCurrency);
+  const labelThenAmount = /(?:实付|实付款|实际支付|合计实付|实付金额|已支付|付款成功|支付成功|支付金额|已扣款?|扣款金额|Paid|Total\s*Paid)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|US\$|\$)?\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)/gi;
+  for (const m of text.matchAll(labelThenAmount)) {
+    const numVal = Number(String(m[1] || '').replace(/,/g, ''));
+    if (Number.isFinite(numVal) && numVal > 0 && !isCodeLikeAmount(numVal, cardHint)) {
+      return true;
+    }
+  }
+
+  const settlementVerb = /(?:支付成功|付款成功|已支付|实付|实付款|扣款成功|已扣款|交易成功|Paid)/i;
+  if (settlementVerb.test(text)) {
+    const currencyAmtRe = /(?:[¥￥]|CNY|RMB|\bRM\b|MYR|SGD|S\$|US\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*元?/gi;
+    for (const m of text.matchAll(currencyAmtRe)) {
+      const prefix = text.slice(Math.max(0, m.index - 20), m.index);
+      if (nonSettlementPrefixRe.test(prefix)) continue;
+      const numVal = Number(String(m[1] || '').replace(/,/g, ''));
+      if (Number.isFinite(numVal) && numVal > 0) return true;
+    }
+  }
+
+  const minusCurrencyRe = /(?:^|\n)\s*[-−]\s*(?:(?:[¥￥]|RM|S\$|\$)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)|(\d+(?:,\d{3})*\.\d{2}))\s*(?:元)?(?=\n|$)/g;
+  for (const m of text.matchAll(minusCurrencyRe)) {
+    const numVal = Number(String(m[1] || m[2] || '').replace(/,/g, ''));
+    if (Number.isFinite(numVal) && numVal > 0) return true;
+  }
+
+  return false;
 }
 
 module.exports = {
@@ -1787,13 +2159,16 @@ module.exports = {
   normalizeDateFromText,
   formatShortDateCn,
   stripLeadingStatusBarLines,
+  sanitizeCardDetails,
   detectParcelPlatform,
   detectQueuePlatform,
   detectFlightPlatform,
   detectTicketPlatform,
   parseLiveCardText,
   parseLiveCardSmart,
+  normalizeAiCard,
   parseQueueHtmlSnapshot,
   isZeroYuanPayment,
+  isCodeLikeAmount,
   hasPaymentEvidence
 };

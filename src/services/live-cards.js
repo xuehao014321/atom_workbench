@@ -9,6 +9,7 @@ const {
   KIND_META,
   extractUrls,
   normalizeDateFromText,
+  sanitizeCardDetails,
   parseLiveCardSmart,
   parseQueueHtmlSnapshot
 } = require('./live-cards-parser');
@@ -560,6 +561,7 @@ function createLiveCardsService(db) {
   function decorateRow(row, linkedFinance = null) {
     let details = {};
     try { details = JSON.parse(row.details_json || '{}') || {}; } catch (_) {}
+    details = sanitizeCardDetails(row.kind, details);
     const { nav_link, nav_label } = buildAmapNavLink(row.kind, details);
     return {
       ...row,
@@ -1000,8 +1002,16 @@ function createLiveCardsService(db) {
     const inputUrl = raw.url || raw.track_url || explicitUrls[0] || '';
 
     let parsed = null;
-    if (raw.kind && CARD_KINDS.includes(raw.kind) && (raw.title || raw.primary_code)) {
-      const details = (raw.details && typeof raw.details === 'object' && !Array.isArray(raw.details)) ? { ...raw.details } : {};
+    if (raw.preparsed_card && CARD_KINDS.includes(raw.preparsed_card.kind)) {
+      parsed = {
+        ...raw.preparsed_card,
+        details: sanitizeCardDetails(raw.preparsed_card.kind, raw.preparsed_card.details)
+      };
+    } else if (raw.kind && CARD_KINDS.includes(raw.kind) && (raw.title || raw.primary_code)) {
+      const details = sanitizeCardDetails(
+        raw.kind,
+        (raw.details && typeof raw.details === 'object' && !Array.isArray(raw.details)) ? { ...raw.details } : {}
+      );
       const dateStr = raw.event_date || getZonedToday();
       const eventTime = raw.event_time && raw.event_time.includes('T')
         ? raw.event_time
@@ -1034,11 +1044,13 @@ function createLiveCardsService(db) {
       parsed = await parseLiveCardSmart(combinedText, {
         app: raw.app || raw.source_app,
         fallback_date: normalizeDateFromText(combinedText),
-        callAI: options.callAI || raw._callAI
+        callAI: options.callAI || raw._callAI,
+        no_ai: Boolean(options.no_ai)
       });
       if (!parsed) {
         throw Object.assign(new Error('暂未识别为快递、取餐、排队、高铁、航班、电影或用药卡片内容'), { status: 400 });
       }
+      parsed.details = sanitizeCardDetails(parsed.kind, parsed.details);
     }
 
     if (inputUrl && !parsed.track_url) parsed.track_url = inputUrl;
@@ -1066,10 +1078,13 @@ function createLiveCardsService(db) {
         cardId = existing.id;
         let oldDetails = {};
         try { oldDetails = JSON.parse(existing.details_json || '{}') || {}; } catch (_) {}
+        oldDetails = sanitizeCardDetails(existing.kind, oldDetails);
+        const newCleanDetails = sanitizeCardDetails(parsed.kind, parsed.details);
         const mergedDetails = { ...oldDetails };
-        for (const [k, v] of Object.entries(parsed.details || {})) {
+        for (const [k, v] of Object.entries(newCleanDetails)) {
           if (v !== '' && v !== null && v !== undefined) mergedDetails[k] = v;
         }
+        const finalMergedDetails = sanitizeCardDetails(parsed.kind, mergedDetails);
         const mergedSubtitle = parsed.subtitle || existing.subtitle;
         const mergedPrimary = parsed.primary_code || existing.primary_code;
         const mergedBadge = parsed.badge_text || existing.badge_text;
@@ -1093,7 +1108,7 @@ function createLiveCardsService(db) {
             parsed.event_time,
             parsed.end_time,
             parsed.expires_at,
-            JSON.stringify(mergedDetails),
+            JSON.stringify(finalMergedDetails),
             parsed.source_app || '',
             resolvedDeepLink,
             parsed.track_url || '',
@@ -1513,11 +1528,78 @@ function createLiveCardsService(db) {
     return { success: true };
   }
 
+  async function enrichCardInPlace(cardId, rawText, options = {}) {
+    await ready;
+    const text = String(rawText || '').trim();
+    if (!cardId || !text) return null;
+
+    const existing = await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [cardId]);
+    if (!existing) return null;
+
+    const enriched = await parseLiveCardSmart(text, {
+      app: options.app || existing.source_app,
+      fallback_date: normalizeDateFromText(text),
+      callAI: options.callAI,
+      force_ai: true
+    });
+    if (!enriched || enriched.kind !== existing.kind) return decorateRow(existing);
+
+    const oldDetails = sanitizeCardDetails(existing.kind, (() => {
+      try { return JSON.parse(existing.details_json || '{}') || {}; } catch { return {}; }
+    })());
+    const newCleanDetails = sanitizeCardDetails(enriched.kind, enriched.details);
+    const mergedDetails = sanitizeCardDetails(existing.kind, { ...oldDetails, ...newCleanDetails });
+    const resolvedDeepLink = await resolveDeepLink({
+      kind: enriched.kind,
+      title: enriched.title || existing.title,
+      source_app: enriched.source_app || existing.source_app,
+      details: mergedDetails,
+      subtitle: enriched.subtitle || existing.subtitle,
+      raw_text: text,
+      track_url: enriched.track_url || existing.track_url,
+      explicit_deep_link: enriched.deep_link || ''
+    });
+
+    await serial(async () => {
+      await run(
+        `UPDATE live_cards
+         SET title = ?, subtitle = ?, primary_code = ?, badge_text = ?,
+             event_time = COALESCE(?, event_time), end_time = COALESCE(?, end_time),
+             expires_at = COALESCE(?, expires_at), details_json = ?,
+             source_app = COALESCE(NULLIF(?, ''), source_app),
+             parse_method = 'ai',
+             deep_link = COALESCE(NULLIF(?, ''), deep_link),
+             dedupe_key = COALESCE(NULLIF(?, ''), dedupe_key),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [
+          enriched.title || existing.title,
+          enriched.subtitle || existing.subtitle,
+          enriched.primary_code || existing.primary_code,
+          enriched.badge_text || existing.badge_text,
+          enriched.event_time,
+          enriched.end_time,
+          enriched.expires_at,
+          JSON.stringify(mergedDetails),
+          enriched.source_app || '',
+          resolvedDeepLink,
+          enriched.dedupe_key || '',
+          cardId
+        ]
+      );
+      const updated = decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [cardId]));
+      await syncCardToPlanner(updated);
+    });
+
+    return computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [cardId])));
+  }
+
   return {
     ready,
     bootstrap,
     listCards,
     ingestInput,
+    enrichCardInPlace,
     updateCard,
     completeCard,
     reopenCard,

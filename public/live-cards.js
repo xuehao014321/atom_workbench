@@ -396,9 +396,13 @@
         : `${details.to_airport || '到达'}${details.to_terminal && !String(details.to_airport || '').endsWith(details.to_terminal) ? ' ' + details.to_terminal : ''}`;
 
       const metrics = [];
+      const INVALID_METRIC_RE = /^(待公布|待定|待分配|暂未公布|暂未分配|暂无|无|未知|未选座|未分配|n\/a|tbd|none|null)$/i;
+      const NON_CLOCK_LABELS = new Set(['登机口', '值机柜台', '座位', '检票口', '柜台']);
       const pushM = (l, v) => {
         const clean = String(v || '').trim();
-        if (clean && clean !== '—' && clean !== '-') metrics.push({ l, v: clean });
+        if (!clean || clean === '—' || clean === '-' || INVALID_METRIC_RE.test(clean)) return;
+        if (NON_CLOCK_LABELS.has(l) && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(clean)) return;
+        metrics.push({ l, v: clean });
       };
       if (item.kind === 'train') {
         pushM('检票口', details.check_in_gate);

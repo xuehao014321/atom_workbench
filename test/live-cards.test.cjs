@@ -14,6 +14,7 @@ const {
   parseLiveCardText,
   parseLiveCardSmart,
   parseQueueHtmlSnapshot,
+  sanitizeCardDetails,
   isZeroYuanPayment,
   hasPaymentEvidence
 } = require('../src/services/live-cards-parser');
@@ -1356,4 +1357,288 @@ test('Regression: parcel Taobao/PDD/JD/Cainiao/HiveBox UI fingerprints, address 
   assert.equal(smartStation.primary_code, 'C2-1594');
   assert.equal(smartStation.details.cabinet_info, '');
   assert.equal(smartStation.subtitle.includes('盐城盐都文浩便利店菜鸟驿站'), false);
+});
+
+test('Regression: pickup codes (296 / 3 / 84) & menu prices never leak into money_records across parser, Vision 1-shot, /bill & /capture', async () => {
+  // Direct text parser guard: bare integer pickup code or menu price without settlement is excluded
+  const menuPickup = parseBillText('霸王茶姬\n取茶码 296\n伯牙绝弦(大杯) ¥19\n前方还有3杯\n下单成功 制作中');
+  assert.equal(menuPickup.amount, null);
+  assert.equal(menuPickup.status, 'excluded');
+
+  const pureCodeText = parseBillText('瑞幸咖啡(南门店)\n取餐码 296\n前方还有 3 杯\n请留意叫号');
+  assert.equal(pureCodeText.amount, null);
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  let visionCalls = 0;
+  let liveAiCalls = 0;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, {
+    widgetDb: testDb,
+    liveCards: svc,
+    requestAI: async () => {
+      visionCalls += 1;
+      return {
+        is_transaction: true,
+        page_type: 'live_card',
+        amount: 296,
+        currency: 'CNY',
+        merchant: '取茶码',
+        category: '吃饭',
+        raw_text: '霸王茶姬(万象城店)\n取茶码 296\n制作中 前方还有3杯',
+        live_card: {
+          kind: 'food',
+          title: '霸王茶姬(万象城店)',
+          subtitle: '取茶码 296 · 前方3杯',
+          primary_code: '296',
+          source_app: '微信',
+          details: { pickup_code: '296', store_name: '霸王茶姬(万象城店)', cups_ahead: 3 }
+        }
+      };
+    },
+    callLiveAI: async () => {
+      liveAiCalls += 1;
+      return null;
+    }
+  }));
+
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    // 1. Food pickup with bare code 296 on /bill -> routed to live_card, 0 money_records
+    const billPickup = await fetch(`${base}/api/shortcut/bill`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '喜茶(天街店)\n取茶码 296\n下单成功 制作中\n前方还有3杯\n伯牙绝弦 ¥19'
+      })
+    });
+    assert.equal(billPickup.status, 200);
+    const billPickupData = await billPickup.json();
+    assert.equal(billPickupData.mode, 'live_card');
+    assert.equal(billPickupData.card?.kind, 'food');
+    assert.equal(billPickupData.card?.primary_code, '296');
+
+    // 2. Same screen on /capture -> live_card, still 0 money_records
+    const capPickup = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        text: '霸王茶姬(天街店)\n取茶码 84\n下单成功 预计5分钟'
+      })
+    });
+    assert.equal(capPickup.status, 200);
+    const capPickupData = await capPickup.json();
+    assert.equal(capPickupData.mode, 'live_card');
+    assert.equal(capPickupData.card?.primary_code, '84');
+
+    // 3. Screenshot Vision wrongly extracts amount: 296 alongside page_type: 'live_card' -> blocked on /capture & /bill with ZERO duplicate callLiveAI
+    const fakeImg = Buffer.from('fake-pickup-image').toString('base64');
+    const capImg = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ source: 'ocr', imageBase64: fakeImg, mimeType: 'image/png' })
+    });
+    assert.equal(capImg.status, 200);
+    const capImgData = await capImg.json();
+    assert.equal(capImgData.mode, 'live_card');
+    assert.equal(capImgData.card?.primary_code, '296');
+
+    const billImg = await fetch(`${base}/api/shortcut/bill`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ source: 'ocr', imageBase64: fakeImg, mimeType: 'image/png' })
+    });
+    assert.equal(billImg.status, 200);
+    const billImgData = await billImg.json();
+    assert.equal(billImgData.mode, 'live_card');
+    assert.equal(visionCalls, 2);
+    assert.equal(liveAiCalls, 0);
+
+    const cntRow = await getSql(testDb, 'SELECT COUNT(*) AS cnt FROM money_records WHERE deleted_at IS NULL');
+    assert.equal(cntRow.cnt, 0);
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Regression: flight destination stops, terminal stop ordering, placeholder/clock sanitization & 0.01s two-stage async enrich', async () => {
+  // 1. Duration-split domestic route with newer airport names
+  const domFlight = parseLiveCardText([
+    '东方航空 MU5201',
+    '08:15',
+    '上海浦东T1',
+    '1小时15分',
+    '09:30',
+    '盐城南洋',
+    '登机口: 待公布',
+    '值机柜台: 无',
+    '座位: 09:30'
+  ].join('\n'));
+  assert.ok(domFlight);
+  assert.equal(domFlight.kind, 'flight');
+  assert.equal(domFlight.details.from_airport, '上海浦东');
+  assert.equal(domFlight.details.from_terminal, 'T1');
+  assert.equal(domFlight.details.to_airport, '盐城南洋');
+  assert.ok(domFlight.title.includes('上海浦东 T1→盐城南洋'));
+  assert.equal(domFlight.details.boarding_gate, '');
+  assert.equal(domFlight.details.checkin_counter, '');
+  assert.equal(domFlight.details.seat, '');
+
+  // 2. Destination has terminal while departure does not -> order preserved (吉隆坡 -> 上海浦东 T2)
+  const intlSwapCheck = parseLiveCardText([
+    '东方航空 MU540',
+    '16:00',
+    '吉隆坡',
+    '5小时30分',
+    '21:30',
+    '上海浦东T2'
+  ].join('\n'));
+  assert.ok(intlSwapCheck);
+  assert.equal(intlSwapCheck.details.from_airport, '吉隆坡');
+  assert.equal(intlSwapCheck.details.to_airport, '上海浦东');
+  assert.equal(intlSwapCheck.details.to_terminal, 'T2');
+  assert.ok(intlSwapCheck.title.includes('吉隆坡→上海浦东 T2'));
+
+  // 3. Obscure airport duration-split fallback
+  const obscureFlight = parseLiveCardText([
+    '中国联航 KN5811',
+    '10:00',
+    '北京大兴',
+    '2小时15分',
+    '12:15',
+    '威海大水泊'
+  ].join('\n'));
+  assert.ok(obscureFlight);
+  assert.equal(obscureFlight.details.from_airport, '北京大兴');
+  assert.equal(obscureFlight.details.to_airport, '威海大水泊');
+
+  // 4. Direct sanitizer unit check & poisoned SQLite row self-healing on read/merge
+  const cleaned = sanitizeCardDetails('flight', {
+    from_airport: '上海浦东 T2',
+    to_airport: '待公布',
+    boarding_gate: '待公布',
+    checkin_counter: '无',
+    seat: '09:30',
+    flight_no: 'HO1601'
+  });
+  assert.equal(cleaned.from_airport, '上海浦东 T2');
+  assert.equal(cleaned.to_airport, '');
+  assert.equal(cleaned.boarding_gate, '');
+  assert.equal(cleaned.checkin_counter, '');
+  assert.equal(cleaned.seat, '');
+  assert.equal(cleaned.flight_no, 'HO1601');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const partialFlightText = '吉祥航空 HO1601\n2026-01-04\n09:30\n上海浦东T2\n15:10\n登机口 待公布\n值机柜台 无';
+  const partialLocal = parseLiveCardText(partialFlightText);
+  assert.ok(partialLocal.confidence < 0.75);
+
+  let aiResolveCount = 0;
+  let aiDoneResolve;
+  const aiDonePromise = new Promise(resolve => { aiDoneResolve = resolve; });
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, {
+    widgetDb: testDb,
+    liveCards: svc,
+    callLiveAI: async () => {
+      aiResolveCount += 1;
+      await new Promise(r => setTimeout(r, 25));
+      const result = {
+        kind: 'flight',
+        title: '吉祥航空 HO1601',
+        subtitle: '上海浦东 T2 → 新加坡樟宜 T4 · 5小时40分',
+        primary_code: 'HO1601',
+        badge_text: '已出票',
+        details: {
+          flight_no: 'HO1601',
+          from_airport: '上海浦东 T2',
+          to_airport: '新加坡樟宜 T4',
+          dep_time: '09:30',
+          arr_time: '15:10',
+          boarding_gate: '待公布',
+          checkin_counter: '无',
+          seat: '09:30',
+          duration: '5小时40分',
+          booking_ref: 'PHNYJX'
+        }
+      };
+      setTimeout(aiDoneResolve, 15);
+      return result;
+    }
+  }));
+
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    // Seed a legacy poisoned DB row and confirm getCard/listCards sanitize it on read
+    await runSql(testDb, `INSERT INTO live_cards (id, kind, title, subtitle, primary_code, status, details_json)
+      VALUES ('poison-flight-1', 'flight', '吉祥航空 HO1601', '上海浦东 T2', 'HO1601', 'active', ?)`, [
+      JSON.stringify({
+        flight_no: 'HO1601',
+        from_airport: '上海浦东 T2',
+        boarding_gate: '待公布',
+        checkin_counter: '无',
+        seat: '09:30'
+      })
+    ]);
+    const poisonedList = await svc.listCards({ status: 'active' });
+    const poisonedRead = poisonedList.find(c => c.id === 'poison-flight-1');
+    assert.ok(poisonedRead);
+    assert.equal(poisonedRead.details.boarding_gate, '');
+    assert.equal(poisonedRead.details.checkin_counter, '');
+    assert.equal(poisonedRead.details.seat, '');
+
+    // 5. Two-stage 0.01s fast capture (?async=1) returns immediately, then enriches in background
+    const startMs = performance.now();
+    const fastRes = await fetch(`${base}/api/shortcut/capture?async=1`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({ source: 'ocr', text: partialFlightText })
+    });
+    const roundTripMs = performance.now() - startMs;
+    assert.equal(fastRes.status, 200);
+    const fastData = await fastRes.json();
+    assert.equal(fastData.mode, 'live_card');
+    assert.equal(fastData.ai_enriching, true);
+    assert.ok(roundTripMs < 100, `expected <100ms fast capture, got ${roundTripMs.toFixed(1)}ms`);
+    assert.equal(fastData.card.details.boarding_gate, '');
+
+    await aiDonePromise;
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(aiResolveCount, 1);
+
+    const activeList = await svc.listCards({ status: 'active' });
+    const enrichedCard = activeList.find(c => c.id === fastData.card.id);
+    assert.ok(enrichedCard);
+    assert.equal(enrichedCard.details.to_airport, '新加坡樟宜 T4');
+    assert.equal(enrichedCard.details.booking_ref, 'PHNYJX');
+    assert.equal(enrichedCard.details.boarding_gate, '');
+    assert.equal(enrichedCard.details.checkin_counter, '');
+    assert.equal(enrichedCard.details.seat, '');
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
 });
