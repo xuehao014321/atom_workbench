@@ -111,12 +111,16 @@ function inferDeepLinkLabel(url, kind = '') {
 
 function buildAmapNavLink(kind, details = {}) {
   let loc = '';
+  let navLabel = '';
   if (kind === 'parcel') {
     loc = details.location || (details.station_name && details.station_name !== '快递驿站' ? details.station_name : '');
   } else if (kind === 'food') {
     loc = (details.brand && details.brand !== '餐饮取餐') ? details.brand : '';
   } else if (kind === 'queue') {
-    loc = details.restaurant || '';
+    const rest = (details.restaurant && details.restaurant !== '餐厅排队') ? String(details.restaurant).trim() : '';
+    const qLoc = String(details.location || '').trim();
+    loc = (rest && qLoc && !qLoc.includes(rest)) ? `${rest} ${qLoc}` : (qLoc || rest);
+    navLabel = rest || qLoc;
   } else if (kind === 'ticket') {
     loc = details.venue || '';
   } else if (kind === 'train') {
@@ -132,7 +136,7 @@ function buildAmapNavLink(kind, details = {}) {
   if (!loc) return { nav_link: '', nav_label: '' };
   return {
     nav_link: `iosamap://poi?sourceApplication=atom&name=${encodeURIComponent(loc)}`,
-    nav_label: loc
+    nav_label: String(navLabel || loc).trim()
   };
 }
 
@@ -354,6 +358,7 @@ function buildLiveDeck(cards = [], now = new Date()) {
       deep_link_label: first.deep_link_label || '',
       nav_link: first.nav_link || '',
       nav_label: first.nav_label || '',
+      details: first.details || {},
       meta: KIND_META.parcel,
       items: parcels.map(p => ({
         id: p.id,

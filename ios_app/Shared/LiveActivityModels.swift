@@ -106,6 +106,10 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         return components.url
     }
 
+    private var isVoucherStyle: Bool {
+        ["平台", "有效期", "门店"].contains(metric1Label)
+    }
+
     var kindDisplayName: String {
         switch kind {
         case "train": return "火车行程"
@@ -113,7 +117,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         case "food": return "餐饮取餐"
         case "queue": return "餐厅排队"
         case "parcel": return isBundle ? "多件快递" : "快递取件"
-        case "ticket": return metric1Label == "平台" ? "团购核销" : "电影演出"
+        case "ticket": return isVoucherStyle ? "团购核销" : "电影演出"
         case "movie": return "电影票券"
         case "medicine": return "用药提醒"
         case "coupon": return "团购核销"
@@ -129,7 +133,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         case "food": return "cup.and.saucer.fill"
         case "queue": return "fork.knife"
         case "parcel": return "shippingbox.fill"
-        case "ticket": return metric1Label == "平台" ? "qrcode" : "ticket.fill"
+        case "ticket": return isVoucherStyle ? "qrcode" : "ticket.fill"
         case "movie": return "ticket.fill"
         case "medicine": return "pills.fill"
         case "coupon": return "qrcode"
@@ -145,7 +149,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         case "food": return "#FB923C"
         case "queue": return "#F59E0B"
         case "parcel": return "#34D399"
-        case "ticket": return metric1Label == "平台" ? "#FBBF24" : "#A78BFA"
+        case "ticket": return isVoucherStyle ? "#FBBF24" : "#A78BFA"
         case "movie": return "#A78BFA"
         case "medicine": return "#F472B6"
         case "coupon": return "#FBBF24"
@@ -201,10 +205,12 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 appendMetric("影院", d?.venue)
                 appendMetric("影厅", d?.hall)
                 appendMetric("座位", d?.seat)
+                appendMetric("开场", d?.startTime)
             }
         case "medicine":
             appendMetric("剂量", d?.dosage)
             appendMetric("时机", d?.timingNote)
+            appendMetric("时间", d?.scheduleTime)
             appendMetric("状态", item.stateLabel ?? item.badgeText)
         case "food":
             appendMetric("饮品", d?.items)
@@ -216,9 +222,17 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             if let wm = d?.waitMinutes, wm > 0 {
                 appendMetric("预计", "约\(wm)分钟")
             }
+            appendMetric("位置", d?.location)
         case "parcel":
-            appendMetric("件数", "\(max(1, item.count ?? 1))件")
-            appendMetric("地点", d?.stationName ?? d?.location ?? d?.cabinetInfo)
+            if (item.count ?? 1) > 1 {
+                appendMetric("件数", "\(max(1, item.count ?? 1))件")
+                appendMetric("驿站", d?.stationName)
+            } else {
+                appendMetric("驿站", d?.stationName)
+                appendMetric("地点", d?.location)
+                appendMetric("柜号", d?.cabinetInfo)
+                appendMetric("快递", d?.courier)
+            }
         default:
             break
         }
@@ -237,12 +251,16 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
         let dateLabel = rawDateLabel.isEmpty ? formatShortDate(d?.eventDate) : rawDateLabel
 
         let subs = (item.items ?? []).prefix(4).map { sub in
-            LiveParcelSubItem(
+            let subParts = [sub.details?.stationName, sub.details?.cabinetInfo, sub.details?.location]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            let joinedStation = subParts.isEmpty ? (sub.subtitle ?? "") : subParts.joined(separator: " · ")
+            return LiveParcelSubItem(
                 id: sub.id,
                 title: clamp(sub.title, max: 18),
                 primaryCode: clamp(sub.primaryCode, max: 18),
                 badgeText: clamp(sub.badgeText ?? "", max: 12),
-                stationLabel: clamp(sub.details?.stationName ?? sub.details?.cabinetInfo ?? sub.subtitle ?? "", max: 20),
+                stationLabel: clamp(joinedStation, max: 24),
                 deepLink: sub.deepLink ?? ""
             )
         }

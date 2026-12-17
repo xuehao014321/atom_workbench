@@ -187,11 +187,11 @@ test('WidgetBundle registers all 3 widgets and App router handles live-open/live
     assert.ok(island.includes('slide.hasRoute'), 'Dynamic Island & Lock Screen should use boarding-pass slide.hasRoute layout');
 
     const widgetModels = fs.readFileSync(path.join(SHARED_DIR, 'WidgetModels.swift'), 'utf8');
-    for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration']) {
+    for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration', 'start_time', 'schedule_time']) {
         assert.ok(widgetModels.includes(key), `WidgetModels should decode ${key}`);
     }
     const liveModels = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityModels.swift'), 'utf8');
-    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:']) {
+    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle']) {
         assert.ok(liveModels.includes(sym), `LiveActivityModels should define ${sym}`);
     }
 
@@ -260,14 +260,14 @@ test('Web mobile layout contracts: live-cards drawer, Astro Boy avatar, finance 
 
     const indexHtml = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
     assert.ok(indexHtml.includes('/live-cards.css?v=5'), 'index.html should reference live-cards.css?v=5');
-    assert.ok(indexHtml.includes('/live-cards.js?v=7'), 'index.html should reference live-cards.js?v=7');
+    assert.ok(indexHtml.includes('/live-cards.js?v=8'), 'index.html should reference live-cards.js?v=8');
     assert.ok(indexHtml.includes('/finance.css?v=7'), 'index.html should reference finance.css?v=7');
     assert.ok(indexHtml.includes('/finance.js?v=20'), 'index.html should reference finance.js?v=20');
     assert.ok(indexHtml.includes('/ios-themes.css?v=18'), 'index.html should reference ios-themes.css?v=18');
     assert.ok(indexHtml.includes('/app.js?v=84'), 'index.html should reference app.js?v=84');
 
     const swJs = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
-    assert.ok(swJs.includes("CACHE_NAME = 'atom-v121'"), 'sw.js should bump CACHE_NAME to atom-v121');
+    assert.ok(swJs.includes("CACHE_NAME = 'atom-v122'"), 'sw.js should bump CACHE_NAME to atom-v122');
     assert.ok(swJs.includes("'/assets/astro-daozai.png'"), 'sw.js should precache /assets/astro-daozai.png');
 });
 

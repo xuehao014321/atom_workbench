@@ -1058,3 +1058,277 @@ test('Regression: 0-yuan coupon offset & standalone pickup code 296 never book a
     await new Promise(resolve => testDb.close(resolve));
   }
 });
+
+test('Regression: ticket/voucher/medicine OCR status-bar clock guard, unquoted movie titles & UI fingerprints', async () => {
+  // 1) Movie ticket screenshot with leading 16:55 status bar, NO 《》, time range 19:30-21:54, Maoyan UI fingerprints
+  const maoyanScreen = [
+    '16:55 5G 84%',
+    '电影票详情',
+    '待观影',
+    '哪吒之魔童闹海 国语 2D',
+    '2027-01-05 周二 19:30-21:54',
+    '万达影城(南山店)',
+    '激光3号厅 7排08座',
+    '取票码',
+    '8842 1903',
+    '自助取票机 观影指南 申请退票'
+  ].join('\n');
+  const movie = parseLiveCardText(maoyanScreen);
+  assert.ok(movie);
+  assert.equal(movie.kind, 'ticket');
+  assert.equal(movie.details.subtype, 'show');
+  assert.equal(movie.details.event_name, '哪吒之魔童闹海');
+  assert.equal(movie.details.start_time, '19:30');
+  assert.equal(movie.details.platform, '猫眼');
+  assert.equal(movie.primary_code, '88421903');
+  assert.ok(movie.end_time && movie.end_time.includes('21:54'));
+
+  // 2) Taopiaopiao UI fingerprints + unquoted movie title
+  const tppScreen = [
+    '09:41',
+    '电子票',
+    '封神第二部：战火西岐',
+    '2027-01-06 20:00开场',
+    'CGV影城(海岸城店) IMAX厅 5排06座',
+    '取票码 TP771122',
+    '淘麦VIP 票根纪念 选座购票'
+  ].join('\n');
+  const tpp = parseLiveCardText(tppScreen);
+  assert.equal(tpp.details.event_name, '封神第二部：战火西岐');
+  assert.equal(tpp.details.start_time, '20:00');
+  assert.equal(tpp.details.platform, '淘票票');
+
+  // 3) Meituan / Douyin / Dianping voucher screenshots: status bar + business hours must NOT pollute start_time; UI fingerprints match deep link
+  const mtVoucher = [
+    '16:55',
+    '团购详情',
+    '待使用',
+    '太二老坛子酸菜鱼双人套餐',
+    '6291 8832',
+    '券码',
+    '有效期至 2027-01-20',
+    '营业时间 10:00-22:00',
+    '美团神券 极速退 随时退 过期自动退'
+  ].join('\n');
+  const dyVoucher = [
+    '18:20',
+    '券码详情',
+    '星聚会KTV 3小时欢唱套餐券',
+    '核销码 DY990123',
+    '有效期至 2027-01-25',
+    '出示券码给商家核销 抖音生活服务 随心团'
+  ].join('\n');
+  const dpVoucher = [
+    '12:15',
+    '团购详情',
+    '炭火烤肉双人餐',
+    '券码 DP556677',
+    '有效期至 2027-02-01',
+    '必吃榜 黑珍珠 打卡收藏 写评价'
+  ].join('\n');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  try {
+    const rMovie = await svc.ingestInput({ text: maoyanScreen });
+    assert.equal(rMovie.card.deep_link, 'meituanmovie://');
+    assert.equal(rMovie.card.deep_link_label, '打开猫眼');
+
+    const rTpp = await svc.ingestInput({ text: tppScreen });
+    assert.equal(rTpp.card.deep_link, 'taopiaopiao://');
+
+    const rMt = await svc.ingestInput({ text: mtVoucher });
+    assert.equal(rMt.card.details.subtype, 'voucher');
+    assert.equal(rMt.card.details.start_time, '');
+    assert.equal(rMt.card.event_time, null);
+    assert.equal(rMt.card.title, '太二老坛子酸菜鱼双人套餐');
+    assert.equal(rMt.card.deep_link, 'imeituan://');
+
+    const rDy = await svc.ingestInput({ text: dyVoucher });
+    assert.equal(rDy.card.details.subtype, 'voucher');
+    assert.equal(rDy.card.deep_link, 'snssdk1128://');
+
+    const rDp = await svc.ingestInput({ text: dpVoucher });
+    assert.equal(rDp.card.details.subtype, 'voucher');
+    assert.equal(rDp.card.deep_link, 'dianping://');
+  } finally {
+    await new Promise(resolve => testDb.close(resolve));
+  }
+
+  // 4) Medicine OCR with status bar clock 09:41 must NOT leak into schedule_time
+  const medNoTime = parseLiveCardText('09:41\n用药提醒\n阿莫西林胶囊 每次2粒 饭后');
+  assert.equal(medNoTime.kind, 'medicine');
+  assert.equal(medNoTime.details.medicine_name, '阿莫西林胶囊');
+  assert.equal(medNoTime.details.schedule_time, '');
+
+  const medWithTime = parseLiveCardText('09:41 5G\n今日待服\n维生素C泡腾片 1片 睡前\n提醒时间 20:30');
+  assert.equal(medWithTime.details.medicine_name, '维生素C泡腾片');
+  assert.equal(medWithTime.details.schedule_time, '20:30');
+});
+
+test('Regression: queue multi-line top restaurant + floor/location + AI fallback when restaurant missing', async () => {
+  const qScreen = [
+    '18:24',
+    '排队详情',
+    '海底捞火锅(海岸城店)',
+    '南山区文心五路33号海岸城购物中心4楼L402',
+    'A128',
+    '排队号',
+    '小桌 · 前方还有 4 桌 · 预计等待 18 分钟',
+    '必吃榜 写评价'
+  ].join('\n');
+
+  const q = parseLiveCardText(qScreen);
+  assert.ok(q);
+  assert.equal(q.kind, 'queue');
+  assert.equal(q.details.restaurant, '海底捞火锅(海岸城店)');
+  assert.equal(q.details.location, '南山区文心五路33号海岸城购物中心4楼L402');
+  assert.equal(q.details.queue_no, 'A128');
+  assert.equal(q.details.tables_ahead, 4);
+  assert.equal(q.details.wait_minutes, 18);
+  assert.equal(q.details.platform, '大众点评');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+  try {
+    const ing = await svc.ingestInput({ text: qScreen });
+    assert.equal(ing.card.deep_link, 'dianping://');
+    assert.ok(ing.card.nav_link.includes(encodeURIComponent('海岸城购物中心4楼L402')));
+    assert.equal(ing.card.nav_label, '海底捞火锅(海岸城店)');
+  } finally {
+    await new Promise(resolve => testDb.close(resolve));
+  }
+
+  // Missing restaurant name -> confidence < 0.75 -> AI enriches restaurant while preserving local queue_no & tables_ahead
+  let aiCalled = false;
+  const noNameText = '排队取号\nB042\n排号\n小桌 前方还有5桌';
+  const localOnly = parseLiveCardText(noNameText);
+  assert.ok(localOnly.confidence < 0.75);
+
+  const enriched = await parseLiveCardSmart(noNameText, {
+    callAI: async () => {
+      aiCalled = true;
+      return {
+        kind: 'queue',
+        title: '巴奴毛肚火锅(万象天地店)',
+        subtitle: '小桌 · 前方5桌 · 购物中心L3',
+        primary_code: '排队',
+        source_app: '美味不用等',
+        details: { restaurant: '巴奴毛肚火锅(万象天地店)', location: '购物中心L3' }
+      };
+    }
+  });
+  assert.equal(aiCalled, true);
+  assert.equal(enriched.details.restaurant, '巴奴毛肚火锅(万象天地店)');
+  assert.equal(enriched.details.location, '购物中心L3');
+  assert.equal(enriched.primary_code, 'B042');
+  assert.equal(enriched.details.tables_ahead, 5);
+});
+
+test('Regression: parcel Taobao/PDD/JD/Cainiao/HiveBox UI fingerprints, address fallbacks, AI fallback & buildLiveDeck details', async () => {
+  const tbScreen = [
+    '15:10',
+    '订单详情',
+    '待取件',
+    '3-2-1048',
+    '取件码',
+    '菜鸟驿站(南门3号店)',
+    '北苑A栋楼下东侧 · 营业时间 09:00-21:00',
+    '88VIP 官方立减 延长收货 联系卖家'
+  ].join('\n');
+  const pddScreen = [
+    '15:12',
+    '待取件',
+    '出库码 5-1-2088',
+    '兔喜生活(东门2号店)',
+    '东门商业街8号底商',
+    '百亿补贴 多多钱包 拼单成功 去拼单'
+  ].join('\n');
+  const jdScreen = [
+    '15:14',
+    '待取件',
+    '取件码 667788',
+    '西区2栋门口丰巢智能柜',
+    '2号柜B区12格',
+    'PLUS会员 京豆 京东白条 申请售后'
+  ].join('\n');
+  const cnScreen = [
+    '15:16',
+    '884 109',
+    '取件码',
+    '圆通 尾号 1122',
+    '东门便利店驿站',
+    '东门1栋底商103',
+    '身份码取件 菜鸟包裹侠 亲友代取'
+  ].join('\n');
+  const fcScreen = [
+    '15:18',
+    '取件凭证',
+    '取件码 901122',
+    '北门1栋丰巢快递柜3号柜中号格',
+    '扫码开柜 远程开柜 免费保管18小时'
+  ].join('\n');
+
+  const tb = parseLiveCardText(tbScreen);
+  assert.equal(tb.details.location, '北苑A栋楼下东侧');
+  assert.equal(tb.details.platform, '淘宝');
+  const jd = parseLiveCardText(jdScreen);
+  assert.equal(jd.details.location, '西区2栋门口');
+  assert.equal(jd.details.cabinet_info, '2号柜B区12格');
+  assert.equal(jd.details.platform, '京东');
+  const cn = parseLiveCardText(cnScreen);
+  assert.equal(cn.primary_code, '884109');
+  assert.equal(cn.details.platform, '菜鸟');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+  try {
+    const rTb = await svc.ingestInput({ text: tbScreen });
+    assert.equal(rTb.card.deep_link, 'taobao://');
+    const rPdd = await svc.ingestInput({ text: pddScreen });
+    assert.equal(rPdd.card.deep_link, 'pinduoduo://');
+    const rJd = await svc.ingestInput({ text: jdScreen });
+    assert.equal(rJd.card.deep_link, 'openapp.jdmobile://');
+    const rCn = await svc.ingestInput({ text: cnScreen });
+    assert.equal(rCn.card.deep_link, 'cainiao://');
+    const rFc = await svc.ingestInput({ text: fcScreen });
+    assert.equal(rFc.card.deep_link, 'sfexpress://');
+
+    const { deck } = buildLiveDeck([rTb.card]);
+    assert.equal(deck[0].kind, 'parcel');
+    assert.equal(deck[0].details.station_name, '菜鸟驿站(南门3号店)');
+    assert.equal(deck[0].details.location, '北苑A栋楼下东侧');
+  } finally {
+    await new Promise(resolve => testDb.close(resolve));
+  }
+
+  // Missing station/address -> confidence < 0.75 -> AI enriches station & location while preserving pickup_code
+  let parcelAiCalled = false;
+  const sparseParcelText = '待取件 出库码 4-3-1099 顺丰包裹';
+  const sparseLocal = parseLiveCardText(sparseParcelText);
+  assert.ok(sparseLocal.confidence < 0.75);
+
+  const parcelEnriched = await parseLiveCardSmart(sparseParcelText, {
+    callAI: async () => {
+      parcelAiCalled = true;
+      return {
+        kind: 'parcel',
+        title: '菜鸟驿站(北苑店)',
+        subtitle: '北苑5栋102室 · A架1层',
+        primary_code: '4-3-1099',
+        details: { station_name: '菜鸟驿站(北苑店)', location: '北苑5栋102室', cabinet_info: 'A架1层' }
+      };
+    }
+  });
+  assert.equal(parcelAiCalled, true);
+  assert.equal(parcelEnriched.primary_code, '4-3-1099');
+  assert.equal(parcelEnriched.details.station_name, '菜鸟驿站(北苑店)');
+  assert.equal(parcelEnriched.details.location, '北苑5栋102室');
+});

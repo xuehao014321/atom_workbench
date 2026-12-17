@@ -258,6 +258,8 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let platform: String?
     let eventDate: String?
     let eventDateLabel: String?
+    let startTime: String?
+    let scheduleTime: String?
 
     enum CodingKeys: String, CodingKey {
         case location, courier, brand, items, restaurant, carriage, seat, airline, duration, passenger, venue, hall, subtype, dosage, platform
@@ -290,6 +292,8 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
         case timingNote = "timing_note"
         case eventDate = "event_date"
         case eventDateLabel = "event_date_label"
+        case startTime = "start_time"
+        case scheduleTime = "schedule_time"
     }
 }
 

@@ -646,6 +646,7 @@
               ` : ''}
               <div class="lc-item-sub">${esc(card.subtitle || '暂无补充说明')}</div>
               <div class="lc-item-tags">
+                ${cd.location && card.kind === 'queue' ? `<span class="lc-mini-tag">📍 ${esc(cd.location)}</span>` : ''}
                 ${cd.booking_ref ? `<span class="lc-mini-tag">预订号 ${esc(cd.booking_ref)}</span>` : ''}
                 ${cd.passenger ? `<span class="lc-mini-tag">出行人 ${esc(cd.passenger)}</span>` : ''}
                 <span class="lc-mini-tag">优先级 ${esc(card.tier || 'P2')}</span>
