@@ -1,0 +1,657 @@
+{
+  "schema_version": "live_cards_regression_v1",
+  "audit_report": "live_cards_real_screenshot_audit.md",
+  "created_at": "2026-12-17",
+  "notes": [
+    "All samples are grounded strictly in visually verified screenshots from live_cards_real_screenshot_audit.md.",
+    "26/28 means 26 candidate items were visually inspected & verified (not 26 active consumer orders).",
+    "Negative samples (non-order entries, public lookup boards, dynamic QR only, completed/used/refunded states, B2B/SaaS prototypes) are intentionally included to prevent false card creation and false finance recording."
+  ],
+  "summary_counts": {
+    "candidates_total": 28,
+    "supplemental_verified": 2,
+    "total_entries": 30,
+    "visually_verified_candidates": 26,
+    "inaccessible_unresolved": 2,
+    "inaccessible_ids": ["S07", "S09"],
+    "positive_active_consumer_samples": {
+      "count": 18,
+      "single_or_clean_active": ["S01", "S02", "S03", "S05", "S06", "S08", "S13", "S14", "S16", "S19", "S21", "S22", "S26", "S27"],
+      "borderline_active_queue_check": ["S10"],
+      "multi_panel_composites": ["S18", "S20", "S25"]
+    },
+    "negative_block_or_inactive_samples": {
+      "count": 10,
+      "non_order_entry_or_dynamic_code": ["S04", "S11", "S12", "S15"],
+      "completed_used_or_refunded": ["S17", "S23", "S24", "E04"],
+      "b2b_saas_or_masked_tab_reference": ["S28", "E01"]
+    }
+  },
+  "samples": [
+    {
+      "id": "S01",
+      "scene": "parcel_pickup",
+      "source_app": "菜鸟",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_multi_object", "P2_ui_priority"],
+      "masked_ocr": "[状态栏] 12:45\n< 共3站12件 | 当前站点3件包裹\n菜鸟驿站杭州通盛路19号店 忙碌 营业中 9:00-21:00 距离本站休息还有 48:23 导航 电话\n[包裹1] 妈妈 2-1-5016 手机尾号5523的包裹 中通快递: 01.17 13:44:23入站\n[包裹2] 3-1-1200 淘宝 | 高级感伊兹密尔蓝色优雅毛衣女春季新款套头针织衫 中通快递: 01.17 13:44:23入站\n[包裹3] 3-1-1200 淘宝 | 高级感伊兹密尔蓝色优雅毛衣女春季新款... 中通快递: 01.17 13:44:23入站\n以下4个包裹派送中：上门派送中（4件未出码）\n全选 我已到站，立即取出(3) 快速取件 找人代取 免费上门\n本图仅为示例，图中商品或活动以APP内公示为准",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "station_name": "菜鸟驿站杭州通盛路19号店",
+        "station_hours": "9:00-21:00",
+        "station_crowd_status": "忙碌",
+        "closing_countdown": "48:23",
+        "address": null,
+        "packages": [
+          { "pickup_code": "2-1-5016", "carrier": "中通快递", "recipient_tag": "妈妈", "phone_tail": "5523", "arrived_at": "01.17 13:44:23", "status": "ready_for_pickup" },
+          { "pickup_code": "3-1-1200", "carrier": "中通快递", "item_title": "淘宝 | 高级感伊兹密尔蓝色优雅毛衣女春季新款套头针织衫", "arrived_at": "01.17 13:44:23", "status": "ready_for_pickup" },
+          { "pickup_code": "3-1-1200", "carrier": "中通快递", "item_title": "淘宝 | 高级感伊兹密尔蓝色优雅毛衣女春季新款...", "arrived_at": "01.17 13:44:23", "status": "ready_for_pickup" }
+        ],
+        "transit_count": 4
+      }
+    },
+    {
+      "id": "S02",
+      "scene": "parcel_pickup",
+      "source_app": "菜鸟",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_multi_object", "P0_gate"],
+      "masked_ocr": "[cand1] 9:41 | 到站包裹·3件 | < > | 地图模式 | 物流明细\n1) 菜鸟驿站杭州新里程中心店余杭区的... 畅通 圆通速递 3-3-2839 今日入站 一键取件\n2) 韵达速递 取件出示运单号后5位 38382 已入站2天 一键取件\n3) 妈妈驿站 江苏省邳州市铁富原大马向北100米... 韵达速递 22-1-2140 已入站2天 × 包裹已经取走？确认已取 >\n[cand2] 9:41 | 派送中·2件（90%概率明日送达）/ 运输中·2件（手机尾号3938、手机尾号2939，小红书/菜鸟）/ 待发货·2件",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "packages": [
+          { "station_name": "菜鸟驿站杭州新里程中心店", "pickup_code": "3-3-2839", "code_type": "shelf_code", "carrier": "圆通速递", "arrived_label": "今日入站", "status": "ready_for_pickup" },
+          { "station_name": null, "pickup_code": "38382", "code_type": "waybill_last5", "carrier": "韵达速递", "arrived_label": "已入站2天", "status": "ready_for_pickup" },
+          { "station_name": "妈妈驿站", "address": "江苏省邳州市铁富原大马向北100米...", "pickup_code": "22-1-2140", "code_type": "shelf_code", "carrier": "韵达速递", "arrived_label": "已入站2天", "status": "ready_for_pickup" }
+        ],
+        "in_transit_reference": { "delivering_count": 2, "in_transit_count": 2, "pending_ship_count": 2, "should_create_pickup_card": false }
+      }
+    },
+    {
+      "id": "S03",
+      "scene": "parcel_pickup",
+      "source_app": "微信服务通知 / 菜鸟驿站",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_ai_field_completion"],
+      "masked_ocr": "[状态栏] 19:45 < 菜鸟驿站\n[卡片1] 您的包裹已到达菜鸟驿站 取件码 1-2-[已打码] 一键取件 驿站地址: [已打码] 驿站电话: [已打码]\n今天 09:17\n[卡片2] 您的包裹已到达菜鸟驿站 取件码 1-2-[已打码] 一键取件 驿站地址: [已打码] 驿站电话: [已打码]",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "packages": [
+          { "station_name": "菜鸟驿站", "pickup_code": "1-2-***", "is_masked": true, "address": null, "phone": null, "notified_at": "今天 09:17" }
+        ]
+      }
+    },
+    {
+      "id": "S04",
+      "scene": "parcel_pickup",
+      "source_app": "菜鸟",
+      "sample_role": "negative_non_order_entry",
+      "priority_tags": ["P0_gate"],
+      "masked_ocr": "菜鸟 扫一扫\n取包裹(3) 寄包裹 出库码[红框]\n你有1个3米充气游泳池抽奖机会 去抽奖\n到站包裹 更多 >\n丰巢 | [已打码] 丰巢柜 > [详情全打码]\n获取取件码 已经取啦 扫码取件",
+      "expected": {
+        "status": "non_order_entry",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "locker_brand": "丰巢",
+        "pickup_code": null,
+        "packages": []
+      }
+    },
+    {
+      "id": "S05",
+      "scene": "food_pickup",
+      "source_app": "瑞幸咖啡",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P0_zero_amount_no_finance", "P2_ui_priority"],
+      "masked_ocr": "[状态栏] 19:15\n我的取餐码\n请持取餐码 至 luckin coffee 保利文化广场店 提取咖啡\n[订单二维码]\n取餐码：760\n自提订单：104474777754058752 2019-05-02 19:11\n香草拿铁 大/单糖/热 x1 ¥27\n新人免费券 -¥27\n合计：¥0",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "brand": "瑞幸咖啡",
+        "store_name": "保利文化广场店",
+        "pickup_code": "760",
+        "order_id": "104474******058752",
+        "ordered_at": "2019-05-02 19:11",
+        "estimated_pickup_time": null,
+        "wait_minutes": null,
+        "total_paid": 0,
+        "currency": "CNY",
+        "items": [
+          { "name": "香草拿铁", "spec": "大/单糖/热", "quantity": 1, "original_price": 27 }
+        ]
+      }
+    },
+    {
+      "id": "S06",
+      "scene": "food_pickup",
+      "source_app": "微信服务通知 / 瑞幸咖啡",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_complex_format", "P2_ui_priority"],
+      "masked_ocr": "luckincoffee瑞幸咖啡 ...\n排队提醒\n取餐号 774\n预计等待时长 13分钟\n商品数量 1\n商品详情 小白梨拿铁\n进入小程序查看 >",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "brand": "瑞幸咖啡",
+        "store_name": null,
+        "pickup_code": "774",
+        "wait_minutes": 13,
+        "estimated_pickup_time": null,
+        "making_status": "制作排队中",
+        "item_count": 1,
+        "items": [{ "name": "小白梨拿铁", "quantity": 1 }]
+      }
+    },
+    {
+      "id": "S07",
+      "scene": "food_pickup",
+      "source_app": "美团",
+      "sample_role": "inaccessible_unresolved",
+      "priority_tags": [],
+      "masked_ocr": null,
+      "expected": {
+        "status": "unknown",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "pickup_code": null,
+        "store_name": null,
+        "estimated_pickup_time": null,
+        "inaccessible_reason": "provenance_html_200_without_meituan_order_image"
+      }
+    },
+    {
+      "id": "S08",
+      "scene": "food_pickup",
+      "source_app": "肯德基",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P0_zero_amount_no_finance", "P1_ai_field_completion"],
+      "masked_ocr": "[左半-手机页] 订单详情 已完成下单\n您的取餐号为 A0047 请至柜台凭取餐号取餐 如店员询问订餐手机尾号请告知0000\n出单时间：2024-02-18 08:49\n餐品明细：芝士厚蛋帕尼尼豆浆餐 x1（C芝士厚蛋烧帕尼尼 x1，醇豆浆(中|热) x1）\n共1件 小计: ¥0.00\n[右半-纸质小票] KFC 手机自助 A0047 【外带】\n1 芝士厚蛋帕尼尼 1 热-豆浆 [条形码 A0047]\n[门店封口贴斜字] 热线 131-6854-**** / 0757-2992-****",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "brand": "肯德基 (KFC)",
+        "store_name": null,
+        "pickup_code": "A0047",
+        "dining_mode": "外带 / 柜台取餐",
+        "ordered_at": "2024-02-18 08:49",
+        "total_paid": 0,
+        "currency": "CNY",
+        "items": [
+          { "name": "芝士厚蛋帕尼尼豆浆餐", "quantity": 1, "sub_items": ["C芝士厚蛋烧帕尼尼 x1", "醇豆浆(中|热) x1"] }
+        ]
+      }
+    },
+    {
+      "id": "S09",
+      "scene": "food_pickup",
+      "source_app": null,
+      "sample_role": "inaccessible_unresolved",
+      "priority_tags": [],
+      "masked_ocr": null,
+      "expected": {
+        "status": "unknown",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "pickup_code": null,
+        "inaccessible_reason": "provenance_http_404"
+      }
+    },
+    {
+      "id": "S10",
+      "scene": "restaurant_queue",
+      "source_app": null,
+      "sample_role": "borderline_queue_check",
+      "priority_tags": ["P1_ai_field_completion", "P2_ui_priority"],
+      "masked_ocr": "[门店头像图标] 体育西路店 07月16日-午市\n当前叫号 19\n[红圈] 我的排号 18\n桌型 小桌\n若过号，以现场过号客数乘以三加当前叫号\n[红色按钮] 去点餐",
+      "expected": {
+        "status": "unknown",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "brand": null,
+        "store_name": "体育西路店",
+        "session_label": "07月16日-午市",
+        "my_queue_no": "18",
+        "current_calling_no": "19",
+        "tables_ahead": null,
+        "table_type": "小桌",
+        "policy_note": "若过号，以现场过号客数乘以三加当前叫号"
+      }
+    },
+    {
+      "id": "S11",
+      "scene": "restaurant_queue",
+      "source_app": "大众点评 / 美团",
+      "sample_role": "negative_non_order_entry",
+      "priority_tags": ["P0_gate"],
+      "masked_ocr": "[左图] 楠火锅（太古里总店） | 小桌(1-4人) 1161桌 --分钟 | 大桌(5-8人) 24桌 | 就餐人数 2人\n小桌: 预计等待1161桌, -- 分钟 | 手机号 必填 | [底部按钮] 确认取号\n[右图] 楠火锅（太古里总店） | 小桌 684桌 | 大桌 2桌 | 就餐人数 请选择人数 | 手机号 186****[已打码] | [底部按钮] 确认取号",
+      "expected": {
+        "status": "non_order_entry",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "store_name": "楠火锅（太古里总店）",
+        "my_queue_no": null,
+        "tables_ahead": null
+      }
+    },
+    {
+      "id": "S12",
+      "scene": "restaurant_queue",
+      "source_app": "美团",
+      "sample_role": "negative_non_order_entry",
+      "priority_tags": ["P0_gate"],
+      "masked_ocr": "[海报] 石灰石烧鸡公\n[主标题已打码]\n[红框] 营业中 11:00-23:00，当前等位2桌，可在线... 餐厅详情 >\n付费停车 有卫生间 有Wi-Fi...\n距您1.9公里 步行22分钟 骑行7分钟\n[底栏] 排队 外卖",
+      "expected": {
+        "status": "non_order_entry",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "store_name": null,
+        "my_queue_no": null,
+        "public_wait_tables": 2
+      }
+    },
+    {
+      "id": "S13",
+      "scene": "train_trip",
+      "source_app": "铁路12306",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_complex_format", "P2_ui_priority"],
+      "masked_ocr": "< 订单详情\n订单号: EC33122207 下单时间: 2023.08.17\n18:15 景德镇北 D6263 历时2时26分 20:41 南昌\n发车时间: 2023.08.20 星期日 车票当日当次有效\n[红框] 检票口二层2号检票口\n变更到站 | 改签 | 退票",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "train_no": "D6263",
+        "order_id": "EC33******",
+        "booked_at": "2023.08.17",
+        "departure_date": "2023-08-20",
+        "departure_time": "18:15",
+        "arrival_time": "20:41",
+        "duration": "2时26分",
+        "departure_station": "景德镇北",
+        "arrival_station": "南昌",
+        "ticket_gate": "二层2号检票口",
+        "waiting_room": null,
+        "passengers": [{ "carriage": null, "seat": null, "seat_class": null }]
+      }
+    },
+    {
+      "id": "S14",
+      "scene": "train_trip",
+      "source_app": "铁路12306",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_complex_format", "P2_ui_priority"],
+      "masked_ocr": "D1008 计划14天后出发\n08:59 呼和浩特东 5月10日(周五) 历时2时46分 11:45 清河 [乘车码]\n检票口：二层候车室8号口、二层候车室8号口 座位号：04车01F 二等座\n[首页宫格干扰] 车站大屏 铁路e卡通 酒店住宿 餐饮·特产...",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "train_no": "D1008",
+        "departure_date": "5月10日(周五)",
+        "countdown_label": "计划14天后出发",
+        "departure_time": "08:59",
+        "arrival_time": "11:45",
+        "duration": "2时46分",
+        "departure_station": "呼和浩特东",
+        "arrival_station": "清河",
+        "ticket_gate": "二层候车室8号口",
+        "passengers": [{ "carriage": "04车", "seat": "01F", "seat_class": "二等座" }]
+      }
+    },
+    {
+      "id": "S15",
+      "scene": "train_trip",
+      "source_app": "铁路12306 (铁路e卡通)",
+      "sample_role": "negative_non_order_entry",
+      "priority_tags": ["P0_gate"],
+      "masked_ocr": "[状态栏] 09:32\n[左图] 铁路e卡通 扫码进/出站 卡号 6217****[已打码]\n[右图] 乘车二维码 二等座 [动态二维码]\n乘车码每分钟自动更新，请勿泄露给他人",
+      "expected": {
+        "status": "non_order_entry",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "train_no": null
+      }
+    },
+    {
+      "id": "S16",
+      "scene": "flight_trip",
+      "source_app": "携程微信小程序",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_ai_field_completion", "P2_ui_priority"],
+      "masked_ocr": "[cand1] 我的携程 待付款 未出行[红标] 待点评 退款/售后\n[cand2] < 机票订单\n全部 未出行[蓝高亮] 待付款\n机票 青* → 长* ¥*** 已出票\n08-08 18:20 至 20:55\nSC4875（胶东航站楼 出发）",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "flight_no": "SC4875",
+        "ticket_status": "已出票",
+        "departure_date": "08-08",
+        "departure_time": "18:20",
+        "arrival_time": "20:55",
+        "departure_terminal": "胶东航站楼",
+        "departure_city": "青*",
+        "arrival_city": "长*",
+        "checkin_counter": null,
+        "boarding_gate": null,
+        "seat": null
+      }
+    },
+    {
+      "id": "S17",
+      "scene": "flight_trip",
+      "source_app": "航旅纵横",
+      "sample_role": "negative_completed_or_refunded",
+      "priority_tags": ["P0_gate", "P0_terminal_state"],
+      "masked_ocr": "[左图-公共查询] 动态 2025年8月28日 星期四 航班动态 火车动态 航班查询\n北京首都机场 进港: UA888 旧金山 T3 到达 / CA7206 旧金山 T3 到达\n[右图-已落地详情] 南方航空 CZ8847 里程 1697km | 时长 2h22m\n到达 航班提前48分钟到达\n北京大兴机场 实际起飞 09:00 (计划03/20 09:00) → 成都双流机场T1 实际到达 11:22 (计划03/20 12:10)\n值机柜台 4层A / [遮挡]U 登机口 B31 登机方式 靠廊桥 餐食 正餐\n已截止登机 08:41 -> 已起飞 09:00 -> 飞机已落地 11:22",
+      "expected": {
+        "status": "completed",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "flight_no": "CZ8847",
+        "airline": "南方航空",
+        "flight_status_label": "到达 · 航班提前48分钟到达",
+        "departure_airport": "北京大兴机场",
+        "arrival_airport": "成都双流机场T1",
+        "actual_departure": "03/20 09:00",
+        "actual_arrival": "03/20 11:22",
+        "planned_departure": "03/20 09:00",
+        "planned_arrival": "03/20 12:10",
+        "duration": "2h22m",
+        "boarding_gate": "B31",
+        "checkin_counter": "4层A"
+      }
+    },
+    {
+      "id": "S18",
+      "scene": "flight_trip",
+      "source_app": "中国南方航空",
+      "sample_role": "positive_multi_panel_composite",
+      "priority_tags": ["P1_multi_object"],
+      "masked_ocr": "[02] 2018年01月20日 星期六 CZ3503 机型787 广州白云国际机场 CAN 16:00 — 2时10分 — 上海虹桥国际机场 SHA 18:10 张* (未选) 办登机牌\n[04] [状态栏 15:52] 2016-08-22 CZ3109 广州白云T2 CAN 14:00 — 3时10分 — 北京首都T2 PEK 17:10 座位号 58H 登机口 查看 行李额 20Kg\n[05] 查看登机牌 中国南方航空 [二维码] CZ3503 2018年01月20日 CAN 16:00 -> SHA 18:10",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "flights": [
+          { "flight_no": "CZ3503", "date": "2018-01-20", "dep_airport": "广州白云国际机场(CAN)", "arr_airport": "上海虹桥国际机场(SHA)", "dep_time": "16:00", "arr_time": "18:10", "duration": "2时10分", "seat": null, "passenger": "张*" },
+          { "flight_no": "CZ3109", "date": "2016-08-22", "dep_airport": "广州白云T2(CAN)", "arr_airport": "北京首都T2(PEK)", "dep_time": "14:00", "arr_time": "17:10", "duration": "3时10分", "seat": "58H", "baggage": "20Kg" }
+        ]
+      }
+    },
+    {
+      "id": "S19",
+      "scene": "flight_trip",
+      "source_app": "东方航空 / 上海机场 ONEID",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_complex_format", "P2_ui_priority"],
+      "masked_ocr": "[图3.1] 东方航空 MU5477 2022-10-27 周四 已值机\n21:00 上海虹桥T2 ——— +1天 00:05 成都天府T2\n登机口 38 预计起飞时间 21:00 登机时间 20:20 座位号 36H\n经济舱Y 舱位等级 Y 空客332 值机柜台 C01-D07\n[图3.2 电子登机牌] 徐** MU5477 2022-10-27 上海虹桥T2 -> 成都天府T2 座位号 36H 登机口 38 登机序号 20 客票号 [已脱敏]\n[动态二维码] 二维码实时更新，请勿截屏使用",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "flight_no": "MU5477",
+        "airline": "东方航空",
+        "ticket_status": "已值机",
+        "departure_date": "2022-10-27",
+        "departure_time": "21:00",
+        "arrival_time": "+1天 00:05",
+        "is_next_day_arrival": true,
+        "departure_airport": "上海虹桥T2",
+        "arrival_airport": "成都天府T2",
+        "boarding_gate": "38",
+        "boarding_time": "20:20",
+        "checkin_counter": "C01-D07",
+        "seat": "36H",
+        "cabin_class": "经济舱Y",
+        "boarding_seq": "20",
+        "passenger": "徐**",
+        "dynamic_qr_present": true
+      }
+    },
+    {
+      "id": "S20",
+      "scene": "movie_show",
+      "source_app": "猫眼 / 淘票票",
+      "sample_role": "positive_multi_panel_composite",
+      "priority_tags": ["P1_multi_object"],
+      "masked_ocr": "[左上-猫眼 | 20:27] 大光明电影院（宝山店） | 白蛇：缘起 | 今天 08月27日 22:00-23:38 国语2D | 2号激光厅 13排15座 | 距开场 92分钟 | 验证码 1122 1649 4191 **** | 猫眼订单号 2187635**** | 总价 ¥4(1张)\n[右上-淘票票 | 20:24] 1小时35分钟后开场 | 白蛇：缘起 | 今天 08-27 22:00 ~ 23:39 (国语2D) | 宝山大光明影院 2号激光厅 | 9排8座 | 1张电影票 | 取票号: 1122 3689 1621 ****\n[左下] 殷高路65号3楼 [右下] 申请改签 / 申请退票",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "orders": [
+          { "source": "猫眼", "title": "白蛇：缘起", "venue": "大光明电影院（宝山店）", "hall": "2号激光厅", "seats": ["13排15座"], "show_date": "08月27日", "show_time": "22:00-23:38", "pickup_code": "1122 1649 4191 ****", "total_paid": 4 },
+          { "source": "淘票票", "title": "白蛇：缘起", "venue": "宝山大光明影院", "hall": "2号激光厅", "seats": ["9排8座"], "show_date": "08-27", "show_time": "22:00 ~ 23:39", "pickup_code": "1122 3689 1621 ****", "total_paid": null }
+        ]
+      }
+    },
+    {
+      "id": "S21",
+      "scene": "movie_show",
+      "source_app": "淘票票",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P0_zero_amount_no_finance", "P1_ai_field_completion"],
+      "masked_ocr": "< 电影票详情\n恭喜你获得本部影片的电子纪念票~ 查看 >\n雀斑公主 原版 2D 1张\n2022-09-01 19:00~21:00\n3号激光厅 7排14座\n取电影票[选中] 扫码入场\n[二维码已涂抹遮挡] 取票号 [已涂抹遮挡] 0兑换[宣传标签]",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "title": "雀斑公主",
+        "format": "原版 2D",
+        "ticket_count": 1,
+        "venue": null,
+        "hall": "3号激光厅",
+        "seats": ["7排14座"],
+        "show_date": "2022-09-01",
+        "show_time": "19:00~21:00",
+        "pickup_code": null
+      }
+    },
+    {
+      "id": "S22",
+      "scene": "movie_show",
+      "source_app": "淘票票",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_multi_object", "P1_complex_format", "P2_ui_priority"],
+      "masked_ocr": "[图1] 诚丰书馆主题影城——双巨幕(太平...) | 捕风追影 | 国语 中国巨幕2D 1张 | 今天 08-20 20:20~22:41 | 五号中国巨幕厅 7排13列 | 2小时12分钟后开场\n[图2] 捕风追影 | 今天 08-17 23:15~01:36 | 六号杜比全景声巨幕厅 8排8列 | 42分钟后开场\n[图3] 金逸影城（光美抱石IMAX店）| 捕风追影 | 国语 IMAX2D 2张 | 今天 08-18 21:50~00:11 | 5号IMAX厅 8排18座 8排17座",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "tickets": [
+          { "title": "捕风追影", "venue": "诚丰书馆主题影城——双巨幕(太平...)", "hall": "五号中国巨幕厅", "seats": ["7排13列"], "show_date": "08-20", "show_time": "20:20~22:41", "countdown": "2小时12分钟后开场", "is_overnight": false },
+          { "title": "捕风追影", "venue": null, "hall": "六号杜比全景声巨幕厅", "seats": ["8排8列"], "show_date": "08-17", "show_time": "23:15~01:36", "countdown": "42分钟后开场", "is_overnight": true },
+          { "title": "捕风追影", "venue": "金逸影城（光美抱石IMAX店）", "hall": "5号IMAX厅", "seats": ["8排18座", "8排17座"], "ticket_count": 2, "show_date": "08-18", "show_time": "21:50~00:11", "is_overnight": true }
+        ]
+      }
+    },
+    {
+      "id": "S23",
+      "scene": "movie_show",
+      "source_app": "大麦",
+      "sample_role": "negative_completed_or_refunded",
+      "priority_tags": ["P0_terminal_state"],
+      "masked_ocr": "[左屏 21:41] 票夹 测试，请不要拍-0611-LH-有座 1张 2019.11.01 00:08 北京老舍茶馆-艺苑非遗演出中心\n[右屏 晚上9:06] 票详情 2/4张 北京市 | 凯迪拉克中心 2019.12.31 16:30 扫码入场\n[圆章] 已使用 117通道 首层看台117通道16排15号 0.00元",
+      "expected": {
+        "status": "completed",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "title": null,
+        "venue": "北京市 | 凯迪拉克中心",
+        "show_time": "2019.12.31 16:30",
+        "seats": ["首层看台117通道16排15号"],
+        "ticket_status": "已使用"
+      }
+    },
+    {
+      "id": "S24",
+      "scene": "movie_show",
+      "source_app": "大麦",
+      "sample_role": "negative_completed_or_refunded",
+      "priority_tags": ["P0_terminal_state", "P1_ai_field_completion"],
+      "masked_ocr": "< 本人票信息\n李宇春 2025 皇后与梦想巡回演唱会-重庆站\n2025.12.06 19:00 重庆市 | 华熙生物·润百颜中心\n[大字状态+圆章] 已使用\n[实名证照徽章区已脱敏]\n五层看台 · C520区 · 5排 · 8号 580.00元",
+      "expected": {
+        "status": "completed",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "title": "李宇春 2025 皇后与梦想巡回演唱会-重庆站",
+        "venue": "重庆市 | 华熙生物·润百颜中心",
+        "show_time": "2025.12.06 19:00",
+        "seats": ["五层看台 · C520区 · 5排 · 8号"],
+        "price": 580,
+        "ticket_status": "已使用",
+        "real_name_masked": true
+      }
+    },
+    {
+      "id": "S25",
+      "scene": "voucher_redemption",
+      "source_app": "抖音",
+      "sample_role": "positive_multi_panel_composite",
+      "priority_tags": ["P1_multi_object"],
+      "masked_ocr": "[状态栏 21:24] [3步 订单列表] 待使用 ¥89.8 x1 有效期至 2023.04.30 提前1天预约 节假日通用\n待使用 ¥275.96\n[4步 使用凭证] 使用凭证 券号: [已模糊] 2023.04.30后到期",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "vouchers": [
+          { "title": null, "status": "待使用", "amount": 89.8, "valid_until": "2023.04.30", "voucher_code": null, "rules": "提前1天预约 节假日通用", "remaining_count": null },
+          { "title": null, "status": "待使用", "amount": 275.96, "valid_until": null, "voucher_code": null, "remaining_count": null }
+        ]
+      }
+    },
+    {
+      "id": "S26",
+      "scene": "voucher_redemption",
+      "source_app": "抖音",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P1_ai_field_completion", "P2_ui_priority"],
+      "masked_ocr": "[左屏 14:17] 抖音 - 团购列表...\n[右屏 14:18] 购买成功\n【14:00-19:00】周一至周五欢唱4小时套餐\n[核销二维码] 券号: [已打码]\n[下方推荐区] iK KTV(西乡海城店) 深圳西乡",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "vouchers": [
+          {
+            "title": "【14:00-19:00】周一至周五欢唱4小时套餐",
+            "status": "待使用（购买成功）",
+            "voucher_code": null,
+            "usable_time_window": "周一至周五 14:00-19:00",
+            "valid_until": null,
+            "remaining_count": null,
+            "recommended_store": "iK KTV(西乡海城店)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S27",
+      "scene": "voucher_redemption",
+      "source_app": "美团",
+      "sample_role": "positive_active_order",
+      "priority_tags": ["P0_zero_amount_no_finance", "P1_complex_format", "P2_ui_priority"],
+      "masked_ocr": "[状态栏] 10:57\n< 订单详情\n待到店使用 请在2024/02/08(含)前到店消费\n烧饼 2 选 1 周一至周日 到店吃 随时退 过期自动退 免预约 ¥1.5\n券码信息(1张可用) 2024-02-08 23:59 到期\n[二维码/条形码] 0132 3940 0027 待使用\n适用门店：燕枫馄饨（宏远花园店） 营业中 06:30-23:00\n距您 1.3km · 栾城区宏远路与太行南大街交口东行100米路南",
+      "expected": {
+        "status": "active",
+        "is_active": true,
+        "should_create_live_card": true,
+        "is_transaction": false,
+        "vouchers": [
+          {
+            "title": "烧饼 2 选 1",
+            "status": "待到店使用",
+            "voucher_code": "0132 3940 0027",
+            "remaining_count": 1,
+            "valid_until": "2024-02-08 23:59",
+            "price": 1.5,
+            "rules": "周一至周日 到店吃 随时退 过期自动退 免预约",
+            "store_name": "燕枫馄饨（宏远花园店）",
+            "store_hours": "06:30-23:00",
+            "address": "栾城区宏远路与太行南大街交口东行100米路南"
+          }
+        ]
+      }
+    },
+    {
+      "id": "S28",
+      "scene": "voucher_redemption",
+      "source_app": "店发发 SaaS 模板 / 抖音来客后台",
+      "sample_role": "negative_b2b_or_prototype",
+      "priority_tags": ["P0_gate"],
+      "masked_ocr": "[原型图 attach_14/16] 我的优惠券 折扣券名称 5.5折 剩6张 2023.05.20 适用条件占位文案\n[后台图 attach_17/18] 抖音来客 PC 端后台 · 服务应用授权界面",
+      "expected": {
+        "status": "non_order_entry",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "vouchers": []
+      }
+    },
+    {
+      "id": "E04",
+      "scene": "train_trip",
+      "source_app": "铁路12306",
+      "sample_role": "negative_completed_or_refunded",
+      "priority_tags": ["P0_terminal_state"],
+      "masked_ocr": "[1_4] G6034 历时18分 退款详情 >\n[1_5] 状态: 已成功退款至支付宝,如超过15个工作日尚未到账...",
+      "expected": {
+        "status": "refunded",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "train_no": "G6034",
+        "duration": "18分",
+        "refund_status": "已成功退款至支付宝"
+      }
+    },
+    {
+      "id": "E01",
+      "scene": "parcel_pickup",
+      "source_app": "菜鸟",
+      "sample_role": "negative_b2b_or_prototype",
+      "priority_tags": ["P0_gate", "P0_terminal_state"],
+      "masked_ocr": "[状态栏 12:52] 菜鸟 取包裹 寄包裹 送货上门\n收件 5 寄件 0 添加外部包裹\n运输中 2 未发货 1 近日签收 1 历史签收 1\n[下方两条物流明细被完全打码]",
+      "expected": {
+        "status": "non_order_entry",
+        "is_active": false,
+        "should_create_live_card": false,
+        "is_transaction": false,
+        "tab_counts": { "in_transit": 2, "pending_ship": 1, "recently_signed": 1, "history_signed": 1 },
+        "packages": []
+      }
+    }
+  ]
+}

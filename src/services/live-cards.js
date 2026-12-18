@@ -1,4 +1,5 @@
 'use strict';
+const {disposition,orderRef,parcelRows}=require('./live-card-policy');
 
 const { randomUUID } = require('node:crypto');
 const http = require('node:http');
@@ -227,7 +228,7 @@ function computeCardPriority(card, now = new Date()) {
     }
   } else if (card.kind === 'queue') {
     const tables = details.tables_ahead;
-    if (details.queue_status === 'calling' || tables === 0) {
+    if (details.queue_status === 'calling') {
       tier = 'P0';
       priorityScore = 970;
       urgent = true;
@@ -236,7 +237,7 @@ function computeCardPriority(card, now = new Date()) {
       tier = 'P0';
       priorityScore = 930 - tables;
       urgent = true;
-      stateLabel = `前方 ${tables} 桌`;
+      stateLabel = tables === 0 ? '等待叫号' : `前方 ${tables} 桌`;
     } else {
       tier = 'P1';
       priorityScore = 790;
@@ -244,7 +245,7 @@ function computeCardPriority(card, now = new Date()) {
     }
   } else if (card.kind === 'food') {
     const cups = details.cups_ahead;
-    if (details.food_status === 'ready' || urgent) {
+    if (details.food_status === 'ready') {
       tier = 'P0';
       priorityScore = 950;
       urgent = true;
@@ -994,10 +995,23 @@ function createLiveCardsService(db) {
     return created;
   }
 
+
+  async function handleDisposition(text) {
+    const reason = disposition(text);
+    if (!reason) return null;
+    const ref = reason === 'ignore' ? '' : orderRef(text);
+    const result = ref && await completeCard(null, ref);
+    if (result) return { ...result, reason, action: 'completed', mode: 'completed' };
+    return { success: true, action: 'ignored', mode: 'ignored', reason, card: null,
+      message: '未新增实时卡片，未更改已有订单' };
+  }
+
   async function ingestInput(payload = {}, options = {}) {
     await ready;
     const raw = (typeof payload === 'string') ? { text: payload } : (payload || {});
     const combinedText = [raw.title, raw.subtitle, raw.body, raw.text].filter(Boolean).join('\n').trim();
+    const decision = await handleDisposition(combinedText);
+    if (decision) return decision;
     const explicitUrls = extractUrls(combinedText);
     const inputUrl = raw.url || raw.track_url || explicitUrls[0] || '';
 
@@ -1053,6 +1067,25 @@ function createLiveCardsService(db) {
       parsed.details = sanitizeCardDetails(parsed.kind, parsed.details);
     }
 
+    const parcels = parsed.kind === 'parcel' ? parcelRows(combinedText) : [];
+    if (parcels.length) {
+      const results = [];
+      for (const {station, code, courier} of parcels) {
+        const title = station || '快递驿站';
+        results.push(await ingestInput({
+          source: raw.source, app: raw.app, sync_planner: raw.sync_planner,
+          text: [title, '取件码 ' + code, courier].filter(Boolean).join('\n'),
+          preparsed_card: { ...parsed, title, subtitle: courier, primary_code: code,
+            deep_link: '', track_url: '', badge_text: '待取件',
+            details: { pickup_code: code, station_name: title, courier, pickup_status: '待取件', package_count: 1 },
+            dedupe_key: 'parcel:' + code + ':' + (station || courier || 'station') }
+        }, options));
+      }
+      const last = results.at(-1);
+      return { ...results[0], deck: last.deck, deck_total: last.deck_total,
+        cards: results.map(r => r.card), message: '已处理 ' + results.length + ' 个取件码' };
+    }
+
     if (inputUrl && !parsed.track_url) parsed.track_url = inputUrl;
     const resolvedDeepLink = await resolveDeepLink({
       kind: parsed.kind,
@@ -1104,7 +1137,7 @@ function createLiveCardsService(db) {
             mergedSubtitle,
             mergedPrimary,
             mergedBadge,
-            parsed.urgent ? 1 : Number(existing.urgent),
+            parsed.urgent == null ? Number(existing.urgent) : Number(Boolean(parsed.urgent)),
             parsed.event_time,
             parsed.end_time,
             parsed.expires_at,
@@ -1265,9 +1298,15 @@ function createLiveCardsService(db) {
     return computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [id])));
   }
 
-  async function completeCard(id) {
+  async function completeCard(id, ref = '') {
     await ready;
     return serial(async () => {
+      if (ref) {
+        const active = await all("SELECT id,raw_text FROM live_cards WHERE status='active' AND deleted_at IS NULL AND kind <> 'medicine'");
+        const matches = active.filter(row => orderRef(row.raw_text) === ref);
+        if (matches.length !== 1) return null;
+        id = matches[0].id;
+      }
       const existing = await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [id]);
       if (!existing) throw Object.assign(new Error('未找到对应实时卡片'), { status: 404 });
       const nowIso = new Date().toISOString();
@@ -1534,7 +1573,7 @@ function createLiveCardsService(db) {
     if (!cardId || !text) return null;
 
     const existing = await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [cardId]);
-    if (!existing) return null;
+    if (!existing || existing.status !== 'active' || disposition(text) || parcelRows(text).length) return null;
 
     const enriched = (options.preparsed_ai_card && options.preparsed_ai_card.kind === existing.kind)
       ? options.preparsed_ai_card
@@ -1557,7 +1596,7 @@ function createLiveCardsService(db) {
         combinedDetails[k] = v;
         continue;
       }
-      if (!combinedDetails[k]) combinedDetails[k] = v;
+      if (combinedDetails[k] == null || combinedDetails[k] === '') combinedDetails[k] = v;
     }
     const mergedDetails = sanitizeCardDetails(existing.kind, combinedDetails);
     const resolvedDeepLink = await resolveDeepLink({
@@ -1572,6 +1611,10 @@ function createLiveCardsService(db) {
     });
 
     await serial(async () => {
+      const current = await get('SELECT * FROM live_cards WHERE id = ?', [cardId]);
+      if (!current || current.deleted_at || current.status !== 'active' ||
+          current.raw_text !== existing.raw_text || current.details_json !== existing.details_json ||
+          current.updated_at !== existing.updated_at) return;
       await run(
         `UPDATE live_cards
          SET title = ?, subtitle = ?, primary_code = ?, badge_text = ?,
@@ -1609,6 +1652,7 @@ function createLiveCardsService(db) {
     ready,
     bootstrap,
     listCards,
+    handleDisposition,
     ingestInput,
     enrichCardInPlace,
     updateCard,

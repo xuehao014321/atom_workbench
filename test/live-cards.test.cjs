@@ -246,7 +246,7 @@ test('M3: medicine plans materialize idempotently & respect weekday filter', asy
   assert.equal(c2, 0);
 
   const cards = await svc.listCards({ status: 'active' });
-  const thuMeds = cards.filter(c => c.kind === 'medicine');
+  const thuMeds = cards.filter(c => c.kind === 'medicine' && String(c.event_time || '').startsWith('2026-12-17'));
   assert.equal(thuMeds.length, 2); // 08:30 and 20:30 only; Friday plan excluded
   assert.ok(thuMeds.every(c => c.planner_task_id));
 

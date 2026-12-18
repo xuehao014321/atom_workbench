@@ -159,7 +159,16 @@ struct AtomicLiveActivityWidget: Widget {
                     }
                 }
             } compactTrailing: {
-                if slide.hasFutureCountdown, let target = slide.countdownDate {
+                if slide.hasFutureCountdown, let target = slide.countdownDate,
+                   target.timeIntervalSinceNow <= 90 * 60,
+                   let gate = slide.nonEmptyMetrics.first(where: { $0.label == "登机口" || $0.label == "检票口" }),
+                   gate.value.count <= 5 {
+                    Text((gate.label == "登机口" ? "登" : "检") + gate.value)
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(accent)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: 48, alignment: .trailing)
+                } else if slide.hasFutureCountdown, let target = slide.countdownDate {
                     Text(target, style: .timer)
                         .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundStyle(accent)

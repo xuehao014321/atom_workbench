@@ -1,4 +1,5 @@
 'use strict';
+const {disposition, rejectInvalid, credible} = require('./live-card-policy');
 
 const { createHash } = require('node:crypto');
 const http = require('node:http');
@@ -140,7 +141,7 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
       if ('start_time' in src) src.start_time = cleanHm(src.start_time);
       for (const cntKey of ['ticket_count', 'remaining_count']) {
         if (cntKey in src) {
-          const n = Number(src[cntKey]);
+          const n = src[cntKey] == null || src[cntKey] === '' ? NaN : Number(src[cntKey]);
           src[cntKey] = (Number.isInteger(n) && n >= 0 && n <= 99) ? n : null;
         }
       }
@@ -154,7 +155,7 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
       }
     }
   }
-  return src;
+  return rejectInvalid(src);
 }
 
 const CARD_KINDS = ['parcel', 'food', 'queue', 'train', 'flight', 'ticket', 'medicine'];
@@ -596,7 +597,7 @@ function detectQueuePlatform(text, options = {}) {
 }
 
 function parseQueueText(text, options = {}) {
-  const queueTrigger = /(餐厅排队|排队叫号|等位|大众点评.*?(?:排|桌|号)|美味不用等|前面(?:还有)?\s*\d+\s*桌|前方(?:还有)?\s*\d+\s*桌|还需等待.*?\d+\s*桌|(?:小桌|中桌|大桌|包厢)\s*[A-Za-z]?\d{1,5}|(?:我的)?排号[：:\s]*[A-Za-z]?\d{1,5}.*?(?:桌|火锅|烤肉|餐厅|请前往))/i;
+  const queueTrigger = /((?:我的|您的|本人)排(?:队)?号|餐厅排队|排队叫号|等位|大众点评.*?(?:排|桌|号)|美味不用等|前面(?:还有)?\s*\d+\s*桌|前方(?:还有)?\s*\d+\s*桌|还需等待.*?\d+\s*桌|(?:小桌|中桌|大桌|包厢)\s*[A-Za-z]?\d{1,5}|(?:我的)?排号[：:\s]*[A-Za-z]?\d{1,5}.*?(?:桌|火锅|烤肉|餐厅|请前往))/i;
   if (!queueTrigger.test(text)) return null;
 
   const bodyText = stripLeadingStatusBarLines(text);
@@ -625,7 +626,7 @@ function parseQueueText(text, options = {}) {
   const waitMinutes = waitMatch ? Number(waitMatch[1]) : null;
 
   // 2) 剥离「过号请重新取号」等说明性提示语后再判定真实状态
-  const statusScanText = bodyText.replace(/(?:若|如)?过号(?:请重新取号|请重取|作废|顺延|需重排|需重新取号|不补|重新排号|失效)[^\n，,。；;]*/g, ' ');
+  const statusScanText = bodyText.replace(/(?:叫号后|如已叫号|若叫号|到号后|若过号)[^\n。；]*/g,' ').replace(/(?:若|如)?过号(?:请重新取号|请重取|作废|顺延|需重排|需重新取号|不补|重新排号|失效)[^\n，,。；;]*/g, ' ');
   const calling = /(?:已叫号|请就餐|请前往就餐|请立即前往|到号啦|请入场就餐)/.test(statusScanText);
   const passed = /(?:您已过号|已过号|排队已过号)/.test(statusScanText);
   const queueStatus = calling
@@ -772,7 +773,7 @@ function parseFoodText(text, options = {}) {
   }
   const cupsMatch = bodyText.match(/(?:前方|前面|前面还有|前方还有|还有)\s*(\d{1,3})\s*[杯单]/);
   const cupsAhead = cupsMatch ? Number(cupsMatch[1]) : null;
-  const waitMatch = bodyText.match(/(?:预计等待|约需|预计)\s*(\d{1,3})\s*(?:分钟|min)/i);
+  const waitMatch = bodyText.match(/(?:预计等待(?:时长)?|约需|预计)\s*(\d{1,3})\s*(?:分钟|min)/i);
   const waitMinutes = waitMatch ? Number(waitMatch[1]) : null;
   const hasQrHint = /(?:二维码|扫码取餐|扫码取茶|取餐二维码|核销二维码)/.test(bodyText);
 
@@ -844,14 +845,18 @@ function parseFoodText(text, options = {}) {
   const statusText = statusTextM ? statusTextM[1] : '';
 
   const itemCntM = bodyText.match(/(?:共\s*(\d{1,2})\s*[杯件份]|x\s*(\d{1,2})\b)/i);
-  const itemCount = itemCntM ? Number(itemCntM[1] || itemCntM[2]) : null;
+  const lines = [...bodyText.matchAll(/^([^\n]{2,36}?)\s*[x×]\s*(\d{1,2})\s*$/gim)]
+    .map(m => ({name:m[1].trim(), quantity:Number(m[2])}));
+  const total = bodyText.match(/(?:商品数量|共)[：:\s]*(\d{1,2})(?:杯|件|份|\b)/);
+  const itemCount = total ? Number(total[1]) : lines.length ? lines.reduce((n,x)=>n+x.quantity,0)
+    : itemCntM ? Number(itemCntM[1] || itemCntM[2]) : null;
 
   const orderNoM = bodyText.match(/(?:订单编号|订单号|单号)[：:\s]*([A-Za-z0-9-]{6,28})/);
   const orderNo = orderNoM ? orderNoM[1].trim() : '';
   const codeType = (!pickupCode && hasQrHint) ? 'qrcode' : 'code';
 
   let items = '';
-  const itemMatch = bodyText.match(/(?:商品|餐品|饮品|点单内容|已点|内容)[：:\s]*([^\n，,；;]{2,48})/);
+  const itemMatch = bodyText.match(/(?:商品详情|商品(?!数量)|餐品|饮品|点单内容|已点|内容)[：:\s]*([^\n，,；;]{2,48})/);
   if (itemMatch) {
     items = itemMatch[1].trim();
   } else {
@@ -859,6 +864,8 @@ function parseFoodText(text, options = {}) {
     if (drinkMatch) items = drinkMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim();
   }
 
+  if (lines.length) items = lines.map(x=>x.name+' ×'+x.quantity).join('、');
+  storeName = brand.match(/[(（]([^()（）]+店)[)）]/)?.[1] || storeName;
   let pickupSpot = '';
   const spotMatch = bodyText.match(/(外卖柜\s*[A-Za-z0-9-]*\d*号?格?|自取台|取餐台|取茶台|取茶区|取餐口|取餐柜|吧台自取|\d+号柜)/);
   if (spotMatch) pickupSpot = spotMatch[1].replace(/\s+/g, '');
@@ -903,6 +910,7 @@ function parseFoodText(text, options = {}) {
       status_text: statusText || (foodStatus === 'ready' ? '已出餐' : '制作中'),
       items,
       item_count: itemCount,
+      ...(lines.length ? {line_items: lines} : {}),
       cups_ahead: cupsAhead,
       wait_minutes: waitMinutes,
       pickup_spot: pickupSpot,
@@ -945,7 +953,8 @@ function parseTrainText(text, options = {}) {
   if (!trainNoMatch || !railTrigger) return null;
 
   const trainNo = trainNoMatch[1].replace(/\s+/g, '').toUpperCase();
-  const eventDate = normalizeDateFromText(text, options.fallback_date);
+  const travelDate = text.match(/(?:乘车日期|发车时间|出发日期)[：:\s]*(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2})/);
+  const eventDate = normalizeDateFromText(travelDate?.[1] || text, options.fallback_date);
   const cardBlock = extractTrainCardBlock(text, trainNo);
 
   let fromStation = '';
@@ -995,13 +1004,17 @@ function parseTrainText(text, options = {}) {
     if (!toStation && stations[1]) toStation = stations[1];
   }
 
+  const timedStops = [...text.matchAll(/\b\d{1,2}:\d\d[ \t]+([\u4e00-\u9fa5]{2,10})(?=[ \t\n]|$)/g)]
+    .map(m=>m[1]).filter(name=>! /^(?:检票|历时|发车|到达|出发|座位|车次|候车|乘车|列车|订单|下单|星期|改签|退票|车站大屏)/.test(name));
+  if (timedStops.length === 2 && timedStops[0] !== timedStops[1]) [fromStation,toStation]=timedStops;
+  const floorGate = text.match(/检票口[：:\s]*([一二三四五六\d]层(?:候车室|候车厅|候车区)?)\s*([A-Z]?\d{1,3}[A-Z]?)号(?:检票)?口/i);
   const gateMatch = text.match(/检票口(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9-]+(?:\s*,\s*[A-Za-z0-9-]+)?)/)
     || text.match(/([A-Za-z]?\d{1,2}[A-Za-z]?)检票口/);
-  const checkInGate = gateMatch ? cleanDetailToken(gateMatch[1].replace(/\s+/g, '').toUpperCase(), 14) : '';
+  const checkInGate = floorGate ? floorGate[2] : gateMatch ? cleanDetailToken(gateMatch[1].replace(/\s+/g, '').toUpperCase(), 14) : '';
 
   const waitingRoomM = text.match(/(?:候车室|候车厅|候车区)(?:[：:\s为是]*|\s*\n+\s*)([^\n，,。；;]{2,18})/)
     || text.match(/([A-Za-z0-9一二三四东西南北F楼层的\s]{1,8}候车(?:室|厅|区))/);
-  const waitingRoom = waitingRoomM ? cleanDetailToken(waitingRoomM[1].replace(/\s+/g, ''), 24) : '';
+  const waitingRoom = floorGate ? floorGate[1] : waitingRoomM ? cleanDetailToken(waitingRoomM[1].replace(/\s+/g, ''), 24) : '';
 
   const platformTrackM = text.match(/(?:站台|上车点|乘车站台)(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9一二三四东西南北]{1,8}站台?|\d{1,2}号?站台)/)
     || text.match(/(\d{1,2}\s*号?\s*站台)/);
@@ -1032,7 +1045,7 @@ function parseTrainText(text, options = {}) {
   const platformMatch = text.match(/(携程|飞猪|去哪儿|同程|铁路12306|12306)/i);
   let platform = platformMatch ? platformMatch[1] : '';
   if (!platform && /AI行程规划|问AI或按住说话|查看全部订单/.test(text)) platform = '携程';
-  const durationMatch = cardBlock.match(/(?:历时\s*)?(\d{1,2}\s*(?:小时|h)\s*(?:\d{1,2}\s*(?:分钟?|分|m))?|\d{1,3}\s*(?:分钟|分))/i)
+  const durationMatch = text.match(/历时\s*(\d{1,2}时\d{1,2}分)/) || cardBlock.match(/(?:历时\s*)?(\d{1,2}\s*(?:小时|h)\s*(?:\d{1,2}\s*(?:分钟?|分|m))?|\d{1,3}\s*(?:分钟|分))/i)
     || text.match(/(?:历时\s*)(\d{1,2}\s*小时\s*\d{0,2}\s*分?|\d{1,3}\s*分钟)/);
   const duration = durationMatch ? durationMatch[1].replace(/\s+/g, '') : '';
   const bookingMatch = text.match(/(?:取票号|订单号)[：:\s]*([A-Z0-9]{6,14})\b/i);
@@ -1440,7 +1453,7 @@ function parseFlightText(text, options = {}) {
     }
   }
 
-  const durationMatch = cardBlock.match(/(?:总时长|飞行|历时)?\s*(\d{1,2}\s*(?:小时|h)\s*(?:\d{1,2}\s*(?:分钟?|分|m))?|\d{1,3}\s*分钟)/i)
+  const durationMatch = cardBlock.replace(/(?:座位号?|Seat)[：:\s]*\d{1,2}[A-Z]\b/gi,' ').match(/(?:总时长|飞行|历时)?\s*(\d{1,2}\s*(?:小时|h)\s*(?:\d{1,2}\s*(?:分钟?|分|m))?|\d{1,3}\s*分钟)/i)
     || cleanedFullText.match(/(\d{1,2}\s*小时\s*\d{1,2}\s*分)/);
   const duration = durationMatch ? durationMatch[1].replace(/\s+/g, '') : '';
 
@@ -1471,7 +1484,7 @@ function parseFlightText(text, options = {}) {
   const baggageCarousel = cleanDetailToken(baggageM ? baggageM[1].toUpperCase() : '', 12);
   const cabinM = cleanedFullText.match(/(头等舱|公务舱|商务舱|超级经济舱|明珠经济舱|高端经济舱|经济舱|Economy|Business|First(?:\s*Class)?)/i);
   const cabinClass = cabinM ? cabinM[1].trim() : '';
-  const seatMatch = cleanedFullText.match(/(?:座位|Seat)(?:[：:\s为是]*|\s*\n+\s*)(\d{1,2}[A-Za-z])/i);
+  const seatMatch = cleanedFullText.match(/(?:座位号?|Seat)(?:[：:\s为是]*|\s*\n+\s*)(\d{1,2}[A-Za-z])/i);
   const seat = seatMatch ? seatMatch[1].toUpperCase() : '';
 
   const eventTime = buildIsoDateTime(eventDate, departTime);
@@ -1656,7 +1669,8 @@ function parseTicketText(text, options = {}) {
 
   // 1) 提取有效期 valid_until
   let validUntil = '';
-  const validMatch = bodyText.match(/(?:有效期至|有效日期至|过期时间|到期日|截止至|Valid\s*(?:until|thru|to))[：:\s]*((?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)|(?:\d{1,2}月\d{1,2}日))/i);
+  const expiry = bodyText.match(/(20\d{2}[-/.]\d{1,2}[-/.]\d{1,2})\s+(\d{1,2}:\d\d)\s*到期/);
+  const validMatch = expiry || bodyText.match(/(?:有效期至|有效日期至|过期时间|到期日|截止至|Valid\s*(?:until|thru|to))[：:\s]*((?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)|(?:\d{1,2}月\d{1,2}日))/i);
   if (validMatch && validMatch[1]) {
     validUntil = normalizeDateFromText(validMatch[1], options.fallback_date);
   } else {
@@ -1673,7 +1687,7 @@ function parseTicketText(text, options = {}) {
 
   // 2) 提取核销码 / 券码 / 取票码（优先完整提取含空格的分组数字码如 "6291 8832"，也支持码在标签上方）
   let pickupCode = '';
-  const codeMatch = bodyText.match(/(?:取票码|核销码|兑票码|兑换码|券码|消费码|入场码|预约码|凭证码|验证码|Voucher\s*Code|Redemption\s*Code|Booking\s*Ref(?:\s*No\.?)?|Code)[：:\s为是#]*([A-Za-z0-9](?:[\d ]{2,20}\d|[A-Za-z0-9-]{2,22}))/i)
+  const codeMatch = bodyText.match(/(?:^|\n)\s*(\d{4}(?:[ \t]+\d{4}){1,3})[ \t]+(?:待使用|待核销)/) || bodyText.match(/(?:取票码|核销码|兑票码|兑换码|券码|消费码|入场码|预约码|凭证码|验证码|Voucher\s*Code|Redemption\s*Code|Booking\s*Ref(?:\s*No\.?)?|Code)[：:\s为是#]*([A-Za-z0-9](?:[\d ]{2,20}\d|[A-Za-z0-9-]{2,22}))/i)
     || bodyText.match(/(?:^|\n)\s*([A-Za-z0-9]{4,16}|\d{4}\s+\d{4}(?:\s+\d{4})?)\s*\n+\s*(?:取票码|核销码|兑票码|兑换码|券码)/);
   if (codeMatch && codeMatch[1]) {
     pickupCode = codeMatch[1].replace(/\s+/g, '').trim();
@@ -1683,13 +1697,14 @@ function parseTicketText(text, options = {}) {
   const venueMatch = bodyText.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,20}(?:影城|影院|剧院|剧场|体育馆|体育场|体育中心|音乐厅|会展中心|演艺中心|Livehouse|Cinema)(?:\([^)）\n]{1,16}\))?)/i);
   const venueRaw = venueMatch ? venueMatch[1].trim() : '';
   const storeMatch = !venueRaw ? bodyText.match(/([\u4e00-\u9fa5A-Za-z0-9()（）]{2,24}(?:店|门店|分店))(?:\s*可用)?/) : null;
-  const venue = venueRaw || (storeMatch ? storeMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim() : '');
+  const venue = bodyText.match(/适用门店[：:\s]+([^\n|]{2,38}?)(?=\s+营业|\n|$)/)?.[1] || venueRaw || (storeMatch ? storeMatch[1].replace(/（/g, '(').replace(/）/g, ')').trim() : '');
 
   const hallMatch = bodyText.match(/((?:IMAX|杜比|CINITY|激光|巨幕)?\s*\d+\s*号?厅|(?:IMAX|杜比)厅)/i);
   const hall = hallMatch ? hallMatch[1].replace(/\s+/g, '') : '';
 
   const seatMatch = bodyText.match(/(\d{1,2}\s*排\s*\d{1,2}\s*座(?:\s*,\s*\d{1,2}\s*排\s*\d{1,2}\s*座)*)/i);
-  const seat = seatMatch ? seatMatch[1].replace(/\s+/g, '') : '';
+  const seats = [...new Set([...bodyText.matchAll(/\d{1,3}\s*排\s*\d{1,3}\s*[座列]/g)].map(m=>m[0].replace(/\s+/g,'')))];
+  const seat = seats.join(',') || (seatMatch ? seatMatch[1].replace(/\s+/g, '') : '');
 
   const isShowKeyword = /(电影|影城|影院|演出|演唱会|话剧|音乐会|脱口秀|淘票票|猫眼|大麦|纷玩岛|秀动|GSC|TGV|\d+\s*排\s*\d+\s*座|号厅|IMAX|杜比|淘麦VIP|票根纪念|自助取票机|强实名|观演须知)/i.test(bodyText);
   const isVoucherKeyword = /(团购券|代金券|优惠券|套餐券|消费券|兑换码|券码|抖音团购|美团团购|大众点评团购|小红书|Klook|Voucher|Redemption|有效期至|套餐|可用|团购详情|券码详情|出示券码给商家核销|商家验券)/i.test(bodyText);
@@ -1783,6 +1798,9 @@ function parseTicketText(text, options = {}) {
     }
   }
 
+  const product = bodyText.match(/(?:^|\n)\s*([^\n]{1,32}?\d+\s*选\s*\d+)(?=\s|$)/);
+  if (subtype === 'voucher' && product) eventName = product[1];
+  if (!credible('event_name',eventName)) eventName = '';
   if (!eventName && !venue && !pickupCode) return null;
 
   const entryStatusM = bodyText.match(/(待观影|待取票|待入场|待检票|已出票|已检票|已入场|入场中)/);
@@ -1800,7 +1818,7 @@ function parseTicketText(text, options = {}) {
   const title = eventName || venue || (subtype === 'voucher' ? '团购核销券' : '电影演出');
 
   if (subtype === 'voucher') {
-    const expiresAt = validUntil
+    const expiresAt = expiry ? validUntil+'T'+expiry[2].padStart(5,'0')+':00+08:00' : validUntil
       ? `${validUntil}T23:59:59+08:00`
       : addHoursIso(new Date().toISOString(), 30 * 24);
     const badge = voucherStatus || (validUntil ? `至 ${validUntil.slice(5)}` : '待核销');
@@ -1869,6 +1887,7 @@ function parseTicketText(text, options = {}) {
       seat,
       pickup_code: pickupCode,
       valid_until: validUntil || '',
+      seats,
       entry_status: entryStatus || '待入场',
       ticket_count: ticketCount,
       platform,
@@ -2089,6 +2108,7 @@ function computeFieldCompleteness(card, rawText = '') {
 }
 
 function parseLiveCardText(rawText, options = {}) {
+  if (disposition(rawText)) return null;
   const text = String(rawText || '').trim();
   if (!text) return null;
 
@@ -2113,7 +2133,7 @@ function parseLiveCardText(rawText, options = {}) {
       res.details = sanitizeCardDetails(res.kind, res.details);
       const comp = computeFieldCompleteness(res, text);
       res.completeness = comp.score;
-      res.missing_fields = [...comp.missing_core, ...comp.missing_hinted];
+      res.missing_fields = [...new Set([...comp.missing_core, ...comp.missing_hinted])];
       res.needs_ai = comp.needs_ai;
       return res;
     }
@@ -2217,6 +2237,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
 }
 
 function normalizeAiCard(ai, rawText, options = {}) {
+  if (disposition(rawText)) return null;
   if (!ai || typeof ai !== 'object' || !CARD_KINDS.includes(ai.kind)) return null;
   const details = sanitizeCardDetails(ai.kind, ai.details);
   if (ai.kind === 'flight') {
@@ -2418,6 +2439,7 @@ function mergeLocalAndAiCard(local, normalized) {
 }
 
 async function parseLiveCardSmart(rawText, options = {}) {
+  if (disposition(rawText)) return null;
   const local = parseLiveCardText(rawText, options);
   if (local && local.confidence >= 0.75 && !local.needs_ai && !options.force_ai) {
     return local;
@@ -2491,8 +2513,8 @@ function parseQueueHtmlSnapshot(html) {
 function isZeroYuanPayment(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return false;
-  const zeroPayRe = /(?:实付|实付款|实际支付|合计实付|实付金额|支付金额|已支付|付款金额|应付金额|需付)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*0+(?:\.0{1,2})?(?=\s|$|元|块|[^\d.])|(?:团购抵扣|券抵扣|优惠券抵扣|免单|0元购|全额抵扣|积分全额抵扣)[\s\S]{0,24}(?:[¥￥]\s*0+(?:\.0{1,2})?|0+(?:\.0{1,2})?\s*元)/i;
-  if (!zeroPayRe.test(text)) return false;
+  const zeroPayRe = /(?:实付|合计|小计|实付款|实际支付|合计实付|实付金额|支付金额|已支付|付款金额|应付金额|需付)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*0+(?:\.0{1,2})?(?=\s|$|元|块|[^\d.])|(?:团购抵扣|券抵扣|优惠券抵扣|免单|0元购|全额抵扣|积分全额抵扣)[\s\S]{0,24}(?:[¥￥]\s*0+(?:\.0{1,2})?|0+(?:\.0{1,2})?\s*元)/i;
+  if (!zeroPayRe.test(text) && !/(?:^|\s)0兑换(?:\s|$)/.test(text)) return false;
   const positiveActualPayRe = /(?:实付|实付款|实际支付|已支付|支付金额|扣款金额|已扣款)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*(?!0+(?:\.0{1,2})?(?:\s|$|元|块|[^\d.]))\d+(?:,\d{3})*(?:\.\d{1,2})?/i;
   return !positiveActualPayRe.test(text);
 }

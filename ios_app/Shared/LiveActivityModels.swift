@@ -296,12 +296,20 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             appendMetric("时间", d?.scheduleTime)
             appendMetric("状态", item.stateLabel ?? item.badgeText)
         case "food":
-            appendMetric("预计取餐", d?.estimatedPickupTime)
-            appendMetric("门店", d?.storeName)
-            appendMetric("饮品", d?.items)
+            if item.stateLabel != "请取餐" {
+                appendMetric("预计取餐", d?.estimatedPickupTime)
+                if let minutes = d?.waitMinutes, minutes > 0, (d?.estimatedPickupTime ?? "").isEmpty {
+                    appendMetric("预计等待", "约\(minutes)分钟")
+                }
+            }
             appendMetric("取餐点", d?.pickupSpot)
-            appendMetric("进度", d?.statusText ?? item.badgeText ?? item.stateLabel)
+            appendMetric("门店", d?.storeName)
+            appendMetric("餐品", d?.items)
+            appendMetric("进度", item.stateLabel ?? d?.statusText ?? item.badgeText)
         case "queue":
+            if let ahead = d?.tablesAhead, ahead >= 0 {
+                appendMetric("前方", "\(ahead)桌")
+            }
             appendMetric("当前叫号", d?.currentCallingNo)
             appendMetric("桌型", d?.tableType)
             if let wm = d?.waitMinutes, wm > 0 {

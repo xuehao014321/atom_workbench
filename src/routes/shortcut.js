@@ -1,3 +1,15 @@
+const { disposition } = require('../services/live-card-policy');
+
+function ignoredFreeOrder() {
+  return { success: true, mode: 'ignored', action: 'ignored', ignored: true,
+    message: '零元订单未记入账本', record: null };
+}
+
+function isInactivePage(text, amount) {
+  const state = disposition(text);
+  return state && (!Number(amount) && !hasPaymentEvidence(text));
+}
+
 const express = require('express');
 const { timingSafeEqual } = require('node:crypto');
 const finance = require('../services/finance-store');
@@ -198,6 +210,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           elapsed_ms,
           message: cardRes.message,
           card: cardRes.card,
+          cards: cardRes.cards,
           live_card: cardRes.card,
           deck_total: cardRes.deck_total,
           deep_link: cardRes.deep_link,
@@ -208,6 +221,8 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         };
       };
 
+      const liveText = [input.title, input.subtitle, input.body, input.text].filter(Boolean).join('\n');
+      if (isInactivePage(liveText, rawBody.amount)) return res.json(await getLiveSvc().handleDisposition(liveText));
       // 旧截图快捷指令零改动直连：纯券码 / 取件 / 取餐 / 排队文字（无实付结算凭证）0.01s 秒建实时卡片，绝不误记入账本
       if (input.source !== 'notification' && !hasInputImage && input.text && rawBody.amount == null) {
         const localCardProbe = parseLiveCardText(input.text, { app: input.app });
@@ -226,6 +241,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
               { no_ai: true }
             );
             setImmediate(() => {
+              if (cardRes.cards || !cardRes.card) return;
               getLiveSvc().enrichCardInPlace(cardRes.card.id, input.text, {
                 app: input.app,
                 callAI: dependencies.callLiveAI
@@ -279,6 +295,9 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         // 图片 OCR / 单次视觉路由命中券码、取餐、快递、车次、航班且无实付凭证时，绝不记账，直接建实时卡片（复用单次视觉结构化结果）
         if (input.source !== 'notification') {
           const candidateText = String(input.text || row.raw_text || '').trim();
+          if (isInactivePage(row.raw_text || candidateText, rawBody.amount)) {
+            return getLiveSvc().handleDisposition(row.raw_text || candidateText);
+          }
           const visionPreparsed = row.live_card ? normalizeAiCard(row.live_card, candidateText, { app: input.app, fallback_date: fallbackDate }) : null;
           const detectedCard = visionPreparsed || (candidateText ? parseLiveCardText(candidateText, { app: input.app }) : null);
           if (detectedCard && shouldBlockBillForLiveCard(row, detectedCard, candidateText)) {
@@ -296,6 +315,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           }
         }
 
+        if (!Number(rawBody.amount) && isZeroYuanPayment(row.raw_text || input.text)) return ignoredFreeOrder();
         // 实付 0 元抵扣或非交易截图，绝不往记账表里写入一条待补空白流水
         if (input.source !== 'notification' && row.status === 'excluded' && (row.amount == null || row.amount === '')) {
           const elapsed_ms = Math.round(performance.now() - t0);
@@ -557,6 +577,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         success: true,
         mode: 'live_card',
         card: cardRes.card,
+        cards: cardRes.cards,
         deck_total: cardRes.deck_total,
         deep_link: cardRes.deep_link,
         reminders_title: cardRes.reminders_title,
@@ -588,6 +609,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       };
 
       const appHint = rawBody.app || rawBody.source_app;
+      if (isInactivePage(combinedText, rawBody.amount)) return res.json(await liveSvc.handleDisposition(combinedText));
       const localCard = combinedText ? parseLiveCardText(combinedText, { app: appHint, fallback_date: fallbackDate }) : null;
       const hasPayText = Boolean(rawBody.amount) || (combinedText ? hasPaymentEvidence(combinedText, localCard) : false);
       const tryVisionCardEnrich = async (hintText = combinedText) => {
@@ -608,7 +630,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           { ...rawBody, source: inferredSource, text: combinedText, preparsed_card: localCard },
           { no_ai: true }
         );
-        if (needAiEnrich && cardRes.card?.id) {
+        if (needAiEnrich && cardRes.card?.id && !cardRes.cards) {
           setImmediate(async () => {
             try {
               const visionCard = await tryVisionCardEnrich(combinedText);
@@ -625,7 +647,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         }
         return res.json(buildCardResponse(cardRes, {
           ai_enriching: needAiEnrich,
-          message: needAiEnrich ? `⚡ ${cardRes.message}（AI 补全细节中）` : cardRes.message
+          message: needAiEnrich && !cardRes.cards ? `⚡ ${cardRes.message}（AI 补全细节中）` : cardRes.message
         }));
       }
 
@@ -635,6 +657,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           try {
             const row = (await financeService.preview({ ...rawBody, source: inferredSource, fallback_date: fallbackDate, _requestAI: dependencies.requestAI })).rows[0];
             const previewOcrRaw = String(row?.raw_text || '').trim();
+            if (isInactivePage(previewOcrRaw, rawBody.amount)) return await liveSvc.handleDisposition(previewOcrRaw);
             const visionCard = row?.live_card
               ? normalizeAiCard(row.live_card, previewOcrRaw, { app: appHint, fallback_date: fallbackDate })
               : null;
@@ -651,6 +674,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
               );
               return;
             }
+            if (!Number(rawBody.amount) && isZeroYuanPayment(previewOcrRaw)) return;
             if (row && row.status !== 'excluded' && row.page_type !== 'ignore') {
               row.idempotency_key = idempotencyKey;
               const result = await financeService.ingest([row], { deferAI: true });
@@ -714,6 +738,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           mode: billRes.ignored ? 'live_card' : 'both',
           ...(billRes.ignored ? {} : { record: billRes.record, duplicate: billRes.duplicate }),
           card: cardRes.card,
+          cards: cardRes.cards,
           deck_total: cardRes.deck_total,
           deep_link: cardRes.deep_link,
           reminders_title: cardRes.reminders_title,
@@ -723,12 +748,15 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         });
       }
 
+      if (!Number(rawBody.amount) && isZeroYuanPayment(combinedText)) return res.json(ignoredFreeOrder());
+
       // 情况 3：纯付款账单/图片 -> 单次 Vision 路由器优先；若判定为纯券/码/航班或金额疑为取餐码且无结算凭证，直建实时卡片并绝不污染账本
       let previewedRow = null;
       let visionPreparsedCard = null;
       if (hasInputImage && !combinedText) {
         previewedRow = (await financeService.preview({ ...rawBody, source: inferredSource, fallback_date: fallbackDate, _requestAI: dependencies.requestAI })).rows[0];
         const previewOcrRaw = String(previewedRow?.raw_text || '').trim();
+        if (isInactivePage(previewOcrRaw, rawBody.amount)) return res.json(await liveSvc.handleDisposition(previewOcrRaw));
         visionPreparsedCard = previewedRow?.live_card
           ? normalizeAiCard(previewedRow.live_card, previewOcrRaw, { app: appHint, fallback_date: fallbackDate })
           : null;
@@ -782,6 +810,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         visionPreparsedCard = ocrCard;
       }
 
+      if (!Number(rawBody.amount) && isZeroYuanPayment(previewedRow?.raw_text)) return res.json(ignoredFreeOrder());
       const billRes = await (async () => {
         if (previewedRow) {
           previewedRow.idempotency_key = idempotencyKey;
@@ -863,6 +892,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         success: true,
         action: result.action,
         card: result.card,
+        cards: result.cards,
         deck_total: result.deck_total,
         deep_link: result.deep_link,
         reminders_title: result.reminders_title,
