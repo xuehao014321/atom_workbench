@@ -23,7 +23,13 @@ private func astroAssetName(for slide: LiveDeckSlide) -> String {
 struct AtomicLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AtomicLiveActivityAttributes.self) { context in
-            LiveActivityLockScreenView(state: context.state)
+            Group {
+                if context.state.currentSlide.kind == "flight" {
+                    FlightLockScreen(state: context.state)
+                } else {
+                    LiveActivityLockScreenView(state: context.state)
+                }
+            }
                 .activityBackgroundTint(islandAccentColor("#0B101B", opacity: 0.92))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -864,3 +870,110 @@ private struct LiveActivityLockScreenView: View {
         .padding(.vertical, 14)
     }
 }
+
+private struct FlightLockScreen: View {
+    let state: AtomicLiveActivityAttributes.ContentState
+
+    private func endpoint(_ time: String, _ airport: String, _ edge: HorizontalAlignment) -> some View {
+        VStack(alignment: edge, spacing: 2) {
+            Text(time.isEmpty ? "--:--" : time)
+                .font(.system(size: 24, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+            Text(airport.isEmpty ? "—" : airport)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.82))
+        }
+        .frame(maxWidth: .infinity, alignment: edge == .leading ? .leading : .trailing)
+    }
+
+    private func field(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 5) {
+            Text(label).foregroundStyle(.white.opacity(0.64))
+            Text(value.isEmpty ? "—" : value).fontWeight(.semibold)
+        }
+    }
+
+    var body: some View {
+        let slide = state.currentSlide
+        let accent = islandAccentColor("#9CD5FF")
+        let gate = slide.nonEmptyMetrics.first { $0.label == "登机口" }?.value ?? ""
+        let seat = slide.nonEmptyMetrics.first { $0.label == "座位" }?.value ?? ""
+        let boarding = slide.nonEmptyMetrics.first { $0.label == "登机时间" }?.value ?? ""
+        let counter = slide.nonEmptyMetrics.first { $0.label == "值机" }?.value ?? ""
+        let firstInfo = slide.nonEmptyMetrics.first { $0.label == "值机" || $0.label == "登机时间" }
+        let showBoarding = firstInfo?.label == "登机时间" && !boarding.isEmpty
+        VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                AstroIslandAvatar(assetName: astroAssetName(for: slide), size: 17)
+                Text(slide.airline.isEmpty ? "航班" : slide.airline)
+                Text(slide.flightNo).foregroundStyle(accent).fontWeight(.bold)
+                Spacer(minLength: 4)
+                Text(slide.eventDateLabel).foregroundStyle(.white.opacity(0.8))
+                if state.totalSlides > 1 {
+                    Button(intent: PrevLiveCardIntent()) { Image(systemName: "chevron.left").frame(width: 20, height: 20) }
+                        .accessibilityLabel("上一张")
+                    Text("\(state.safeIndex + 1)/\(state.totalSlides)")
+                    Button(intent: NextLiveCardIntent()) { Image(systemName: "chevron.right").frame(width: 20, height: 20) }
+                        .accessibilityLabel("下一张")
+                } else if slide.hasFutureCountdown, let target = slide.countdownDate {
+                    Text(target, style: .timer).monospacedDigit().frame(maxWidth: 56).foregroundStyle(accent)
+                } else {
+                    Text(slide.ticketStatus.isEmpty ? slide.badgeText : slide.ticketStatus).foregroundStyle(accent)
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .buttonStyle(.plain)
+            .frame(height: 20)
+
+            HStack(spacing: 6) {
+                endpoint(slide.departTimeText, slide.routeFrom, .leading)
+                VStack(spacing: 4) {
+                    HStack(spacing: 5) {
+                        Capsule().frame(height: 1).opacity(0.4)
+                        Image(systemName: "airplane").font(.system(size: 13))
+                        Capsule().frame(height: 1).opacity(0.4)
+                    }
+                    if !slide.durationText.isEmpty {
+                        Text(slide.durationText).font(.system(size: 10))
+                    }
+                }
+                .foregroundStyle(accent)
+                .frame(width: 76)
+                endpoint(slide.arriveTimeText, slide.routeTo, .trailing)
+            }
+
+            HStack(spacing: 6) {
+                field(showBoarding ? "登机时间" : "值机柜台", showBoarding ? boarding : counter)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                field("登机口", gate).frame(maxWidth: .infinity)
+                field("座位", seat).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .font(.system(size: 12))
+
+            HStack(spacing: 10) {
+                if let url = slide.navAppURL {
+                    Link(destination: url) { Label("导航", systemImage: "location.fill").frame(height: 28) }
+                }
+                Spacer(minLength: 0)
+                if let url = slide.openAppURL {
+                    Link(destination: url) {
+                        Text(slide.deepLinkLabel.isEmpty ? "打开行程" : slide.deepLinkLabel)
+                            .padding(.horizontal, 14).frame(height: 28)
+                            .background(Capsule().fill(accent)).foregroundStyle(.black)
+                    }
+                }
+                Button(intent: CompleteLiveCardIntent(cardId: slide.representativeId)) {
+                    Label("完成", systemImage: "checkmark").frame(height: 28)
+                }
+                .buttonStyle(.plain)
+            }
+            .font(.system(size: 12, weight: .semibold))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.78)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 11)
+    }
+}
+

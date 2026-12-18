@@ -223,7 +223,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty, !invalidMetricSet.contains(clean.uppercased()), !invalidMetricSet.contains(clean) else { return }
             if nonClockMetricLabels.contains(label), isClockString(clean) { return }
-            if !item.primaryCode.isEmpty, clean.caseInsensitiveCompare(item.primaryCode) == .orderedSame {
+            if item.kind != "flight", !item.primaryCode.isEmpty, clean.caseInsensitiveCompare(item.primaryCode) == .orderedSame {
                 return
             }
             if clean == resolvedTitle || (item.kind == "parcel" && label == "驿站" && resolvedTitle.contains(clean)) {
@@ -262,17 +262,14 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             depT = d?.departTime ?? ""
             arrT = d?.arriveTime ?? ""
             appendMetric("登机口", d?.boardingGate)
-            appendMetric("登机时间", d?.boardingTime)
-            if isNearBoarding {
-                appendMetric("座位", d?.seat)
+            appendMetric("座位", d?.seat)
+            let checkedIn = ["已值机", "正在登机", "登机中", "即将登机", "催促登机"].contains(d?.ticketStatus ?? "")
+            if checkedIn || isNearBoarding {
+                appendMetric("登机时间", d?.boardingTime)
                 appendMetric("值机", d?.checkinCounter)
-                appendMetric("行李盘", d?.baggageCarousel)
-                appendMetric("状态", d?.ticketStatus)
             } else {
                 appendMetric("值机", d?.checkinCounter)
-                appendMetric("座位", d?.seat)
-                appendMetric("预订号", d?.bookingRef)
-                appendMetric("出行人", d?.passenger)
+                appendMetric("登机时间", d?.boardingTime)
             }
         case "movie", "ticket", "coupon":
             if d?.subtype == "voucher" {
