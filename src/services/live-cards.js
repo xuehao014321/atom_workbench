@@ -1887,12 +1887,26 @@ function createLiveCardsService(db) {
     return { success: true };
   }
 
+  function computeReopenedExpiresAt(kind, existingExpiresAt) {
+    const extendHours = kind === 'parcel' ? 72 : 24;
+    const minExpiresMs = Date.now() + extendHours * 3600000;
+    const curExpiresMs = existingExpiresAt ? Date.parse(existingExpiresAt) : NaN;
+    if (!Number.isFinite(curExpiresMs) || curExpiresMs < minExpiresMs) {
+      return new Date(minExpiresMs).toISOString();
+    }
+    return existingExpiresAt;
+  }
+
   async function reopenCard(id) {
     await ready;
     return serial(async () => {
       const existing = await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [id]);
       if (!existing) throw Object.assign(new Error('未找到对应实时卡片'), { status: 404 });
-      await run(`UPDATE live_cards SET status = 'active', completed_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [id]);
+      const nextExpires = computeReopenedExpiresAt(existing.kind, existing.expires_at);
+      await run(
+        `UPDATE live_cards SET status = 'active', completed_at = NULL, expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [nextExpires, id]
+      );
       if (existing.planner_task_id && await hasTable('planner_tasks')) {
         await run(`UPDATE planner_tasks SET done = 0, status = 'pending', deleted_at = NULL WHERE id = ?`, [existing.planner_task_id]);
       }
@@ -1968,8 +1982,9 @@ function createLiveCardsService(db) {
         if (done && row.status === 'active') {
           await run(`UPDATE live_cards SET status = 'completed', completed_at = ?, urgent = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [nowIso, row.id]);
           synced++;
-        } else if (!done && row.status === 'completed') {
-          await run(`UPDATE live_cards SET status = 'active', completed_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [row.id]);
+        } else if (!done && (row.status === 'completed' || row.status === 'expired')) {
+          const nextExpires = computeReopenedExpiresAt(row.kind, row.expires_at);
+          await run(`UPDATE live_cards SET status = 'active', completed_at = NULL, expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [nextExpires, row.id]);
           synced++;
         }
       }

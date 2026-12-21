@@ -455,7 +455,25 @@ test('Hardening 2: true two-way sync (planner -> card, reopenCard, zero-orphan d
     taskRow = await getSql(testDb, 'SELECT done FROM planner_tasks WHERE id = ?', [taskId]);
     assert.equal(taskRow.done, 0);
 
-    // 4. Deleting live card cascade soft-deletes auto-generated planner_lc_* task (zero orphans!)
+    // 4. Expired flight card can be reopened and survives immediate bootstrap() autoExpireCards()
+    const expiredFlight = await svc.ingestInput({
+      text: '【航旅纵横】南航 CZ3101 2020-01-01 广州白云T2 08:00起飞 - 北京大兴 11:05到达 登机口 A12 座位 12A'
+    });
+    await runSql(testDb, 'UPDATE live_cards SET expires_at = ? WHERE id = ?', ['2020-01-01T12:00:00.000Z', expiredFlight.card.id]);
+    await svc.autoExpireCards();
+    let expRow = await getSql(testDb, 'SELECT status FROM live_cards WHERE id = ?', [expiredFlight.card.id]);
+    assert.equal(expRow.status, 'expired');
+
+    const reopenRes = await fetch(`${base}/api/live-cards/${expiredFlight.card.id}/reopen`, { method: 'POST' });
+    assert.equal(reopenRes.status, 200);
+    const bootAfterReopen = await svc.bootstrap();
+    assert.ok(bootAfterReopen.cards.some(c => c.id === expiredFlight.card.id && c.status === 'active'));
+    assert.ok(bootAfterReopen.deck.some(d => d.id === expiredFlight.card.id));
+    expRow = await getSql(testDb, 'SELECT status, expires_at FROM live_cards WHERE id = ?', [expiredFlight.card.id]);
+    assert.equal(expRow.status, 'active');
+    assert.ok(Date.parse(expRow.expires_at) > Date.now() + 20 * 3600000);
+
+    // 5. Deleting live card cascade soft-deletes auto-generated planner_lc_* task (zero orphans!)
     await fetch(`${base}/api/live-cards/${cardId}`, { method: 'DELETE' });
     taskRow = await getSql(testDb, 'SELECT deleted_at FROM planner_tasks WHERE id = ?', [taskId]);
     assert.ok(taskRow.deleted_at);
