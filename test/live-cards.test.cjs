@@ -16,6 +16,7 @@ const {
   STATUS_COLOR_TOKENS,
   stripOrderDateClauses,
   normalizeDateFromText,
+  selectBestTravelDate,
   parseLiveCardText,
   parseLiveCardSmart,
   normalizeAiCard,
@@ -2088,6 +2089,155 @@ test('Regression: Vision/AI past-year hallucination guard, local expires_at pres
     assert.ok(capturedPrompt.includes('2026-12-21'));
     assert.ok(capturedPrompt.includes('年份 2026'));
     assert.ok(!capturedPrompt.includes('|queue|'));
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
+});
+
+test('Regression: cross-year Jan 2 train OCR with detached order timestamp, 01.02/1月2号/01月 02日 formats, Vision 2D precedence & ambiguous date escalation', async () => {
+  // 1. 12306 column-OCR detached order timestamp at bottom + 1月2号 周六 near train K5385 -> 2027-01-02 (NOT 2026-12-21)
+  const colOcrTrain = [
+    '15:42',
+    '铁路12306',
+    '1月2号 周六',
+    '13:29 盐城 → 15:45 上海虹桥',
+    'K5385',
+    '08车 06A 二等座',
+    '检票口 B12',
+    '下单时间',
+    '订单号 EC99123456',
+    '2026-12-21 15:40:12'
+  ].join('\n');
+  const parsedCol = parseLiveCardText(colOcrTrain, { fallback_date: '2026-12-21' });
+  assert.ok(parsedCol);
+  assert.equal(parsedCol.kind, 'train');
+  assert.equal(parsedCol.details.event_date, '2027-01-02');
+  assert.equal(parsedCol.dedupe_key, 'train:K5385:2027-01-02');
+
+  // 01月 02日 (OCR space) & 01.02 (dot format)
+  const parsedSpace = parseLiveCardText('铁路12306\n01月 02日 K5385 13:29 盐城 - 15:45 上海虹桥\n2026-12-21 15:40:12', { fallback_date: '2026-12-21' });
+  assert.equal(parsedSpace.details.event_date, '2027-01-02');
+
+  const parsedDot = parseLiveCardText('铁路12306\n01.02 周六 K5385 13:29 盐城 - 15:45 上海虹桥\n票价 ¥48.80\n2026-12-21 15:40:12', { fallback_date: '2026-12-21' });
+  assert.equal(parsedDot.details.event_date, '2027-01-02');
+  assert.equal(parsedDot.details.ticket_price, '48.80');
+
+  // 2. Cross-year AI hallucination WITH 2026 present elsewhere in text (order timestamp)
+  const aiJan2With2026Order = normalizeAiCard({
+    kind: 'train',
+    title: 'K5385 · 盐城→上海虹桥',
+    event_date: '2026-01-02',
+    event_time: '13:29',
+    end_time: '15:45',
+    details: {
+      train_no: 'K5385',
+      from_station: '盐城',
+      to_station: '上海虹桥',
+      depart_time: '13:29',
+      arrive_time: '15:45'
+    }
+  }, '铁路12306\n1月2日 K5385 13:29 盐城 - 15:45 上海虹桥\n下单时间\n2026-12-21 15:40:12', { fallback_date: '2026-12-21' });
+  assert.equal(aiJan2With2026Order.details.event_date, '2027-01-02');
+  assert.equal(aiJan2With2026Order.dedupe_key, 'train:K5385:2027-01-02');
+
+  // 3. Vision 2D date wins over flat-text regex banner date in mergeLocalAndAiCard & /api/shortcut/capture
+  const bannerTrapText = '铁路12306 2026-12-18 K5385 13:29 盐城 - 15:45 上海虹桥 08车 06A';
+  const localTrapped = parseLiveCardText(bannerTrapText, { fallback_date: '2026-12-21' });
+  const visionFixed = normalizeAiCard({
+    kind: 'train',
+    title: 'K5385 · 盐城→上海虹桥',
+    event_date: '2027-01-02',
+    event_time: '13:29',
+    end_time: '15:45',
+    details: { train_no: 'K5385', from_station: '盐城', to_station: '上海虹桥', depart_time: '13:29', arrive_time: '15:45', carriage: '08车', seat: '06A' }
+  }, bannerTrapText, { fallback_date: '2026-12-21' });
+  const mergedPreferAi = mergeLocalAndAiCard(localTrapped, visionFixed, { preferAiDate: true });
+  assert.equal(mergedPreferAi.details.event_date, '2027-01-02');
+  assert.equal(mergedPreferAi.event_time, '2027-01-02T13:29:00+08:00');
+  assert.equal(mergedPreferAi.dedupe_key, 'train:K5385:2027-01-02');
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const tomorrow = new Date(Date.now() + 86400000);
+  const nextYearJan2 = `${tomorrow.getUTCFullYear() + 1}-01-02`;
+  const pastMonth = new Date(Date.now() - 10 * 86400000);
+  const pastStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(pastMonth);
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, {
+    widgetDb: testDb,
+    liveCards: svc,
+    requestAI: async () => ({
+      page_type: 'live_card',
+      is_transaction: false,
+      raw_text: `铁路12306\n${pastStr}\nK5385 13:29 盐城 - 15:45 上海虹桥\n08车 06A`,
+      live_card: {
+        kind: 'train',
+        title: 'K5385 · 盐城→上海虹桥',
+        event_date: nextYearJan2,
+        event_time: '13:29',
+        end_time: '15:45',
+        details: {
+          train_no: 'K5385',
+          from_station: '盐城',
+          to_station: '上海虹桥',
+          depart_time: '13:29',
+          arrive_time: '15:45',
+          carriage: '08车',
+          seat: '06A'
+        }
+      }
+    })
+  }));
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    const capRes = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        imageBase64: 'data:image/jpeg;base64,ZmFrZQ=='
+      })
+    }).then(r => r.json());
+    assert.equal(capRes.success, true);
+    assert.equal(capRes.card.details.event_date, nextYearJan2);
+    assert.equal(capRes.card.dedupe_key, `train:K5385:${nextYearJan2}`);
+    const boot = await svc.bootstrap();
+    assert.equal(boot.deck.some(c => c.id === capRes.card.id), true);
+
+    // 4. Ambiguous competing dates trigger needs_ai: true
+    const ambigTrain = parseLiveCardText([
+      '2026-12-25',
+      '2026-12-28',
+      '铁路12306 G1234',
+      '上海虹桥 08:30开 - 南京南 09:42到',
+      '05车 08F 二等座'
+    ].join('\n'), { fallback_date: '2026-12-21' });
+    assert.equal(ambigTrain.date_ambiguous, true);
+    assert.equal(ambigTrain.needs_ai, true);
+    assert.ok(selectBestTravelDate('12月25日 12月28日', { fallbackDate: '2026-12-21' }).ambiguous);
+
+    // 5. parseBillImage prompt includes order_date separation & explicit Jan 2 cross-year rule
+    let capturedPrompt = '';
+    await parseBillImage('data:image/jpeg;base64,ZmFrZQ==', {
+      fallback_date: '2026-12-21',
+      requestAI: async (_hint, opts) => {
+        capturedPrompt = opts?.systemPrompt || '';
+        return { page_type: 'ignore', is_transaction: false, raw_text: 'test' };
+      }
+    });
+    assert.ok(capturedPrompt.includes('"order_date"'));
+    assert.ok(capturedPrompt.includes('2027-01-02'));
   } finally {
     await new Promise(resolve => srv.close(resolve));
     await new Promise(resolve => testDb.close(resolve));

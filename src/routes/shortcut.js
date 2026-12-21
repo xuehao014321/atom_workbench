@@ -26,7 +26,9 @@ function resolveVisionAndLocalCard(row, ocrText, { app, fallback_date } = {}) {
     ? parseLiveCardText(ocrText, { app, fallback_date })
     : null;
   if (visionCard && localCard && visionCard.kind === localCard.kind) {
-    return mergeLocalAndAiCard(localCard, visionCard);
+    return mergeLocalAndAiCard(localCard, visionCard, {
+      preferAiDate: Boolean(row?.live_card?.event_date || row?.live_card?.details?.event_date)
+    });
   }
   return visionCard || localCard;
 }
@@ -853,7 +855,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         } else {
           const visionCard = await tryVisionCardEnrich(combinedText);
           if (visionCard && (!localCard || visionCard.kind === localCard.kind)) {
-            matchedCard = localCard ? mergeLocalAndAiCard(localCard, visionCard) : visionCard;
+            matchedCard = localCard ? mergeLocalAndAiCard(localCard, visionCard, { preferAiDate: true }) : visionCard;
           } else {
             matchedCard = await parseLiveCardSmart(combinedText, { app: appHint, fallback_date: fallbackDate, callAI: dependencies.callLiveAI });
           }

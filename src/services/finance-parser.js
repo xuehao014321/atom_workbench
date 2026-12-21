@@ -432,7 +432,7 @@ function callDeepSeekBill(text, options = {}) {
 }
 注意：只输出合法的 JSON 对象，不要输出任何额外的解释或 Markdown 标记。`);
     const dsCfg = getDeepSeekConfig();
-    const useSeparateVision = Boolean(options.imageBase64 && process.env.VISION_API_KEY && /^https?:\/\/api\.deepseek\.com/i.test(dsCfg.baseUrl));
+    const useSeparateVision = Boolean(options.imageBase64 && process.env.VISION_API_KEY);
     const apiKey = useSeparateVision ? String(process.env.VISION_API_KEY).trim() : dsCfg.apiKey;
     const baseUrl = useSeparateVision ? String(process.env.VISION_API_URL || 'https://api.openai.com/v1').trim() : dsCfg.baseUrl;
     const model = useSeparateVision ? String(process.env.VISION_MODEL || 'gpt-4o-mini').trim() : dsCfg.model;
@@ -523,6 +523,7 @@ async function parseBillImage(imageBase64, options = {}) {
   "product_desc": "商品说明",
   "category": "吃饭|交通|日用|购物|住宿|娱乐|房租|看病|学习|理财|账户转账|退款|其他收入|其他",
   "date": "YYYY-MM-DD或null",
+  "order_date": "YYYY-MM-DD或null（截图中的下单/支付/出票日期，仅用于与出行日期区分，严禁填进 live_card.event_date）",
   "payment_method": "零钱|银行卡等或空",
   "external_id": "交易单号或空",
   "note": "补充说明",
@@ -542,7 +543,7 @@ async function parseBillImage(imageBase64, options = {}) {
 2. 充分利用原图空间位置：左侧为出发地/出发时间，右侧为目的地/到达时间；大字号为取餐码/核心车次；忽略截图顶部状态栏时间；不要把「自提门店」标签当成门店名。
 3. live_card.details 里没有的字段必须留空 "" 或 null，严禁填写“待公布”、“无”、“未知”，严禁把起飞时间（如 09:30）填进 seat/boarding_gate/checkin_counter！
 4. 若车票/账单价格旁有 8.8折、9.5折 等折扣角标，严禁把折扣数字拼进 amount（例如 ¥48 旁有 8.8折 必须返回 amount: 48 而非 488.8，可将折扣写入 note）；同时排除积分、里程、满减门槛与立减金额。
-5. 日期参考基准为今天 ${baseDate}（年份 ${baseYear}）：当截图日期省略年份（如仅写 12月22日、1/4 或 明天）时，按 ${baseDate} 就近推算正确年份（跨年则取 ${Number(baseYear) + 1}），严禁编造 2023/2024/2025 等过去年份；严禁把下单时间/购票日期/出票日期当成出行日期 event_date。
+5. 日期参考基准为今天 ${baseDate}（年份 ${baseYear}）：当截图日期省略年份（如仅写 12月22日、1月2日、1月2号、01-02、01.02 或 明天）时，按 ${baseDate} 就近推算正确年份（跨年则取 ${Number(baseYear) + 1}），例如当前参考日期为 ${baseDate}，若车票仅写「1月2日 / 1月2号 / 01-02 / 01.02」，必须跨年推算为 ${Number(baseYear) + 1}-01-02，严禁填成 ${baseYear}-01-02 或编造 2023/2024/2025 等过去年份；严禁把下单时间/购票日期/出票日期（应单独写入 order_date）当成出行日期 event_date。
 6. 只返回纯 JSON 对象。`;
   try {
     if (!options.requestAI && isTestEnv()) {

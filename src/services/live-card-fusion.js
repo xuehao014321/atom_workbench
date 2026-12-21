@@ -16,9 +16,10 @@ function stripStatusClockLine(text) {
 
 function hasExplicitDateInText(text) {
   const body = stripStatusClockLine(text);
-  if (/(?:20\d{2})[-/.年]\d{1,2}[-/.月]\d{1,2}日?/.test(body)) return true;
-  if (/\d{1,2}月\d{1,2}日/.test(body)) return true;
-  if (/(?<![\d-])(?:0?[1-9]|1[0-2])[/-](?:0?[1-9]|[12]\d|3[01])(?![\d-])/.test(body)) return true;
+  if (/(?:20\d{2})\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}\s*[日号]?/.test(body)) return true;
+  if (/\d{1,2}\s*月\s*\d{1,2}\s*[日号]/.test(body)) return true;
+  if (/(?<![¥￥$\d:.-])(?:0[1-9]|1[0-2])[-/.](?:0[1-9]|[12]\d|3[01])(?![\d:.-]|元|块|折|%|kg|g|ml|张|人|份|页|位|个|件|杯|桌)/.test(body)) return true;
+  if (/(?<![\d:.-])(?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])(?=\s*[\(（]?\s*(?:周|星期)[日天一二三四五六])/.test(body)) return true;
   if (/(?:^|[\s，,(（])(?:今天|明天|后天|今日|明日)(?=$|[\s，,)）\d]|发|开|起|至|到)/.test(body)) return true;
   return false;
 }

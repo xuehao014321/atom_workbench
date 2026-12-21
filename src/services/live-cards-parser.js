@@ -267,18 +267,18 @@ function normalizeDateFromText(text, fallbackDate = null) {
   const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
   const baseYear = Number(baseDate.slice(0, 4));
   const s = String(text || '');
-  let m = s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/);
+  let m = s.match(/(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?/);
   if (m) {
     return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
   }
-  m = s.match(/(\d{1,2})月(\d{1,2})日/);
+  m = s.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
   if (m) {
     const mm = m[1].padStart(2, '0');
     const dd = m[2].padStart(2, '0');
     const candThis = `${baseYear}-${mm}-${dd}`;
     const candNext = `${baseYear + 1}-${mm}-${dd}`;
 
-    const wdMatch = s.match(/(?:\d{1,2})月(?:\d{1,2})日\s*[\(（]?\s*(?:周|星期)([日天一二三四五六])/);
+    const wdMatch = s.match(/\d{1,2}\s*月\s*\d{1,2}\s*[日号]\s*[\(（]?\s*(?:周|星期)([日天一二三四五六])/);
     if (wdMatch) {
       const targetDow = wdMatch[1] === '天' ? 0 : CN_WEEKDAYS.indexOf(wdMatch[1]);
       if (targetDow >= 0) {
@@ -291,14 +291,14 @@ function normalizeDateFromText(text, fallbackDate = null) {
     if (daysAgo > 30) return candNext;
     return candThis;
   }
-  m = s.match(/(?<![\d:-])(0[1-9]|1[0-2])[-/](0[1-9]|[12]\d|3[01])(?![\d:-]|张|人|份|页|位|个|件|杯|桌|元|折)/)
-    || s.match(/(?<![\d:-])(0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])(?=\s*[\(（]?\s*(?:周|星期)[日天一二三四五六])/);
+  m = s.match(/(?<![¥￥$\d:.-])(0[1-9]|1[0-2])[-/.](0[1-9]|[12]\d|3[01])(?![\d:.-]|元|块|折|%|kg|g|ml|张|人|份|页|位|个|件|杯|桌)/)
+    || s.match(/(?<![\d:.-])(0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])(?=\s*[\(（]?\s*(?:周|星期)[日天一二三四五六])/);
   if (m) {
     const mm = m[1].padStart(2, '0');
     const dd = m[2].padStart(2, '0');
     const candThis = `${baseYear}-${mm}-${dd}`;
     const candNext = `${baseYear + 1}-${mm}-${dd}`;
-    const wdMatch = s.match(/(?:\d{1,2})[-/](?:\d{1,2})\s*[\(（]?\s*(?:周|星期)([日天一二三四五六])/);
+    const wdMatch = s.match(/\d{1,2}\s*[-/.]\s*\d{1,2}\s*[\(（]?\s*(?:周|星期)([日天一二三四五六])/);
     if (wdMatch) {
       const targetDow = wdMatch[1] === '天' ? 0 : CN_WEEKDAYS.indexOf(wdMatch[1]);
       if (targetDow >= 0) {
@@ -314,6 +314,175 @@ function normalizeDateFromText(text, fallbackDate = null) {
   if (/(?:^|[\s，,(（])(?:明天|明日)(?=$|[\s，,)）\d]|发|开|起|至|到)/.test(s)) return shiftIsoDays(baseDate, 1);
   if (/(?:^|[\s，,(（])(?:今天|今日)(?=$|[\s，,)）\d]|发|开|起|至|到)/.test(s)) return baseDate;
   return baseDate;
+}
+
+function resolveCandidateIsoAndWeekday(rawSegment, baseDate) {
+  const iso = normalizeDateFromText(rawSegment, baseDate);
+  const wdM = String(rawSegment || '').match(/(?:周|星期)([日天一二三四五六])/);
+  let hasWeekdayMatch = false;
+  if (wdM) {
+    const targetDow = wdM[1] === '天' ? 0 : CN_WEEKDAYS.indexOf(wdM[1]);
+    hasWeekdayMatch = targetDow >= 0 && weekdayOfIso(iso) === targetDow;
+  }
+  return { iso, hasWeekdayMatch };
+}
+
+function extractDateCandidates(text, fallbackDate = null) {
+  const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
+  const s = String(text || '');
+  if (!s) return [];
+
+  const specs = [
+    {
+      re: /(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?(?:\s*[\(（]?\s*(?:周|星期)[日天一二三四五六][\)）]?)?/g,
+      hasYear: true
+    },
+    {
+      re: /(\d{1,2})\s*月\s*(\d{1,2})\s*[日号](?:\s*[\(（]?\s*(?:周|星期)[日天一二三四五六][\)）]?)?/g,
+      hasYear: false
+    },
+    {
+      re: /(?<![¥￥$\d:.-])(0[1-9]|1[0-2])[-/.](0[1-9]|[12]\d|3[01])(?![\d:.-]|元|块|折|%|kg|g|ml|张|人|份|页|位|个|件|杯|桌)(?:\s*[\(（]?\s*(?:周|星期)[日天一二三四五六][\)）]?)?/g,
+      hasYear: false
+    },
+    {
+      re: /(?<![\d:.-])(0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])(?=\s*[\(（]?\s*(?:周|星期)[日天一二三四五六])(?:\s*[\(（]?\s*(?:周|星期)[日天一二三四五六][\)）]?)?/g,
+      hasYear: false
+    },
+    {
+      re: /(?:^|[\s，,(（])(?:后天|明天|明日|今天|今日)(?=$|[\s，,)）\d]|发|开|起|至|到)/g,
+      hasYear: false,
+      relative: true
+    }
+  ];
+
+  const candidates = [];
+  const occupiesSpan = (start, end) => candidates.some(c => start < c.end && end > c.index);
+
+  for (const spec of specs) {
+    const re = new RegExp(spec.re.source, spec.re.flags);
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      let matchStart = m.index;
+      let raw = m[0];
+      if (spec.relative) {
+        const leadingTrim = raw.match(/^[\s，,(（]+/);
+        if (leadingTrim) {
+          matchStart += leadingTrim[0].length;
+          raw = raw.slice(leadingTrim[0].length);
+        }
+      }
+      const matchEnd = matchStart + raw.length;
+      if (occupiesSpan(matchStart, matchEnd)) continue;
+
+      const { iso, hasWeekdayMatch } = resolveCandidateIsoAndWeekday(raw, baseDate);
+      const afterSlice = s.slice(matchEnd, matchEnd + 28);
+      const hasSeconds = /^\s*[0-2]?\d:\d{2}:\d{2}/.test(afterSlice);
+
+      const lineStart = s.lastIndexOf('\n', matchStart - 1) + 1;
+      const lineEndRaw = s.indexOf('\n', matchEnd);
+      const lineEnd = lineEndRaw < 0 ? s.length : lineEndRaw;
+      const lineText = s.slice(lineStart, lineEnd);
+
+      const prevLineEnd = lineStart > 0 ? lineStart - 1 : 0;
+      const prevLineStart = lineStart > 0 ? s.lastIndexOf('\n', prevLineEnd - 1) + 1 : 0;
+      const prevLineText = lineStart > 0 ? s.slice(prevLineStart, prevLineEnd).trim() : '';
+
+      candidates.push({
+        iso,
+        raw: raw.trim(),
+        index: matchStart,
+        end: matchEnd,
+        hasYear: spec.hasYear,
+        hasWeekdayMatch,
+        hasSeconds,
+        before24: s.slice(Math.max(0, matchStart - 24), matchStart),
+        before18: s.slice(Math.max(0, matchStart - 18), matchStart),
+        after24: afterSlice.slice(0, 24),
+        lineText,
+        prevLineText,
+        score: 0
+      });
+    }
+  }
+
+  candidates.sort((a, b) => a.index - b.index);
+  return candidates;
+}
+
+function selectBestTravelDate(fullText, { anchorText = '', cardBlock = '', fallbackDate = null } = {}) {
+  const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
+  const text = String(fullText || '');
+  const candidates = extractDateCandidates(text, baseDate);
+  if (!candidates.length) {
+    return { date: baseDate, hasExplicitDate: false, distinctDates: [], ambiguous: false };
+  }
+
+  const anchorIdx = anchorText ? text.toUpperCase().indexOf(String(anchorText).toUpperCase()) : -1;
+  const maxFutureIso = shiftIsoDays(baseDate, 180);
+
+  const travelLabelRe = /(?:乘车日期|发车日期|发车时间|出发日期|起飞日期|航班日期|行程日期|去程|返程)\s*[：:\s]*$/;
+  const nonTravelRe = /(?:下单|预订|预定|购票|出票|支付|付款|交易|创建|打印|制票|退票|免费退|改签|截止|截至|有效期|活动|促销|优惠|开售|订单时间|订单日期)/;
+  const prevLineLabelRe = /^(?:下单|预订|预定|购票|出票|支付|付款|交易|创建|订单)(?:时间|日期)?[：:\s]*$/;
+  const rangeRe = /(?:[-–—~～至到]\s*$|^\s*[-–—~～至到])/;
+
+  for (const c of candidates) {
+    let score = 0;
+    if (travelLabelRe.test(c.before18)) score += 120;
+    if (nonTravelRe.test(c.before24) || nonTravelRe.test(c.after24) || prevLineLabelRe.test(c.prevLineText)) {
+      score -= 140;
+    }
+    if (c.hasSeconds) score -= 130;
+    if (rangeRe.test(c.before18) || /^\s*(?:前有效|到期|前退票|截止|[-–—~～]\s*\d{1,2}\s*[月./-])/.test(c.after24)) {
+      score -= 60;
+    }
+
+    const inCardBlock = Boolean(cardBlock && cardBlock.includes(c.raw));
+    const nearAnchor = anchorIdx >= 0 && c.index >= anchorIdx - 180 && c.index <= anchorIdx + 120;
+    if (inCardBlock || nearAnchor) {
+      score += 60;
+      if (anchorIdx >= 0 && c.index >= anchorIdx - 80 && c.index <= anchorIdx + 80) {
+        score += 30;
+      }
+    }
+
+    if (c.hasWeekdayMatch) score += 35;
+
+    if (c.iso > baseDate && c.iso <= maxFutureIso) {
+      score += 40;
+    } else if (c.iso === baseDate) {
+      score += 20;
+    } else if (c.iso < baseDate) {
+      score -= 40;
+    }
+
+    c.score = score;
+  }
+
+  const ranked = [...candidates].sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.index - b.index;
+  });
+  const best = ranked[0];
+
+  const plausible = ranked.filter(c => c.score > -50);
+  const byIsoBest = new Map();
+  for (const c of plausible) {
+    if (!byIsoBest.has(c.iso)) byIsoBest.set(c.iso, c.score);
+  }
+  const distinctDates = [...byIsoBest.keys()];
+  const secondBestScore = distinctDates.length >= 2 ? byIsoBest.get(distinctDates[1]) : -Infinity;
+  const ambiguous = Boolean(
+    (distinctDates.length >= 2 && (best.score - secondBestScore) < 40)
+    || (best.iso < baseDate && plausible.some(c => c.iso >= baseDate))
+  );
+
+  return {
+    date: best.iso,
+    hasExplicitDate: true,
+    distinctDates,
+    ambiguous
+  };
 }
 
 function buildIsoDateTime(dateStr, hhmm, offset = '+08:00') {
@@ -1045,11 +1214,14 @@ function parseTrainText(text, options = {}) {
   if (!trainNoMatch || !railTrigger) return null;
 
   const trainNo = trainNoMatch[1].replace(/\s+/g, '').toUpperCase();
-  const strippedTrainText = stripOrderDateClauses(text);
-  const travelDate = strippedTrainText.match(/(?:乘车日期|发车时间|出发日期)[：:\s]*(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])|今天|今日|明天|明日|后天)/);
-  let eventDate = normalizeDateFromText(travelDate?.[1] || strippedTrainText, options.fallback_date);
-  const hasExplicitDate = hasExplicitDateInText(strippedTrainText);
   const cardBlock = extractTrainCardBlock(text, trainNo);
+  const datePick = selectBestTravelDate(text, {
+    anchorText: trainNo,
+    cardBlock,
+    fallbackDate: options.fallback_date
+  });
+  let eventDate = datePick.date;
+  const hasExplicitDate = datePick.hasExplicitDate;
 
   let fromStation = '';
   let toStation = '';
@@ -1236,6 +1408,7 @@ function parseTrainText(text, options = {}) {
       ...(discountLabel ? { discount_label: discountLabel } : {})
     },
     has_explicit_date: hasExplicitDate,
+    date_ambiguous: datePick.ambiguous,
     track_url: urls[0] || '',
     deep_link: '',
     dedupe_key: `train:${trainNo}:${eventDate}`,
@@ -1435,11 +1608,14 @@ function parseFlightText(text, options = {}) {
   if (!airline) {
     airline = AIRLINE_BY_IATA[flightNo.slice(0, 2)] || '';
   }
-  const strippedFlightText = stripOrderDateClauses(cleanedFullText);
-  const explicitFlightDate = strippedFlightText.match(/(?:出发日期|起飞日期|航班日期|乘机日期|出发时间)[：:\s]*(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])|今天|今日|明天|明日|后天)/);
-  let eventDate = normalizeDateFromText(explicitFlightDate?.[1] || strippedFlightText, options.fallback_date);
-  const hasExplicitDate = hasExplicitDateInText(strippedFlightText);
   const cardBlock = extractFlightCardBlock(cleanedFullText, rawFlightToken, airline);
+  const datePick = selectBestTravelDate(cleanedFullText, {
+    anchorText: rawFlightToken,
+    cardBlock,
+    fallbackDate: options.fallback_date
+  });
+  let eventDate = datePick.date;
+  const hasExplicitDate = datePick.hasExplicitDate;
 
   let fromAirport = '';
   let fromTerminal = '';
@@ -1709,6 +1885,7 @@ function parseFlightText(text, options = {}) {
     parse_method: 'rule',
     details,
     has_explicit_date: hasExplicitDate,
+    date_ambiguous: datePick.ambiguous,
     track_url: extractUrls(cleanedFullText)[0] || '',
     deep_link: '',
     dedupe_key: `flight:${flightNo}:${eventDate}`,
@@ -2269,6 +2446,11 @@ function computeFieldCompleteness(card, rawText = '') {
     if (/(?:粒|片|袋|颗|ml|毫升|滴)/i.test(text) && !d.dosage) { totalChecks++; missingHinted.push('dosage'); }
   }
 
+  if (card.date_ambiguous) {
+    totalChecks++;
+    missingHinted.push('event_date');
+  }
+
   const missingCount = missingCore.length + missingHinted.length;
   const score = Number(Math.max(0, Math.min(1, (totalChecks - missingCount) / Math.max(1, totalChecks))).toFixed(2));
   const needs_ai = Number(card.confidence || 0) < 0.75 || missingCore.length > 0 || missingHinted.length > 0;
@@ -2332,7 +2514,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
 1. 尽可能完整提取原文中真实出现的所有重要字段；原文没有的字段必须填 null 或 ""，严禁臆造或补写不存在的信息！
 2. 严禁填写“待公布”、“无”、“暂无”、“未知”、“待定”、“未选座”，也严禁把起飞/到达时间（如 09:30）填进 seat、boarding_gate、checkin_counter 或 check_in_gate！
 3. 若不属于这6类（包括餐厅排队等位）请返回 {"kind":null}。
-4. 当前参考日期为 ${baseDate}（年份 ${baseYear}）：当文本日期省略年份（如 12月22日、1/4 或 明天）时，按 ${baseDate} 就近推算正确年份（跨年取 ${Number(baseYear) + 1}），严禁编造 2023/2024/2025 等过去年份；严禁把下单时间/购票日期/出票日期当成 event_date。
+4. 当前参考日期为 ${baseDate}（年份 ${baseYear}）：当文本日期省略年份（如 12月22日、1月2日、1月2号、01-02、01.02 或 明天）时，按 ${baseDate} 就近推算正确年份（跨年取 ${Number(baseYear) + 1}），例如当前参考日期为 ${baseDate}，若车票仅写「1月2日 / 1月2号」，必须跨年推算为 ${Number(baseYear) + 1}-01-02，严禁填成 ${baseYear}-01-02 或编造 2023/2024/2025 等过去年份；严禁把下单时间/购票日期/出票日期当成 event_date。
 输出格式：{"kind":"parcel|food|train|flight|ticket|medicine|null","title":"","subtitle":"","primary_code":"","badge_text":"","source_app":"","event_date":"YYYY-MM-DD或null","event_time":"HH:MM或null","end_time":"HH:MM或null","details":{}}`;
 
   if (options.callAI) {
@@ -2412,14 +2594,15 @@ function resolveSafeAiEventDate(aiDateRaw, rawText, fallbackDate = null) {
   const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
   const cleanedRaw = stripOrderDateClauses(rawText);
   const aiDateStr = String(aiDateRaw || '').trim();
-  const ymd = aiDateStr.match(/\b(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})\b/);
+  const ymd = aiDateStr.match(/\b(20\d{2})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\b/);
   if (ymd) {
     const aiYear = ymd[1];
     const mmNum = Number(ymd[2]);
     const ddNum = Number(ymd[3]);
     const aiIso = `${aiYear}-${String(mmNum).padStart(2, '0')}-${String(ddNum).padStart(2, '0')}`;
-    if (!cleanedRaw.includes(aiYear) && aiIso < baseDate) {
-      const mdRe = new RegExp(`(?:^|[^\\d])${mmNum}\\s*月\\s*${ddNum}\\s*日(?:\\s*[\\(（]?\\s*(?:周|星期)[日天一二三四五六])?`);
+    const exactYmdRe = new RegExp(`${aiYear}\\s*[-/.年]\\s*0?${mmNum}\\s*[-/.月]\\s*0?${ddNum}(?!\\d)`);
+    if (!exactYmdRe.test(cleanedRaw) && aiIso < baseDate) {
+      const mdRe = new RegExp(`(?:^|[^\\d])${mmNum}\\s*月\\s*${ddNum}\\s*[日号](?:\\s*[\\(（]?\\s*(?:周|星期)[日天一二三四五六])?`);
       const rawSnippet = cleanedRaw.match(mdRe)?.[0] || `${mmNum}月${ddNum}日`;
       return normalizeDateFromText(rawSnippet, baseDate);
     }
@@ -2428,7 +2611,7 @@ function resolveSafeAiEventDate(aiDateRaw, rawText, fallbackDate = null) {
   if (aiDateStr) {
     return normalizeDateFromText(aiDateStr, baseDate);
   }
-  return normalizeDateFromText(cleanedRaw, baseDate);
+  return selectBestTravelDate(rawText, { fallbackDate: baseDate }).date;
 }
 
 function normalizeAiCard(ai, rawText, options = {}) {
@@ -2515,7 +2698,7 @@ function isMeaningfulField(val) {
   return true;
 }
 
-function mergeLocalAndAiCard(local, normalized) {
+function mergeLocalAndAiCard(local, normalized, options = {}) {
   const localClean = sanitizeCardDetails(local.kind, local.details);
   const aiClean = sanitizeCardDetails(local.kind, normalized.details);
   const mergedDetails = { ...localClean };
@@ -2525,6 +2708,11 @@ function mergeLocalAndAiCard(local, normalized) {
     if (!isMeaningfulField(cur) || (typeof cur === 'string' && !cur.trim())) {
       mergedDetails[k] = v;
     }
+  }
+  const preferAiTiming = Boolean((options.preferAiDate || local.date_ambiguous) && normalized.event_time && normalized.has_explicit_date !== false);
+  if (preferAiTiming && normalized.details?.event_date) {
+    mergedDetails.event_date = normalized.details.event_date;
+    mergedDetails.event_date_label = normalized.details.event_date_label || formatShortDateCn(normalized.details.event_date);
   }
   // 排队纠错优先采信 AI 区分后的“我的排队号”与“当前叫号”
   if (local.kind === 'queue' && aiClean.current_calling_no && mergedDetails.queue_no === aiClean.current_calling_no && aiClean.queue_no && aiClean.queue_no !== aiClean.current_calling_no) {
@@ -2629,7 +2817,11 @@ function mergeLocalAndAiCard(local, normalized) {
   const resolvedSourceApp = local.source_app || normalized.source_app || finalDetails.platform || '';
 
   let dedupeKey = local.dedupe_key || normalized.dedupe_key;
-  if (local.kind === 'parcel' && String(dedupeKey).endsWith(':station')) {
+  if (local.kind === 'train' && finalDetails.train_no && finalDetails.event_date) {
+    dedupeKey = `train:${finalDetails.train_no}:${finalDetails.event_date}`;
+  } else if (local.kind === 'flight' && finalDetails.flight_no && finalDetails.event_date) {
+    dedupeKey = `flight:${finalDetails.flight_no}:${finalDetails.event_date}`;
+  } else if (local.kind === 'parcel' && String(dedupeKey).endsWith(':station')) {
     const st = finalDetails.station_name && finalDetails.station_name !== '快递驿站'
       ? finalDetails.station_name
       : (finalDetails.courier || resolvedTitle);
@@ -2638,16 +2830,16 @@ function mergeLocalAndAiCard(local, normalized) {
     dedupeKey = `queue:${finalDetails.restaurant || resolvedTitle}:${finalDetails.queue_no || 'active'}`;
   }
 
-  const preferLocalTiming = Boolean(local.has_explicit_date !== false && local.event_time);
-  const resolvedEventTime = preferLocalTiming
-    ? local.event_time
-    : (normalized.event_time || local.event_time || null);
-  const resolvedEndTime = preferLocalTiming
-    ? (local.end_time || normalized.end_time || null)
-    : (normalized.end_time || local.end_time || null);
-  const resolvedExpiresAt = preferLocalTiming
-    ? (local.expires_at || normalized.expires_at || null)
-    : (normalized.expires_at || local.expires_at || null);
+  const preferLocalTiming = !preferAiTiming && Boolean(local.has_explicit_date !== false && local.event_time);
+  const resolvedEventTime = preferAiTiming
+    ? normalized.event_time
+    : (preferLocalTiming ? local.event_time : (normalized.event_time || local.event_time || null));
+  const resolvedEndTime = preferAiTiming
+    ? (normalized.end_time || local.end_time || null)
+    : (preferLocalTiming ? (local.end_time || normalized.end_time || null) : (normalized.end_time || local.end_time || null));
+  const resolvedExpiresAt = preferAiTiming
+    ? (normalized.expires_at || local.expires_at || null)
+    : (preferLocalTiming ? (local.expires_at || normalized.expires_at || null) : (normalized.expires_at || local.expires_at || null));
 
   return {
     ...local,
@@ -2660,6 +2852,7 @@ function mergeLocalAndAiCard(local, normalized) {
     end_time: resolvedEndTime,
     expires_at: resolvedExpiresAt,
     has_explicit_date: Boolean(local.has_explicit_date || normalized.has_explicit_date),
+    date_ambiguous: false,
     details: finalDetails,
     source_app: cleanStr(resolvedSourceApp, 40),
     dedupe_key: dedupeKey,
@@ -2827,6 +3020,7 @@ module.exports = {
   extractUrls,
   stripOrderDateClauses,
   normalizeDateFromText,
+  selectBestTravelDate,
   formatShortDateCn,
   stripLeadingStatusBarLines,
   sanitizeCardDetails,
