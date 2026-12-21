@@ -500,3 +500,86 @@ test('Same flight_no with garbled airports and mismatched partial check-in date 
   assert.equal(noisySeat.card.details.event_date, '2027-01-04');
   assert.equal((await svc.listCards({ status: 'active' })).length, 1);
 });
+
+test('Unified same-primary-ID fusion & specificity protection for train, parcel, food, and ticket', async t => {
+  const svc = await createSvc(t);
+
+  // 1) Train: same train_no + noisy partial station/date still merges & keeps full route/date
+  const tr1 = await svc.ingestInput({
+    text: '铁路12306\n2027-01-02 K5385 已出票\n盐城 13:29 → 上海虹桥 15:45\n08车 06A 二等座'
+  }, { no_ai: true });
+  const tr2 = await svc.ingestInput({
+    text: '2027-01-01 检票口 5B\nK5385 您可至车站窗口办理改签\n2站台\n08车 06A 二等座'
+  }, { no_ai: true });
+  assert.equal(tr2.action, 'updated');
+  assert.equal(tr2.card.id, tr1.card.id);
+  assert.equal(tr2.card.details.check_in_gate, '5B');
+  assert.equal(tr2.card.details.platform_track, '2站台');
+  assert.equal(tr2.card.details.from_station, '盐城');
+  assert.equal(tr2.card.details.to_station, '上海虹桥');
+  assert.equal(tr2.card.details.event_date, '2027-01-02');
+
+  // 2) Parcel: (a) same waybill transitioning in-transit -> arrived merges & adds pickup_code + station; (b) same specific code across SMS/App station naming merges & preserves specific station
+  const pa1 = await svc.ingestInput({
+    text: '顺丰速运 运输中\n运单号 SF9988776655'
+  }, { no_ai: true });
+  const pa2 = await svc.ingestInput({
+    text: '菜鸟驿站(南门3号店) 已入柜\n运单号 SF9988776655\n地址：北苑A栋楼下\n取件码 1-2-3002'
+  }, { no_ai: true });
+  assert.equal(pa2.action, 'updated');
+  assert.equal(pa2.card.id, pa1.card.id);
+  assert.equal(pa2.card.details.pickup_code, '1-2-3002');
+  assert.equal(pa2.card.details.station_name, '菜鸟驿站(南门3号店)');
+
+  const pb1 = await svc.ingestInput({
+    text: '【菜鸟驿站(南门3号店)】中通包裹已到达，地址：北苑A栋楼下，取件码 3-2-1048'
+  }, { no_ai: true });
+  const pb2 = await svc.ingestInput({
+    text: '菜鸟驿站 待取件\n取件码 3-2-1048\n1号快递柜'
+  }, { no_ai: true });
+  assert.equal(pb2.action, 'updated');
+  assert.equal(pb2.card.id, pb1.card.id);
+  assert.equal(pb2.card.details.station_name, '菜鸟驿站(南门3号店)');
+  assert.equal(pb2.card.details.cabinet_info, '1号快递柜');
+
+  // 3) Food: same pickup_code + bilingual brand / store shorthand merges without splitting and keeps specific store_name
+  const fd1 = await svc.ingestInput({
+    text: '霸王茶姬\n门店：国金中心B1店\n取茶码 A086\n伯牙绝弦 x1\n制作中'
+  }, { no_ai: true });
+  const fd2 = await svc.ingestInput({
+    text: 'CHAGEE\n门店：国金中心店\n取茶码 A086\n请取餐'
+  }, { no_ai: true });
+  assert.equal(fd2.action, 'updated');
+  assert.equal(fd2.card.id, fd1.card.id);
+  assert.equal(fd2.card.details.store_name, '国金中心B1店');
+  assert.ok(fd2.card.details.items.includes('伯牙绝弦'));
+  assert.equal(fd2.card.details.food_status, 'ready');
+
+  // 4) Ticket (Show & Voucher): shorter venue or spaced/unspaced voucher code still merges cleanly
+  const sh1 = await svc.ingestInput({
+    text: '猫眼电影\n《捕风追影》\n影院：金逸影城(万达广场店)\n订单号 MY889900\n2027-02-01 21:50~00:11'
+  }, { no_ai: true });
+  const sh2 = await svc.ingestInput({
+    text: '猫眼电影\n捕风追影\n影院：金逸影城\n订单号 MY889900\n5号IMAX厅 8排18座\n取票码 849201'
+  }, { no_ai: true });
+  assert.equal(sh2.action, 'updated');
+  assert.equal(sh2.card.id, sh1.card.id);
+  assert.equal(sh2.card.details.venue, '金逸影城(万达广场店)');
+  assert.equal(sh2.card.details.pickup_code, '849201');
+  assert.equal(sh2.card.details.hall, '5号IMAX厅');
+
+  const vc1 = await svc.ingestInput({
+    text: '美团团购\n双人火锅套餐\n券码：0132 3940 0027\n有效期至 2027-03-01'
+  }, { no_ai: true });
+  const vc2 = await svc.ingestInput({
+    text: '美团团购\n双人火锅套餐\n券码：013239400027\n待到店使用'
+  }, { no_ai: true });
+  assert.equal(vc2.action, 'updated');
+  assert.equal(vc2.card.id, vc1.card.id);
+
+  const activeAll = await svc.listCards({ status: 'active' });
+  assert.equal(activeAll.filter(c => c.kind === 'train').length, 1);
+  assert.equal(activeAll.filter(c => c.kind === 'parcel').length, 2);
+  assert.equal(activeAll.filter(c => c.kind === 'food').length, 1);
+  assert.equal(activeAll.filter(c => c.kind === 'ticket').length, 2);
+});

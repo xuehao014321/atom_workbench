@@ -100,7 +100,7 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
   } else if (kind === 'train') {
     const cleanSt = v => {
       const s = cleanDetailToken(v, 24);
-      if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发站|到达站)$/.test(s)) return '';
+      if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发站|到达站)$/.test(s) || TRAIN_STATION_PROSE_NOISE_RE.test(s)) return '';
       return s;
     };
     src.from_station = cleanSt(src.from_station);
@@ -1195,11 +1195,15 @@ function parseFoodText(text, options = {}) {
 // =========================================================
 const KNOWN_TRAIN_STATIONS_RE = /(深圳北|深圳东|深圳|广州南|广州东|广州白云|广州|上海虹桥|上海南|上海松江|上海|北京南|北京西|北京丰台|北京朝阳|北京|杭州东|杭州西|杭州|南京南|南京|武汉|汉口|长沙南|长沙|成都东|成都南|重庆北|重庆西|西安北|郑州东|苏州北|苏州|无锡东|无锡|常州北|常州|南通|扬州东|徐州东|连云港|淮安东|盐城北|盐城|合肥南|合肥|嘉兴南|绍兴北|金华|台州|义乌|宁波|温州南|芜湖|安庆|九江|赣州西|南昌西|厦门北|福州南|泉州|漳州|汕头|潮汕|惠州南|东莞|佛山西|珠海|湛江西|青岛北|济南西|天津西|沈阳北|哈尔滨西|昆明南|贵阳北|南宁东|桂林北|柳州|宜昌东|襄阳东|岳阳东|衡阳东|株洲西|洛阳龙门|开封北|保定东|唐山|秦皇岛|大同南|呼和浩特东|包头|香港西九龙|太原南|石家庄|兰州西|银川|西宁|绵阳|乐山|遵义|大理|丽江|海口东|三亚|[\u4e00-\u9fa5]{2,8}站)/g;
 
+const TRAIN_STATION_PROSE_NOISE_RE = /(?:请|您可|可以|提前|车站|窗口|检票|候车|乘车|改签|退票|订单|详情|电子客票|火车|高铁|动车|官网|在线|如何|问题|办理|查看)/;
+
 function cleanStationToken(raw) {
-  return String(raw || '')
+  const cleaned = String(raw || '')
     .replace(/^(?:前往|出发|到达|乘坐|从|至|到)\s*/, '')
     .replace(/站$/, '')
     .trim();
+  if (!cleaned || TRAIN_STATION_PROSE_NOISE_RE.test(cleaned)) return '';
+  return cleaned;
 }
 
 function extractTrainCardBlock(text, trainNo) {

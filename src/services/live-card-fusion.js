@@ -557,6 +557,47 @@ function canonicalAirportCity(raw) {
   return normalizeTitleKey(s);
 }
 
+function normalizeCodeKey(raw) {
+  return String(raw || '').toUpperCase().replace(/\s+/g, '');
+}
+
+const BRAND_ALIAS_RULES = [
+  [/霸王茶姬|CHAGEE/i, '霸王茶姬'],
+  [/瑞幸咖啡|瑞幸|LUCKIN/i, '瑞幸'],
+  [/星巴克|STARBUCKS/i, '星巴克'],
+  [/麦当劳|MCDONALD|MCD/i, '麦当劳'],
+  [/肯德基|KFC/i, '肯德基'],
+  [/喜茶|HEYTEA/i, '喜茶'],
+  [/库迪咖啡|库迪|COTTI/i, '库迪'],
+  [/奈雪的茶|奈雪|NAYUKI/i, '奈雪'],
+  [/蜜雪冰城|MIXUE/i, '蜜雪冰城']
+];
+
+function canonicalBrandKey(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  for (const [re, canon] of BRAND_ALIAS_RULES) {
+    if (re.test(s)) return canon;
+  }
+  return normalizeTitleKey(s);
+}
+
+function fuzzyTextCompatible(a, b) {
+  if (!a || !b) return true;
+  const na = normalizeTitleKey(a);
+  const nb = normalizeTitleKey(b);
+  if (!na || !nb) return true;
+  if (na === nb || na.includes(nb) || nb.includes(na)) return true;
+  const ca = canonicalBrandKey(a);
+  const cb = canonicalBrandKey(b);
+  return Boolean(ca && cb && ca === cb);
+}
+
+function isSpecificPickupCode(code) {
+  const norm = normalizeCodeKey(code);
+  return Boolean(norm && (norm.includes('-') || norm.length >= 5));
+}
+
 function endpointsMatch(a, b) {
   if (!a || !b) return true;
   const na = normalizeTitleKey(a);
@@ -636,37 +677,64 @@ function compatible(incoming, card) {
   }
   if (kind === 'train') {
     if (differs(a.train_no, b.train_no)) return false;
-    const cardDate = getCardDate(card);
-    if (incoming.has_explicit_date !== false && differs(a.event_date, cardDate)) {
-      const sameServiceNo = Boolean(a.train_no && !differs(a.train_no, b.train_no));
-      const partialSeatTodayForFutureTrip = Boolean(
-        isPartialTrip(incoming)
-        && sameServiceNo
-        && a.event_date === getTodayUtc8Str()
-        && cardDate
-        && cardDate > a.event_date
-      );
-      if (!partialSeatTodayForFutureTrip) return false;
+    if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p => p?.booking_ref === a.booking_ref))) {
+      return false;
     }
-    const sameServiceNo = Boolean(a.train_no && !differs(a.train_no, b.train_no));
-    const sameExplicitDate = Boolean(a.event_date && cardDate && a.event_date === cardDate);
-    const sameExactLeg = Boolean(
-      sameServiceNo
-      && sameExplicitDate
-      && (isPartialTrip(incoming) || (a.depart_time && b.depart_time && a.depart_time === b.depart_time))
-    );
-    if (!sameExactLeg && routeConflicts(a.from_station, a.to_station, b.from_station, b.to_station)) return false;
-    if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p => p?.booking_ref === a.booking_ref))) return false;
+    const cardDate = getCardDate(card);
+    const sameTrainNo = Boolean(a.train_no && !differs(a.train_no, b.train_no));
+    if (incoming.has_explicit_date !== false && differs(a.event_date, cardDate)) {
+      if (!sameTrainNo) return false;
+      const bothFullAndDifferentDay = Boolean(
+        !isPartialTrip(incoming)
+        && cardDate
+        && a.event_date
+        && a.event_date.slice(5) !== cardDate.slice(5)
+      );
+      if (bothFullAndDifferentDay) return false;
+    }
+    if (!sameTrainNo && routeConflicts(a.from_station, a.to_station, b.from_station, b.to_station)) {
+      return false;
+    }
+    return true;
+  }
+  if (kind === 'parcel') {
+    if (differs(a.waybill_no, b.waybill_no)) return false;
+    if (a.waybill_no && b.waybill_no && !differs(a.waybill_no, b.waybill_no)) return true;
+    return !differs(a.pickup_code, b.pickup_code);
+  }
+  if (kind === 'food') {
+    if (differs(a.order_no, b.order_no)) return false;
+    if (differs(a.pickup_code, b.pickup_code)) return false;
+    const sameOrderNo = Boolean(a.order_no && b.order_no && !differs(a.order_no, b.order_no));
+    if (sameOrderNo) return true;
+    const samePickupCode = Boolean(a.pickup_code && b.pickup_code && normalizeCodeKey(a.pickup_code) === normalizeCodeKey(b.pickup_code));
+    if (!samePickupCode && !fuzzyTextCompatible(a.store_name, b.store_name)) return false;
+    return true;
+  }
+  if (kind === 'queue') {
+    if (differs(a.order_no, b.order_no) || differs(a.waybill_no, b.waybill_no)) return false;
+    if (differs(a.queue_no, b.queue_no) || differs(a.table_type, b.table_type)) return false;
+    return !differs(a.pickup_code, b.pickup_code);
+  }
+  if (kind === 'ticket') {
+    if (differs(a.subtype, b.subtype)) return false;
+    if (differs(a.order_no, b.order_no)) return false;
+    const sameOrderNo = Boolean(a.order_no && b.order_no && !differs(a.order_no, b.order_no));
+    const sameTicketCode = Boolean(a.pickup_code && b.pickup_code && normalizeCodeKey(a.pickup_code) === normalizeCodeKey(b.pickup_code));
+    if (sameOrderNo || sameTicketCode) return true;
+    if (differs(a.pickup_code, b.pickup_code)) return false;
+    if (a.subtype !== 'voucher') {
+      if (!fuzzyTextCompatible(a.venue, b.venue)) return false;
+      const isPartialShow = Boolean(incoming.is_fragment || !a.start_time || !a.venue);
+      const sameShowName = Boolean(a.event_name && b.event_name && fuzzyTextCompatible(a.event_name, b.event_name));
+      if (!(isPartialShow && sameShowName)) {
+        if (differs(a.start_time, b.start_time)) return false;
+        if (incoming.has_explicit_date !== false && differs(a.event_date, b.event_date)) return false;
+      }
+    }
     return true;
   }
   if (differs(a.order_no,b.order_no) || differs(a.waybill_no,b.waybill_no)) return false;
-  if (kind==='food' && differs(a.store_name,b.store_name)) return false;
-  if (kind==='queue' && (differs(a.queue_no,b.queue_no) || differs(a.table_type,b.table_type))) return false;
-  if (kind==='ticket') {
-    if (differs(a.subtype,b.subtype)) return false;
-    if (a.subtype!=='voucher' && (differs(a.venue,b.venue) || differs(a.start_time,b.start_time) ||
-        (incoming.has_explicit_date!==false && differs(a.event_date,b.event_date)))) return false;
-  }
   return !differs(a.pickup_code,b.pickup_code);
 }
 
@@ -894,14 +962,7 @@ function rankCandidates(incoming, activeCards = []) {
     if (inNo) {
       let noMatches = trains.filter(c => {
         const d = c.details || {};
-        if (String(d.train_no || '').toUpperCase() !== inNo) return false;
-        const cd = getCardDate(c);
-        const sameExactLeg = Boolean(
-          inDate && cd && cd === inDate
-          && (isPartialTrip(incoming) || (inDetails.depart_time && d.depart_time && inDetails.depart_time === d.depart_time))
-        );
-        if (!sameExactLeg && routeConflicts(inDetails.from_station, inDetails.to_station, d.from_station, d.to_station)) return false;
-        return true;
+        return String(d.train_no || '').toUpperCase() === inNo;
       });
       const noMatchesBeforeDate = noMatches;
       let usedPartialFallback = false;
@@ -910,9 +971,17 @@ function rankCandidates(incoming, activeCards = []) {
           const cd = getCardDate(c);
           return !cd || cd === inDate;
         });
-        if (noMatches.length === 0 && isPartialTrip(incoming) && noMatchesBeforeDate.length === 1) {
+        if (noMatches.length === 0 && isPartialTrip(incoming) && noMatchesBeforeDate.length >= 1) {
           noMatches = noMatchesBeforeDate;
           usedPartialFallback = true;
+        } else if (noMatches.length === 0 && !isPartialTrip(incoming)) {
+          const sameMonthDay = noMatchesBeforeDate.filter(c => {
+            const cd = getCardDate(c);
+            return Boolean(cd && cd.slice(5) === inDate.slice(5));
+          });
+          if (sameMonthDay.length === 1) {
+            noMatches = sameMonthDay;
+          }
         }
       }
       if (noMatches.length === 1) {
@@ -968,9 +1037,7 @@ function rankCandidates(incoming, activeCards = []) {
     if (inWaybill) {
       const wbMatches = pool.filter(c => {
         const d = c.details || {};
-        if (String(d.waybill_no || '').toUpperCase() !== inWaybill) return false;
-        if (inCode && d.pickup_code && String(d.pickup_code).toUpperCase() !== inCode) return false;
-        return true;
+        return String(d.waybill_no || '').toUpperCase() === inWaybill;
       });
       if (wbMatches.length === 1) {
         return {
@@ -984,15 +1051,18 @@ function rankCandidates(incoming, activeCards = []) {
     }
 
     if (inCode && !/^[A-Z]?\d{1,2}[A-Z]?$/.test(inCode)) {
-      const codeMatches = pool.filter(c => {
+      const normInCode = normalizeCodeKey(inCode);
+      const exactCodePool = pool.filter(c => normalizeCodeKey((c.details || {}).pickup_code) === normInCode);
+      let codeMatches = exactCodePool.filter(c => {
         const d = c.details || {};
-        if (String(d.pickup_code || '').toUpperCase() !== inCode) return false;
         if (inStation && inStation !== '快递驿站' && d.station_name && d.station_name !== '快递驿站') {
-          return normalizeTitleKey(inStation).includes(normalizeTitleKey(d.station_name))
-            || normalizeTitleKey(d.station_name).includes(normalizeTitleKey(inStation));
+          return fuzzyTextCompatible(inStation, d.station_name);
         }
         return true;
       });
+      if (codeMatches.length === 0 && isSpecificPickupCode(normInCode) && exactCodePool.length === 1) {
+        codeMatches = exactCodePool;
+      }
       if (codeMatches.length === 1) {
         return {
           decision: 'auto_merge',
@@ -1060,7 +1130,7 @@ function rankCandidates(incoming, activeCards = []) {
       const ordMatches = pool.filter(c => {
         const d = c.details || {};
         if (String(d.order_no || '').toUpperCase() !== inOrder) return false;
-        if (inCode && d.pickup_code && String(d.pickup_code).toUpperCase() !== inCode) return false;
+        if (inCode && d.pickup_code && normalizeCodeKey(d.pickup_code) !== normalizeCodeKey(inCode)) return false;
         return true;
       });
       if (ordMatches.length === 1) {
@@ -1068,10 +1138,11 @@ function rankCandidates(incoming, activeCards = []) {
       }
     }
     if (inCode) {
+      const normInCode = normalizeCodeKey(inCode);
       const codeMatches = pool.filter(c => {
         const d = c.details || {};
-        if (String(d.pickup_code || '').toUpperCase() !== inCode) return false;
-        if (inBrand && d.brand && !normalizeTitleKey(d.brand).includes(normalizeTitleKey(inBrand)) && !normalizeTitleKey(inBrand).includes(normalizeTitleKey(d.brand))) {
+        if (normalizeCodeKey(d.pickup_code) !== normInCode) return false;
+        if (inBrand && d.brand && !fuzzyTextCompatible(d.brand, inBrand)) {
           return false;
         }
         return true;
@@ -1084,11 +1155,11 @@ function rankCandidates(incoming, activeCards = []) {
       const brandMatches = pool.filter(c => {
         const d = c.details || {};
         const dBrand = d.brand || c.title || '';
-        const sameBrand = normalizeTitleKey(dBrand).includes(normalizeTitleKey(inBrand)) || normalizeTitleKey(inBrand).includes(normalizeTitleKey(dBrand));
+        const sameBrand = fuzzyTextCompatible(dBrand, inBrand);
         if (!sameBrand) return false;
-        if (inCode && d.pickup_code && String(d.pickup_code).toUpperCase() !== inCode) return false;
+        if (inCode && d.pickup_code && normalizeCodeKey(d.pickup_code) !== normalizeCodeKey(inCode)) return false;
         if (inOrder && d.order_no && String(d.order_no).toUpperCase() !== inOrder) return false;
-        return !d.pickup_code || !inCode || String(d.pickup_code).toUpperCase() === inCode;
+        return !d.pickup_code || !inCode || normalizeCodeKey(d.pickup_code) === normalizeCodeKey(inCode);
       });
       if (brandMatches.length === 1) {
         return { decision: 'auto_merge', target: brandMatches[0], candidates: [formatCandidateOption(brandMatches[0])], match_reason: 'food_brand_progress_match', multi_passenger: false };
@@ -1152,18 +1223,14 @@ function rankCandidates(incoming, activeCards = []) {
     const inDate = inHasExplicitDate ? (inDetails.event_date || '') : '';
 
     if (inOrder) {
-      const ordMatches = subPool.filter(c => {
-        const d = c.details || {};
-        if (String(d.order_no || '').toUpperCase() !== inOrder) return false;
-        if (inCode && d.pickup_code && cleanTextToken(d.pickup_code, 32) !== inCode) return false;
-        return true;
-      });
+      const ordMatches = subPool.filter(c => String((c.details || {}).order_no || '').toUpperCase() === inOrder);
       if (ordMatches.length === 1) {
         return { decision: 'auto_merge', target: ordMatches[0], candidates: [formatCandidateOption(ordMatches[0])], match_reason: 'ticket_order_no_match', multi_passenger: false };
       }
     }
     if (inCode) {
-      const codeMatches = subPool.filter(c => cleanTextToken((c.details || {}).pickup_code, 32) === inCode);
+      const normInCode = normalizeCodeKey(inCode);
+      const codeMatches = subPool.filter(c => normalizeCodeKey((c.details || {}).pickup_code) === normInCode);
       if (codeMatches.length === 1) {
         return { decision: 'auto_merge', target: codeMatches[0], candidates: [formatCandidateOption(codeMatches[0])], match_reason: 'ticket_pickup_code_match', multi_passenger: false };
       }
@@ -1172,17 +1239,21 @@ function rankCandidates(incoming, activeCards = []) {
       let nameMatches = subPool.filter(c => {
         const d = c.details || {};
         const existName = d.event_name || c.title || '';
-        const sameName = normalizeTitleKey(existName) === normalizeTitleKey(inName)
-          || normalizeTitleKey(existName).includes(normalizeTitleKey(inName))
-          || normalizeTitleKey(inName).includes(normalizeTitleKey(existName));
-        if (!sameName) return false;
-        if (inCode && d.pickup_code && cleanTextToken(d.pickup_code, 32) !== inCode) return false;
-        if (!isVoucher && inDate) {
-          const cd = getCardDate(c);
-          if (cd && cd !== inDate) return false;
-        }
+        if (!fuzzyTextCompatible(existName, inName)) return false;
+        if (inCode && d.pickup_code && normalizeCodeKey(d.pickup_code) !== normalizeCodeKey(inCode)) return false;
         return true;
       });
+      const nameMatchesBeforeDate = nameMatches;
+      if (!isVoucher && inDate) {
+        nameMatches = nameMatches.filter(c => {
+          const cd = getCardDate(c);
+          return !cd || cd === inDate;
+        });
+        const isPartialShow = Boolean(incoming.is_fragment || !inDetails.start_time || !inDetails.venue);
+        if (nameMatches.length === 0 && isPartialShow && nameMatchesBeforeDate.length === 1) {
+          nameMatches = nameMatchesBeforeDate;
+        }
+      }
       if (nameMatches.length === 1) {
         return { decision: 'auto_merge', target: nameMatches[0], candidates: [formatCandidateOption(nameMatches[0])], match_reason: isVoucher ? 'voucher_title_match' : 'show_title_match', multi_passenger: false };
       }
@@ -1433,11 +1504,18 @@ function mergeCardState(existing, incoming, options = {}) {
     if (protectExistingItinerary && protectedCoreKeys.has(k) && merged[k] !== undefined && merged[k] !== null && merged[k] !== '') {
       continue;
     }
-    // Preserve more specific airport/station names (e.g. keep "上海浦东" over shorthand "上海")
-    if (['from_airport', 'to_airport', 'from_station', 'to_station'].includes(k) && typeof merged[k] === 'string' && merged[k] && typeof v === 'string') {
+    // Preserve more specific non-empty strings (e.g. keep "上海浦东" over "上海", "菜鸟驿站(南门3号店)" over "菜鸟驿站", "国金中心B1店" over "国金中心店")
+    if (['from_airport', 'to_airport', 'from_station', 'to_station', 'station_name', 'location', 'store_name', 'venue', 'event_name', 'items'].includes(k)
+      && typeof merged[k] === 'string' && merged[k] && typeof v === 'string') {
       const curStr = merged[k].trim();
       const newStr = v.trim();
-      if (curStr.includes(newStr) || (canonicalAirportCity(curStr) && canonicalAirportCity(curStr) === canonicalAirportCity(newStr) && curStr.length > newStr.length)) {
+      const curRoot = normalizeTitleKey(curStr.replace(/(?:分?店|站|国际机场|机场)$/g, ''));
+      const newRoot = normalizeTitleKey(newStr.replace(/(?:分?店|站|国际机场|机场)$/g, ''));
+      if ((curStr.includes(newStr) || (newRoot && curRoot.includes(newRoot))) && curStr.length > newStr.length) {
+        continue;
+      }
+      if (['from_airport', 'to_airport', 'from_station', 'to_station'].includes(k)
+        && canonicalAirportCity(curStr) && canonicalAirportCity(curStr) === canonicalAirportCity(newStr) && curStr.length > newStr.length) {
         continue;
       }
     }
