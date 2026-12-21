@@ -469,40 +469,35 @@
       };
       if (item.kind === 'train') {
         const seatJoined = [details.carriage, details.seat].filter(Boolean).join(' ');
-        if (item.phase === 'boarding' || item.phase === 'in_transit') {
+        if (item.phase === 'in_transit' || item.phase === 'arrived') {
+          pushM('到达时间', details.arrive_time);
+        } else if (item.phase === 'boarding') {
           pushM('席位', seatJoined);
-          pushM(details.platform_track ? '站台' : '候车室', details.platform_track || details.waiting_room);
           pushM('检票口', details.check_in_gate);
         } else {
           pushM('检票口', details.check_in_gate);
-          pushM('席位', seatJoined);
           pushM('停检', details.checkin_cutoff_time);
-          pushM(details.platform_track ? '站台' : '候车室', details.platform_track || details.waiting_room);
         }
-        if (metrics.length < 2) pushM('席别', details.seat_class);
       } else {
-        const checkedIn = ['已值机', '正在登机', '登机中', '即将登机', '催促登机'].includes(details.ticket_status || '');
+        const checkedIn = ['已值机', '正在登机', '登机中', '即将登机', '催促登机', '停止登机'].includes(details.ticket_status || '');
+        const passedCutoff = item.minutes_to_event !== null && item.minutes_to_event !== undefined && item.minutes_to_event <= 45 && item.minutes_to_event >= -30;
+        const isAfterCheckin = checkedIn || item.phase === 'boarding_seat' || passedCutoff;
         const isLanded = item.phase === 'landed' || (item.minutes_to_event !== null && item.minutes_to_event !== undefined && item.minutes_to_event < -30);
         if (isLanded) {
           pushM('行李转盘', details.baggage_carousel);
-          pushM('到达航站楼', details.to_terminal);
-          pushM('座位', details.seat);
+          pushM('到达时间', details.arrive_time);
         } else if (item.phase === 'in_flight') {
           pushM('座位', details.seat);
-          pushM('到达航站楼', details.to_terminal);
+          pushM('到达', [details.to_terminal, details.arrive_time].filter(Boolean).join(' '));
           pushM('行李转盘', details.baggage_carousel);
-          pushM('预订号', details.booking_ref);
-        } else if (checkedIn || item.phase === 'boarding_seat') {
+        } else if (isAfterCheckin) {
           pushM('登机口', details.boarding_gate);
           pushM('座位', details.seat);
           pushM('登机时间', details.boarding_time);
-          pushM('预订号', details.booking_ref);
         } else {
           pushM('预订号', details.booking_ref);
           pushM('值机口', details.checkin_counter);
-          pushM('座位', details.seat);
           pushM('值机截止', details.checkin_cutoff_time);
-          pushM('登机口', details.boarding_gate);
         }
       }
 

@@ -313,53 +313,43 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             arrT = d?.arriveTime ?? ""
             let seatJoined = [d?.carriage, d?.seat].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
             let seatValue = seatJoined.isEmpty ? d?.carriage : seatJoined
-            if itemPhase == "boarding" || itemPhase == "in_transit" {
+            if itemPhase == "in_transit" || itemPhase == "arrived" {
+                appendMetric("到达时间", d?.arriveTime)
+            } else if itemPhase == "boarding" {
                 appendMetric("席位", seatValue)
-                if let pt = d?.platformTrack, !pt.isEmpty {
-                    appendMetric("站台", pt)
-                } else {
-                    appendMetric("候车室", d?.waitingRoom)
-                }
                 appendMetric("检票口", d?.checkInGate)
             } else {
                 appendMetric("检票口", d?.checkInGate)
-                appendMetric("席位", seatValue)
                 appendMetric("停检", d?.checkinCutoffTime)
-                if let pt = d?.platformTrack, !pt.isEmpty {
-                    appendMetric("站台", pt)
-                } else {
-                    appendMetric("候车室", d?.waitingRoom)
-                }
-            }
-            if pairs.count < 2 {
-                appendMetric("席别", d?.seatClass)
             }
         case "flight":
             rFrom = combineAirport(d?.fromAirport, d?.fromTerminal)
             rTo = combineAirport(d?.toAirport, d?.toTerminal)
             depT = d?.departTime ?? ""
             arrT = d?.arriveTime ?? ""
-            let checkedIn = ["已值机", "正在登机", "登机中", "即将登机", "催促登机"].contains(d?.ticketStatus ?? "")
+            let checkedInStatus = ["已值机", "正在登机", "登机中", "即将登机", "催促登机", "停止登机"].contains(d?.ticketStatus ?? "")
+            let passedCheckinCutoff: Bool = {
+                guard let target = AtomicDateParser.parseISO(countdownTargetStr) else { return false }
+                let diff = target.timeIntervalSinceNow
+                return diff <= 45 * 60 && diff >= -30 * 60
+            }()
+            let isAfterCheckin = checkedInStatus || itemPhase == "boarding_seat" || passedCheckinCutoff
             if itemPhase == "landed" {
                 appendMetric("行李转盘", d?.baggageCarousel)
-                appendMetric("到达航站楼", d?.toTerminal)
-                appendMetric("座位", d?.seat)
+                appendMetric("到达时间", d?.arriveTime)
             } else if itemPhase == "in_flight" {
                 appendMetric("座位", d?.seat)
-                appendMetric("到达航站楼", d?.toTerminal)
+                let arrivalSummary = [d?.toTerminal, d?.arriveTime].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+                appendMetric("到达", arrivalSummary)
                 appendMetric("行李转盘", d?.baggageCarousel)
-                appendMetric("预订号", d?.bookingRef)
-            } else if checkedIn || itemPhase == "boarding_seat" {
+            } else if isAfterCheckin {
                 appendMetric("登机口", d?.boardingGate)
                 appendMetric("座位", d?.seat)
                 appendMetric("登机时间", d?.boardingTime)
-                appendMetric("预订号", d?.bookingRef)
             } else {
                 appendMetric("预订号", d?.bookingRef)
                 appendMetric("值机口", d?.checkinCounter)
-                appendMetric("座位", d?.seat)
                 appendMetric("值机截止", d?.checkinCutoffTime)
-                appendMetric("登机口", d?.boardingGate)
             }
         case "movie", "ticket", "coupon":
             if d?.subtype == "voucher" || item.kind == "coupon" {

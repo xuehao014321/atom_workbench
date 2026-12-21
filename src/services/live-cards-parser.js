@@ -1863,7 +1863,12 @@ function parseFlightText(text, options = {}) {
 
   const ticketStatusMatch = cardBlock.match(/(已出票|待值机|已值机|办理值机|正在登机|催促登机|即将登机|登机中|准点|延误|已起飞|已到达)/)
     || cleanedFullText.match(/(已出票|待值机|已值机|正在登机|即将登机|延误)/);
-  const ticketStatus = ticketStatusMatch ? ticketStatusMatch[1] : '';
+  let ticketStatus = ticketStatusMatch ? ticketStatusMatch[1] : '';
+  if (!ticketStatus
+    && /(?:电子登机牌|纸质登机牌|登机牌|BOARDING\s*PASS)/i.test(cleanedFullText)
+    && !/办登机牌|未值机|待值机|暂未值机/.test(cleanedFullText)) {
+    ticketStatus = '已值机';
+  }
 
   const boardTimeM = cleanedFullText.match(/(?:登机时间|预计登机|开始登机|Boarding(?:\s*Time)?)(?:[：:\s]*|\s*\n+\s*)([01]?\d|2[0-3]):([0-5]\d)/i);
   const boardingTime = boardTimeM ? `${boardTimeM[1].padStart(2, '0')}:${boardTimeM[2]}` : '';

@@ -175,7 +175,12 @@ function parseSupplementalFragment(rawText, options = {}) {
   const bagM = body.match(/(?:行李转盘|行李提取|Baggage(?:\s*Claim)?)[：:\s为是]*([A-Za-z0-9-]{1,10})\b/i);
   const baggageCarousel = bagM ? bagM[1].toUpperCase() : '';
   const fStatusM = body.match(/(已出票|待值机|已值机|办理值机|正在登机|催促登机|即将登机|登机中|准点|延误|已起飞|已到达)/);
-  const fStatus = fStatusM ? fStatusM[1] : '';
+  let fStatus = fStatusM ? fStatusM[1] : '';
+  if (!fStatus
+    && /(?:电子登机牌|纸质登机牌|登机牌|BOARDING\s*PASS)/i.test(body)
+    && !/办登机牌|未值机|待值机|暂未值机/.test(body)) {
+    fStatus = '已值机';
+  }
 
   if ((hasFlightMarker || flightSeat || isFlightBookingRef) && !hasTrainMarker && !hasShowMarker && !hasFoodMarker && !hasQueueMarker && !hasVoucherMarker && !hasParcelMarker) {
     if (flightNo || bookingRef || flightSeat || boardingGate || checkinCounter || boardingTime || baggageCarousel || fStatus) {

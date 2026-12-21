@@ -583,3 +583,24 @@ test('Unified same-primary-ID fusion & specificity protection for train, parcel,
   assert.equal(activeAll.filter(c => c.kind === 'food').length, 1);
   assert.equal(activeAll.filter(c => c.kind === 'ticket').length, 2);
 });
+
+test('Paper boarding pass photo automatically infers 已值机 and merges gate, seat, boarding time into existing flight', async t => {
+  const svc = await createSvc(t);
+  const first = await svc.ingestInput({
+    text: '2030-01-04 吉祥航空 HO1601 已出票\n09:30 15:10\n上海浦东T2 5小时40分 新加坡樟宜T4\n出行人 XUE/HAO 预订号 PHNYJX'
+  }, { no_ai: true });
+
+  const passRes = await svc.ingestInput({
+    text: 'BOARDING PASS\nHO1601\nGATE D68\nSEAT 40G\nBOARDING TIME 08:50'
+  }, { no_ai: true });
+
+  assert.equal(passRes.action, 'updated');
+  assert.equal(passRes.card.id, first.card.id);
+  assert.equal(passRes.card.details.ticket_status, '已值机');
+  assert.equal(passRes.card.details.boarding_gate, 'D68');
+  assert.equal(passRes.card.details.seat, '40G');
+  assert.equal(passRes.card.details.boarding_time, '08:50');
+  assert.equal(passRes.card.details.booking_ref, 'PHNYJX');
+  assert.equal(passRes.card.details.from_airport, '上海浦东');
+  assert.equal(passRes.card.details.to_airport, '新加坡樟宜');
+});
