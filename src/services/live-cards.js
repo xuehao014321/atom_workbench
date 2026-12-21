@@ -7,6 +7,11 @@ const {
   mergeCardState,
   buildRebuiltFields
 } = require('./live-card-fusion');
+const {
+  fetchAeroDataBoxFlightStatus,
+  shouldSkipRefreshCooldown,
+  markFlightRefreshed
+} = require('./flight-live-sync');
 
 const { randomUUID, createHash } = require('node:crypto');
 const http = require('node:http');
@@ -248,6 +253,39 @@ function shiftIsoMinutes(iso, deltaMinutes) {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return null;
   return new Date(ms + deltaMinutes * 60000).toISOString();
+}
+
+function subtractMinutesHHMM(hhmm, deltaMinutes) {
+  const m = String(hhmm || '').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (!m) return '';
+  const total = Number(m[1]) * 60 + Number(m[2]) - Number(deltaMinutes || 0);
+  const wrapped = ((total % 1440) + 1440) % 1440;
+  const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+  const min = String(wrapped % 60).padStart(2, '0');
+  return `${h}:${min}`;
+}
+
+const INTL_AIRPORT_RE = /(?:新加坡|樟宜|吉隆坡|KLIA|槟城|亚庇|古晋|新山|香港|澳门|台北|高雄|东京|羽田|成田|大阪|首尔|仁川|曼谷|普吉|清迈|河内|胡志明|雅加达|巴厘|马尼拉|悉尼|墨尔本|伦敦|迪拜|多哈|巴黎|法兰克福|阿姆斯特丹|旧金山|洛杉矶|纽约|温哥华|多伦多|奥克兰|\b(?:SIN|KUL|PEN|HKG|MFM|TPE|NRT|HND|KIX|ICN|BKK|SYD|MEL|LHR|DXB|LAX|SFO|JFK)\b)/i;
+
+function isInternationalFlight(details = {}) {
+  return INTL_AIRPORT_RE.test(`${details.from_airport || ''} ${details.to_airport || ''}`);
+}
+
+function resolveTravelCutoffTime(kind, details = {}) {
+  const explicit = String(details.checkin_cutoff_time || '').trim();
+  if (/^([01]?\d|2[0-3]):([0-5]\d)$/.test(explicit)) {
+    return { time: explicit.padStart(5, '0'), estimated: false };
+  }
+  const dep = String(details.depart_time || '').trim();
+  if (!dep) return { time: '', estimated: false };
+  if (kind === 'flight') {
+    const delta = isInternationalFlight(details) ? 50 : 40;
+    return { time: subtractMinutesHHMM(dep, delta), estimated: true };
+  }
+  if (kind === 'train') {
+    return { time: subtractMinutesHHMM(dep, 5), estimated: true };
+  }
+  return { time: '', estimated: false };
 }
 
 function computeCardPriority(card, now = new Date()) {
@@ -610,8 +648,21 @@ function computeCardPriority(card, now = new Date()) {
     }
   }
 
+  let enrichedDetails = details;
+  if (card.kind === 'flight' || card.kind === 'train') {
+    const cutoff = resolveTravelCutoffTime(card.kind, details);
+    if (cutoff.time) {
+      enrichedDetails = {
+        ...details,
+        checkin_cutoff_time: cutoff.time,
+        checkin_cutoff_estimated: cutoff.estimated
+      };
+    }
+  }
+
   return {
     ...card,
+    details: enrichedDetails,
     meta,
     accent_hex: meta.accentHex || '#94A3B8',
     data_mode: dataMode,
@@ -1669,6 +1720,16 @@ function createLiveCardsService(db) {
     ]);
 
     const activeCards = activeRaw.filter(c => c.kind !== 'queue');
+    if (process.env.AERODATABOX_API_KEY && !isTestEnv()) {
+      const nowMs = Date.now();
+      for (const fc of activeCards) {
+        if (fc.kind !== 'flight' || shouldSkipRefreshCooldown(fc.id)) continue;
+        const evMs = fc.event_time ? Date.parse(fc.event_time) : NaN;
+        if (Number.isFinite(evMs) && evMs >= nowMs - 2 * 3600000 && evMs <= nowMs + 24 * 3600000) {
+          refreshFlightCard(fc.id).catch(() => {});
+        }
+      }
+    }
     const pendingLinks = pendingRaw.filter(p => p.kind !== 'queue');
     const financeMap = await getLinkedFinanceMap(historyRows.map(r => r.finance_tx_id));
     const history = historyRows.map(r => decorateRow(r, financeMap.get(r.finance_tx_id) || null));
@@ -2007,9 +2068,115 @@ function createLiveCardsService(db) {
     return { synced };
   }
 
-  async function refreshQueueCard(id) {
+  async function refreshFlightCard(id, options = {}) {
+    await ready;
+    const existingRow = id ? await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [id]) : null;
+    if (!existingRow) throw Object.assign(new Error('未找到对应航班卡片'), { status: 404 });
+    if (existingRow.kind !== 'flight') {
+      return {
+        success: true,
+        refreshed: false,
+        card: computeCardPriority(decorateRow(existingRow)),
+        reason: '仅支持航班卡片刷新实时航显动态'
+      };
+    }
+    if (shouldSkipRefreshCooldown(id, Boolean(options.force))) {
+      return {
+        success: true,
+        refreshed: false,
+        cached: true,
+        card: computeCardPriority(decorateRow(existingRow)),
+        reason: '近期已刷新过航班动态'
+      };
+    }
+
+    const decorated = decorateRow(existingRow);
+    const oldDetails = sanitizeCardDetails('flight', decorated.details);
+    const eventDate = oldDetails.event_date || (existingRow.event_time ? String(existingRow.event_time).slice(0, 10) : '');
+    const res = await fetchAeroDataBoxFlightStatus(oldDetails.flight_no, eventDate, options);
+    markFlightRefreshed(id);
+
+    if (!res.ok || !res.patch) {
+      return {
+        success: true,
+        refreshed: false,
+        unconfigured: Boolean(res.unconfigured),
+        card: computeCardPriority(decorated),
+        reason: res.reason || '暂未获取到最新航班动态'
+      };
+    }
+
+    const manualLocked = new Set(Array.isArray(oldDetails._manual_fields) ? oldDetails._manual_fields : []);
+    const liveAllowedFields = [
+      'from_terminal',
+      'to_terminal',
+      'checkin_counter',
+      'boarding_gate',
+      'baggage_carousel',
+      'ticket_status',
+      'depart_time',
+      'arrive_time'
+    ];
+    const nextDetails = { ...oldDetails };
+    const updatedFields = [];
+    for (const k of liveAllowedFields) {
+      if (manualLocked.has(k)) continue;
+      const incomingVal = res.patch[k];
+      if (!incomingVal) continue;
+      if (nextDetails[k] !== incomingVal) {
+        nextDetails[k] = incomingVal;
+        updatedFields.push(k);
+      }
+    }
+    const sanitizedDetails = sanitizeCardDetails('flight', nextDetails);
+    const rebuilt = buildRebuiltFields('flight', sanitizedDetails, existingRow, {});
+
+    let nextEventTime = existingRow.event_time;
+    let nextEndTime = existingRow.end_time;
+    if (eventDate && sanitizedDetails.depart_time && !manualLocked.has('depart_time')) {
+      nextEventTime = `${eventDate}T${sanitizedDetails.depart_time}:00+08:00`;
+    }
+    if (eventDate && sanitizedDetails.arrive_time && !manualLocked.has('arrive_time')) {
+      let endIso = `${eventDate}T${sanitizedDetails.arrive_time}:00+08:00`;
+      if (nextEventTime && Date.parse(endIso) < Date.parse(nextEventTime)) {
+        endIso = new Date(Date.parse(endIso) + 86400000).toISOString();
+      }
+      nextEndTime = endIso;
+    }
+
+    await run(
+      `UPDATE live_cards
+       SET title = ?, subtitle = ?, primary_code = ?, badge_text = ?,
+           event_time = COALESCE(?, event_time), end_time = COALESCE(?, end_time),
+           details_json = ?, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [
+        manualLocked.has('title') ? existingRow.title : (rebuilt.title || existingRow.title),
+        manualLocked.has('subtitle') ? existingRow.subtitle : (rebuilt.subtitle || existingRow.subtitle),
+        manualLocked.has('primary_code') ? existingRow.primary_code : (rebuilt.primary_code || existingRow.primary_code),
+        manualLocked.has('badge_text') ? existingRow.badge_text : (rebuilt.badge_text || existingRow.badge_text),
+        nextEventTime,
+        nextEndTime,
+        JSON.stringify(sanitizedDetails),
+        id
+      ]
+    );
+
+    const saved = computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [id])));
+    return {
+      success: true,
+      refreshed: true,
+      updated_fields: updatedFields,
+      card: saved
+    };
+  }
+
+  async function refreshQueueCard(id, options = {}) {
     await ready;
     const existing = id ? await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [id]) : null;
+    if (existing?.kind === 'flight') {
+      return refreshFlightCard(id, options);
+    }
     return {
       success: true,
       refreshed: false,
@@ -2249,6 +2416,7 @@ function createLiveCardsService(db) {
     syncFromPlannerTask,
     linkFinanceTransactionReverse,
     deleteCard,
+    refreshFlightCard,
     refreshQueueCard,
     refreshAllActiveQueues,
     materializeMedicineCards,

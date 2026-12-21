@@ -274,7 +274,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             "—", "-", "待公布", "待定", "待分配", "暂未公布", "暂未分配",
             "暂无", "无", "未知", "未选座", "未分配", "N/A", "TBD", "NONE", "NULL"
         ]
-        let nonClockMetricLabels: Set<String> = ["登机口", "值机", "座位", "检票口", "站台", "候车室", "行李转盘"]
+        let nonClockMetricLabels: Set<String> = ["登机口", "值机口", "值机", "座位", "预订号", "检票口", "站台", "候车室", "行李转盘"]
 
         func isClockString(_ val: String) -> Bool {
             let parts = val.split(separator: ":")
@@ -324,13 +324,16 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             } else {
                 appendMetric("检票口", d?.checkInGate)
                 appendMetric("席位", seatValue)
+                appendMetric("停检", d?.checkinCutoffTime)
                 if let pt = d?.platformTrack, !pt.isEmpty {
                     appendMetric("站台", pt)
                 } else {
                     appendMetric("候车室", d?.waitingRoom)
                 }
             }
-            appendMetric("席别", d?.seatClass)
+            if pairs.count < 2 {
+                appendMetric("席别", d?.seatClass)
+            }
         case "flight":
             rFrom = combineAirport(d?.fromAirport, d?.fromTerminal)
             rTo = combineAirport(d?.toAirport, d?.toTerminal)
@@ -341,19 +344,22 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 appendMetric("行李转盘", d?.baggageCarousel)
                 appendMetric("到达航站楼", d?.toTerminal)
                 appendMetric("座位", d?.seat)
-            } else if itemPhase == "boarding_seat" {
+            } else if itemPhase == "in_flight" {
                 appendMetric("座位", d?.seat)
+                appendMetric("到达航站楼", d?.toTerminal)
+                appendMetric("行李转盘", d?.baggageCarousel)
+                appendMetric("预订号", d?.bookingRef)
+            } else if checkedIn || itemPhase == "boarding_seat" {
                 appendMetric("登机口", d?.boardingGate)
-                appendMetric("登机时间", d?.boardingTime)
-            } else if checkedIn || isNearBoarding {
-                appendMetric("登机口", d?.boardingGate)
-                appendMetric("登机时间", d?.boardingTime)
                 appendMetric("座位", d?.seat)
+                appendMetric("登机时间", d?.boardingTime)
+                appendMetric("预订号", d?.bookingRef)
             } else {
+                appendMetric("预订号", d?.bookingRef)
+                appendMetric("值机口", d?.checkinCounter)
                 appendMetric("座位", d?.seat)
-                appendMetric("值机", d?.checkinCounter)
+                appendMetric("值机截止", d?.checkinCutoffTime)
                 appendMetric("登机口", d?.boardingGate)
-                appendMetric("舱位", d?.cabinClass)
             }
         case "movie", "ticket", "coupon":
             if d?.subtype == "voucher" || item.kind == "coupon" {

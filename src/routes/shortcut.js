@@ -1145,6 +1145,16 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       let weeklyReview = null;
       if (latestReview?.summary_json) try { const p = JSON.parse(latestReview.summary_json); weeklyReview = { week_start: latestReview.week_start, week_end: latestReview.week_end, headline: p.headline || p.summary || '', completion_rate: p.tasks?.completionRate ?? p.habits?.completionRate ?? null }; } catch (_) {}
       const { deck: live_deck, lock_screen_summary } = buildLiveDeck(liveCards);
+      if (process.env.AERODATABOX_API_KEY && !isTestEnv()) {
+        const nowMs = Date.now();
+        for (const fc of liveCards) {
+          if (fc.kind !== 'flight') continue;
+          const evMs = fc.event_time ? Date.parse(fc.event_time) : NaN;
+          if (Number.isFinite(evMs) && evMs >= nowMs - 2 * 3600000 && evMs <= nowMs + 24 * 3600000) {
+            liveSvc.refreshFlightCard?.(fc.id).catch(() => {});
+          }
+        }
+      }
       res.json({ success: true, date, generated_at: new Date().toISOString(), tasks: tasks.map(t => ({ ...t, done: Number(t.done) === 1 || t.status === 'done' })), habits: habitsWithProgress, fitness, weekly_review: weeklyReview, live_cards: liveCards, live_deck, lock_screen_summary });
     } catch (err) { res.status(500).json({ success: false, error: err.message }); }
   });

@@ -75,6 +75,7 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
     src.depart_time = cleanHm(src.depart_time);
     src.arrive_time = cleanHm(src.arrive_time);
     if ('boarding_time' in src) src.boarding_time = cleanHm(src.boarding_time);
+    if ('checkin_cutoff_time' in src) src.checkin_cutoff_time = cleanHm(src.checkin_cutoff_time);
     const gate = cleanDetailToken(src.boarding_gate, 14).toUpperCase();
     src.boarding_gate = (gate && !CLOCK_TIME_RE.test(gate) && /^[A-Z0-9][A-Z0-9,\s-]{0,11}$/.test(gate)) ? gate : '';
     const counter = cleanDetailToken(src.checkin_counter, 16).toUpperCase();
@@ -107,6 +108,7 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
     src.to_station = cleanSt(src.to_station);
     if ('depart_time' in src) src.depart_time = cleanHm(src.depart_time);
     if ('arrive_time' in src) src.arrive_time = cleanHm(src.arrive_time);
+    if ('checkin_cutoff_time' in src) src.checkin_cutoff_time = cleanHm(src.checkin_cutoff_time);
     const gate = cleanDetailToken(src.check_in_gate, 14).toUpperCase();
     src.check_in_gate = (gate && !CLOCK_TIME_RE.test(gate) && /^[A-Z0-9][A-Z0-9,\s-]{0,11}$/.test(gate)) ? gate : '';
     const seat = cleanDetailToken(src.seat, 14);
@@ -1285,6 +1287,8 @@ function parseTrainText(text, options = {}) {
   const floorGate = text.match(/检票口[：:\s]*([一二三四五六\d]层(?:候车室|候车厅|候车区)?)\s*([A-Z]?\d{1,3}[A-Z]?)号(?:检票)?口/i);
   const gateMatch = text.match(/检票口(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9-]+(?:\s*,\s*[A-Za-z0-9-]+)?)/)
     || text.match(/([A-Za-z]?\d{1,2}[A-Za-z]?)检票口/);
+  const trainCutoffM = text.match(/(?:停止检票|检票截止|停检时间)(?:[：:\s为是]*|\s*\n+\s*)([01]?\d|2[0-3]):([0-5]\d)/i);
+  const checkinCutoffTime = trainCutoffM ? `${trainCutoffM[1].padStart(2, '0')}:${trainCutoffM[2]}` : '';
   let checkInGate = floorGate ? floorGate[2] : gateMatch ? cleanDetailToken(gateMatch[1].replace(/\s+/g, '').toUpperCase(), 14) : '';
   if (checkInGate && (/^20\d{2}-/.test(checkInGate) || /^12306$/i.test(checkInGate) || (trainNo && checkInGate === trainNo.toUpperCase()))) {
     checkInGate = '';
@@ -1412,6 +1416,7 @@ function parseTrainText(text, options = {}) {
       booking_ref: bookingRef,
       passenger,
       ticket_status: ticketStatus,
+      ...(checkinCutoffTime ? { checkin_cutoff_time: checkinCutoffTime } : {}),
       platform,
       ...(ticketPrice ? { ticket_price: ticketPrice } : {}),
       ...(discountLabel ? { discount_label: discountLabel } : {})
@@ -1862,6 +1867,8 @@ function parseFlightText(text, options = {}) {
 
   const boardTimeM = cleanedFullText.match(/(?:登机时间|预计登机|开始登机|Boarding(?:\s*Time)?)(?:[：:\s]*|\s*\n+\s*)([01]?\d|2[0-3]):([0-5]\d)/i);
   const boardingTime = boardTimeM ? `${boardTimeM[1].padStart(2, '0')}:${boardTimeM[2]}` : '';
+  const flightCutoffM = cleanedFullText.match(/(?:停止值机|值机截止|截载时间|停办值机|截止办理)(?:[：:\s为是]*|\s*\n+\s*)([01]?\d|2[0-3]):([0-5]\d)/i);
+  const checkinCutoffTime = flightCutoffM ? `${flightCutoffM[1].padStart(2, '0')}:${flightCutoffM[2]}` : '';
 
   const gateMatch = cleanedFullText.replace(/登机口(?:已)?(?:变更|调整|更改)(?:为|到|至)/g,'登机口 ').match(/(?:登机口|Boarding\s*Gate|Gate)(?:[：:\s为是]*|\s*\n+\s*)([A-Za-z0-9]+)/i);
   const boardingGate = cleanDetailToken(gateMatch ? gateMatch[1].toUpperCase() : '');
@@ -1902,6 +1909,7 @@ function parseFlightText(text, options = {}) {
     depart_time: departTime,
     arrive_time: arriveTime,
     boarding_time: boardingTime,
+    ...(checkinCutoffTime ? { checkin_cutoff_time: checkinCutoffTime } : {}),
     duration,
     boarding_gate: boardingGate,
     checkin_counter: checkinCounter,
@@ -2577,8 +2585,8 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   const systemPrompt = `你是手机生活通知、截图OCR文本与订单卡片结构化专家。把输入的文字归类为以下 6 种之一，并返回严格纯 JSON（不要 markdown）：
 - parcel（快递）：pickup_code（取件码）、station_name（驿站全称，绝不填“取件通知”）、pickup_status（待取件/已入柜/滞留等）、cabinet_info（仅填柜号/货架/格口，绝不把取件码填进 cabinet_info）、location（具体地点/楼栋）、courier（快递公司）、package_count（包裹数量整数或null）、platform
 - food（餐饮取餐）：pickup_code、food_status("preparing"|"near"|"ready")、status_text（如已出餐/制作中）、estimated_pickup_time（HH:MM或""）、brand、store_name（具体分店名，绝不填“自提门店/取餐门店”）、items、item_count（整数或null）、pickup_spot（自取台/外卖柜）、order_no、code_type("code"|"qrcode")
-- train（高铁火车）：train_no、event_date（YYYY-MM-DD）、event_date_label、from_station、to_station、depart_time（HH:MM）、arrive_time（HH:MM）、duration、check_in_gate（检票口）、waiting_room（候车室）、platform_track（站台/上车点）、carriage（如05车）、seat（如08F）、seat_class（如二等座）、booking_ref、passenger、ticket_status、platform
-- flight（航班）：flight_no（区分字母O与数字0）、airline、event_date、event_date_label、from_airport、from_terminal、to_airport、to_terminal、depart_time、arrive_time、duration、boarding_time（HH:MM 登机时间）、boarding_gate（登机口）、checkin_counter（值机柜台）、baggage_carousel（行李转盘）、seat、cabin_class、booking_ref（预订号/PNR）、passenger、ticket_status、platform
+- train（高铁火车）：train_no、event_date（YYYY-MM-DD）、event_date_label、from_station、to_station、depart_time（HH:MM）、arrive_time（HH:MM）、duration、check_in_gate（检票口）、waiting_room（候车室）、platform_track（站台/上车点）、carriage（如05车）、seat（如08F）、seat_class（如二等座）、checkin_cutoff_time（HH:MM 停止检票时间）、booking_ref、passenger、ticket_status、platform
+- flight（航班）：flight_no（区分字母O与数字0）、airline、event_date、event_date_label、from_airport、from_terminal、to_airport、to_terminal、depart_time、arrive_time、duration、boarding_time（HH:MM 登机时间）、checkin_cutoff_time（HH:MM 值机截止时间）、boarding_gate（登机口）、checkin_counter（值机柜台）、baggage_carousel（行李转盘）、seat、cabin_class、booking_ref（预订号/PNR）、passenger、ticket_status、platform
 - ticket（电影演出与团购券）：subtype("show"|"voucher")；show含 event_name（支持无《》片名）、venue、hall、seat、pickup_code、event_date、start_time、end_time、entry_status、ticket_count、platform；voucher含 event_name、venue、pickup_code、valid_until（YYYY-MM-DD或""）、voucher_status、usage_rules、remaining_count、platform（严禁把状态栏时间/营业时间填成开场时间）
 - medicine（用药）：medicine_name、dosage、timing_note、schedule_time（严禁把状态栏时间填成服药时间）
 
@@ -2773,7 +2781,7 @@ function isMeaningfulField(val) {
 const AI_OVERRIDE_FIELDS = new Set([
   'from_airport', 'to_airport', 'from_terminal', 'to_terminal',
   'from_station', 'to_station', 'depart_time', 'arrive_time', 'duration',
-  'boarding_gate', 'checkin_counter', 'boarding_time', 'baggage_carousel',
+  'boarding_gate', 'checkin_counter', 'boarding_time', 'checkin_cutoff_time', 'baggage_carousel',
   'check_in_gate', 'platform_track', 'waiting_room', 'carriage',
   'seat', 'seat_class', 'cabin_class', 'booking_ref', 'passenger',
   'event_name', 'venue', 'hall', 'valid_until', 'pickup_code',

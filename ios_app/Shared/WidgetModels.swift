@@ -267,6 +267,7 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let boardingTime: String?
     let boardingGate: String?
     let checkinCounter: String?
+    let checkinCutoffTime: String?
     let baggageCarousel: String?
     let cabinClass: String?
     let bookingRef: String?
@@ -329,6 +330,7 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
         case boardingTime = "boarding_time"
         case boardingGate = "boarding_gate"
         case checkinCounter = "checkin_counter"
+        case checkinCutoffTime = "checkin_cutoff_time"
         case baggageCarousel = "baggage_carousel"
         case cabinClass = "cabin_class"
         case bookingRef = "booking_ref"

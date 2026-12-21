@@ -2243,3 +2243,72 @@ test('Regression: cross-year Jan 2 train OCR with detached order timestamp, 01.0
     await new Promise(resolve => testDb.close(resolve));
   }
 });
+
+test('Flight/train cutoff calculation (50m intl, 40m domestic, 5m rail) and AeroDataBox live flight refresh preserve booking_ref/seat', async t => {
+  const db = new sqlite3.Database(':memory:');
+  initDb(db);
+  const svc = createLiveCardsService(db);
+  await svc.ready;
+  t.after(() => new Promise((resolve, reject) => db.close(err => (err ? reject(err) : resolve()))));
+
+  // 1) International flight: 09:30 -> 08:40 estimated cutoff
+  const intl = await svc.ingestInput({
+    text: '2030-01-04 吉祥航空 HO1601 已出票\n09:30 15:10\n上海浦东T2 5小时40分 新加坡樟宜T4\n出行人 XUE/HAO 预订号 PHNYJX'
+  }, { no_ai: true });
+  assert.equal(intl.card.details.checkin_cutoff_time, '08:40');
+  assert.equal(intl.card.details.checkin_cutoff_estimated, true);
+
+  // 2) Domestic flight: 10:00 -> 09:20 estimated cutoff; explicit cutoff overrides estimation
+  const dom = await svc.ingestInput({
+    text: '2030-01-05 国航 CA1502 已出票\n10:00 12:15\n上海浦东T2 - 北京首都T3\n预订号 DOM123'
+  }, { no_ai: true });
+  assert.equal(dom.card.details.checkin_cutoff_time, '09:20');
+
+  const explicitFlight = await svc.ingestInput({
+    text: '2030-01-06 东航 MU5101\n10:00 12:15\n上海虹桥T2 - 北京首都T2\n值机截止 09:15\n预订号 EXP456'
+  }, { no_ai: true });
+  assert.equal(explicitFlight.card.details.checkin_cutoff_time, '09:15');
+  assert.equal(explicitFlight.card.details.checkin_cutoff_estimated, false);
+
+  // 3) Train: 13:29 -> 13:24 (5m before depart)
+  const tr = await svc.ingestInput({
+    text: '铁路12306\n2030-01-02 K5385\n盐城 13:29 → 上海虹桥 15:45\n08车 06A 二等座'
+  }, { no_ai: true });
+  assert.equal(tr.card.details.checkin_cutoff_time, '13:24');
+
+  // 4) refreshFlightCard merges live gate/counter/carousel/status while preserving booking_ref, seat, airports, and manual locks
+  await svc.ingestInput({ text: '吉祥航空 HO1601 座位号 40G' }, { no_ai: true });
+  await svc.updateCard(intl.card.id, { details: { boarding_gate: 'C18' } });
+  const liveRes = await svc.refreshFlightCard(intl.card.id, {
+    force: true,
+    apiKey: 'mock-key',
+    fetchFn: async () => ([
+      {
+        number: 'HO 1601',
+        status: 'Boarding',
+        departure: {
+          terminal: 'T2',
+          checkInDesk: 'D12-D18',
+          gate: 'D99',
+          scheduledTime: { local: '2030-01-04 09:30+08:00' },
+          revisedTime: { local: '2030-01-04 09:45+08:00' }
+        },
+        arrival: {
+          terminal: 'T4',
+          baggageBelt: 'B08',
+          scheduledTime: { local: '2030-01-04 15:10+08:00' }
+        }
+      }
+    ])
+  });
+  assert.equal(liveRes.refreshed, true);
+  assert.equal(liveRes.card.details.checkin_counter, 'D12-D18');
+  assert.equal(liveRes.card.details.boarding_gate, 'C18'); // manual lock preserved
+  assert.equal(liveRes.card.details.baggage_carousel, 'B08');
+  assert.equal(liveRes.card.details.ticket_status, '正在登机');
+  assert.equal(liveRes.card.details.depart_time, '09:45');
+  assert.equal(liveRes.card.details.booking_ref, 'PHNYJX');
+  assert.equal(liveRes.card.details.seat, '40G');
+  assert.equal(liveRes.card.details.from_airport, '上海浦东');
+  assert.equal(liveRes.card.details.to_airport, '新加坡樟宜');
+});
