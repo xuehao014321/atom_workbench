@@ -276,11 +276,15 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: #fbbf24;
+  max-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--lc-accent, #fbbf24);
 }
 
 .lc-island-trailing.urgent {
-  color: #ff7a5c;
+  color: #fb7185;
 }
 
 .lc-island-expanded-body {
@@ -301,12 +305,48 @@
 
 .lc-island-exp-code {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 24px;
+  font-size: 18px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  line-height: 1.1;
-  color: #ffffff;
+  line-height: 1.15;
+  color: var(--lc-accent, #ffffff);
+  background: color-mix(in srgb, var(--lc-accent, #38bdf8) 18%, transparent);
+  padding: 5px 10px;
+  border-radius: 10px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.lc-island-bundle-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lc-island-bundle-pill {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 4px 9px;
+  background: color-mix(in srgb, var(--lc-accent, #fbbf24) 18%, transparent);
+  color: var(--lc-accent, #fbbf24);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.lc-island-bundle-pill:hover {
+  border-color: var(--lc-accent, #fbbf24);
+}
+
+.lc-island-bundle-more {
+  border-radius: 8px;
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.10);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11.5px;
+  font-weight: 700;
 }
 
 .lc-island-exp-sub {
@@ -350,15 +390,15 @@
 
 .lc-lock-card {
   border-radius: 24px;
-  padding: 15px 16px;
-  background: #141720;
+  padding: 16px 18px;
+  background: rgba(14, 17, 25, 0.96);
   color: #f6f7fb;
   border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.55);
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 13px;
   animation: lcCardSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -393,15 +433,15 @@
 }
 
 .lc-kind-ico.parcel { background: rgba(251, 191, 36, 0.18); }
-.lc-kind-ico.food { background: rgba(255, 122, 92, 0.20); }
-.lc-kind-ico.queue { background: rgba(245, 158, 11, 0.20); }
+.lc-kind-ico.food { background: rgba(251, 146, 60, 0.20); }
 .lc-kind-ico.train { background: rgba(56, 189, 248, 0.20); }
 .lc-kind-ico.flight { background: rgba(96, 165, 250, 0.22); }
 .lc-kind-ico.ticket { background: rgba(167, 139, 250, 0.22); }
+.lc-kind-ico.voucher { background: rgba(45, 212, 191, 0.20); }
 .lc-kind-ico.medicine { background: rgba(52, 211, 153, 0.20); }
 
 .lc-lock-brand strong {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #ffffff;
   white-space: nowrap;
@@ -414,14 +454,85 @@
   font-weight: 700;
   padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.88);
+  background: color-mix(in srgb, var(--lc-accent, #ffffff) 18%, transparent);
+  color: var(--lc-accent, rgba(255, 255, 255, 0.92));
   white-space: nowrap;
 }
 
 .lc-lock-status.urgent {
-  background: rgba(255, 122, 92, 0.24);
-  color: #ff9c84;
+  background: rgba(251, 113, 133, 0.22);
+  color: #fb7185;
+}
+
+.lc-lock-voucher-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lc-lock-voucher-left {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-lock-voucher-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lc-lock-voucher-sub {
+  font-size: 11.5px;
+  color: rgba(246, 247, 251, 0.70);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.lc-lock-code-pill {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  padding: 7px 12px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--lc-accent, #38bdf8) 18%, transparent);
+  color: var(--lc-accent, #38bdf8);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.lc-lock-code-pill.urgent {
+  background: rgba(251, 113, 133, 0.20);
+  color: #fb7185;
+}
+
+.lc-lock-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.13);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lc-lock-back-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .lc-big-code-row {
@@ -655,56 +766,106 @@
   text-overflow: ellipsis;
 }
 
-/* Parcel multi-item list on lock screen */
-.lc-parcel-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* Parcel multi-item 2x2 breathing grid on lock screen */
+.lc-parcel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
 }
 
-.lc-parcel-row {
+.lc-parcel-cell {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 9px 11px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.lc-parcel-left {
-  min-width: 0;
-  flex: 1;
-}
-
-.lc-parcel-top {
-  display: flex;
-  align-items: baseline;
   gap: 8px;
-  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  min-width: 0;
+  transition: background 0.15s ease;
 }
 
-.lc-parcel-code {
+.lc-parcel-cell:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.lc-parcel-cell-main {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  cursor: pointer;
+}
+
+.lc-parcel-cell-code-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lc-parcel-cell-code {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 17px;
+  font-size: 13.5px;
   font-weight: 800;
   color: #fbbf24;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.lc-parcel-station {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.lc-parcel-sub {
-  margin-top: 2px;
+.lc-parcel-cell-chev {
   font-size: 11px;
-  color: rgba(246, 247, 251, 0.68);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  color: rgba(255, 255, 255, 0.44);
+  flex-shrink: 0;
+}
+
+.lc-parcel-cell-station {
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lc-parcel-cell-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lc-parcel-cell-more {
+  justify-content: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.lc-parcel-cell-more strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.90);
+}
+
+.lc-parcel-cell-more span {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.58);
 }
 
 .lc-lock-foot {
@@ -1116,7 +1277,7 @@
   }
   .lc-item-card,
   .lc-list-row,
-  .lc-parcel-row {
+  .lc-parcel-cell {
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;

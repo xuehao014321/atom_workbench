@@ -28,10 +28,8 @@ test('S06 drink and wait',()=>{
   const d=parse(samples.S06).details;
   assert.equal(d.items,'小白梨拿铁'); assert.equal(d.wait_minutes,13); assert.equal(d.item_count,1);
 });
-test('S10 relative call numbers are not a terminal status',()=>{
-  const d=parse(samples.S10).details;
-  assert.equal(d.queue_no,'18'); assert.equal(d.current_calling_no,'19');
-  assert.ok(!['calling','passed'].includes(d.queue_status));
+test('S10 retired queue text does not create queue card',()=>{
+  assert.equal(parse(samples.S10),null);
 });
 test('S13/S14 rail labels',()=>{
   const a=parse(samples.S13).details,b=parse(samples.S14).details;
@@ -55,7 +53,7 @@ test('S27 code and expiry',()=>{
 test('priority does not assert readiness',()=>{
   const a=parse('瑞幸咖啡\n取餐号 123\n前方还有2杯');
   assert.notEqual(computeCardPriority(a).state_label,'请取餐');
-  assert.notEqual(computeCardPriority(parse('餐厅排队\n星光餐厅\n我的排队号 A12\n前方还有0桌')).state_label,'请就餐');
+  assert.equal(parse('餐厅排队\n星光餐厅\n我的排队号 A12\n前方还有0桌'),null);
 });
 
 process.env.ATOM_DB_PATH=':memory:';

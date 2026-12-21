@@ -10,6 +10,8 @@ const finance = require('../src/services/finance-store');
 const { db } = require('../src/config/db');
 const shortcutModule = require('../src/routes/shortcut');
 const { parseBillText, parseBillTextSmart, parseBillImage, callDeepSeekBill } = require('../src/services/finance-parser');
+const { parseLiveCardText, hasPaymentEvidence } = require('../src/services/live-cards-parser');
+const { parseSupplementalFragment } = require('../src/services/live-card-fusion');
 
 let server, origin;
 let visionMock = async () => null;
@@ -322,4 +324,126 @@ test('11. ?async=1 with clean local OCR text resolves synchronously with instant
   assert.equal(data.record.category, '吃饭');
   assert.equal(typeof data.elapsed_ms, 'number');
   assert.ok(wallMs < 100, `Expected <100ms fast path, got ${wallMs}ms`);
+});
+
+test('12. Glued discount OCR regression suite (16 cases: ¥488.8折->48, no false positives on ¥488.80, same-line actual pay, points/mileage, seat/gate, Vision post-check)', async () => {
+  // #1 铁路12306 ¥488.8折 -> 48
+  const c1 = parseBillText('铁路12306 支付成功\nG1234\n¥488.8折\n二等座', { source: 'ocr' });
+  assert.equal(c1.amount, '48');
+  assert.equal(c1.currency, 'CNY');
+
+  // #2 实付¥488.8折 -> 48
+  const c2 = parseBillText('实付¥488.8折', { source: 'ocr' });
+  assert.equal(c2.amount, '48');
+  assert.equal(c2.currency, 'CNY');
+
+  // #3 实付488.8折 (无 ¥) -> 48
+  const c3 = parseBillText('实付488.8折', { source: 'ocr' });
+  assert.equal(c3.amount, '48');
+
+  // #4 ¥48 8.8折 & ¥48\n8.8折 -> 48, confirmed
+  const c4a = parseBillText('支付成功\n铁路12306\n¥48 8.8折\n2026-12-20', { source: 'ocr' });
+  const c4b = parseBillText('支付成功\n铁路12306\n¥48\n8.8折\n2026-12-20', { source: 'ocr' });
+  assert.equal(c4a.amount, '48');
+  assert.equal(c4a.status, 'confirmed');
+  assert.equal(c4b.amount, '48');
+  assert.equal(c4b.status, 'confirmed');
+
+  // #5 8.8折 实付¥48.00 / 高铁8.8折\n¥48 -> never poisoned by preceding 折
+  const c5a = parseBillText('8.8折 实付¥48.00', { source: 'ocr' });
+  const c5b = parseBillText('高铁8.8折\n¥48', { source: 'ocr' });
+  assert.equal(c5a.amount, '48.00');
+  assert.equal(c5b.amount, '48');
+
+  // #6 ¥488.80 / ¥488.8 / ¥488.8元 -> zero false split on normal prices
+  const c6a = parseBillText('支付成功\n铁路12306\n¥488.80\n2026-12-20', { source: 'ocr' });
+  const c6b = parseBillText('支付成功\n铁路12306\n¥488.8\n2026-12-20', { source: 'ocr' });
+  const c6c = parseBillText('支付成功\n铁路12306\n¥488.8元\n2026-12-20', { source: 'ocr' });
+  assert.equal(c6a.amount, '488.80');
+  assert.equal(c6a.status, 'confirmed');
+  assert.equal(c6b.amount, '488.8');
+  assert.equal(c6b.status, 'confirmed');
+  assert.equal(c6c.amount, '488.8');
+  assert.equal(c6c.status, 'confirmed');
+
+  // #7 ¥488.80 8.8折 -> normal price with space before discount stays 488.80
+  const c7 = parseBillText('支付成功\n铁路12306\n¥488.80 8.8折\n2026-12-20', { source: 'ocr' });
+  assert.equal(c7.amount, '488.80');
+
+  // #8 ¥1289.5折 -> 128
+  const c8 = parseBillText('支付成功\n¥1289.5折', { source: 'ocr' });
+  assert.equal(c8.amount, '128');
+
+  // #9 ¥488折 / ¥48.58折 -> split + ambiguous warning (needs_review)
+  const c9a = parseBillText('支付成功\n铁路12306\n¥488折\n2026-12-20', { source: 'ocr' });
+  const c9b = parseBillText('支付成功\n铁路12306\n¥48.58折\n2026-12-20', { source: 'ocr' });
+  assert.equal(c9a.amount, '48');
+  assert.equal(c9a.status, 'needs_review');
+  assert.equal(c9b.amount, '48.5');
+  assert.equal(c9b.status, 'needs_review');
+
+  // #10 享8.8折 / 实付¥8.8折 / 已优惠8.8折 -> amount null & hasPaymentEvidence false
+  const c10a = parseBillText('享8.8折', { source: 'ocr' });
+  const c10b = parseBillText('实付¥8.8折', { source: 'ocr' });
+  const c10c = parseBillText('已优惠8.8折', { source: 'ocr' });
+  assert.equal(c10a.amount, null);
+  assert.equal(c10b.amount, null);
+  assert.equal(c10c.amount, null);
+  assert.equal(hasPaymentEvidence('享8.8折'), false);
+  assert.equal(hasPaymentEvidence('实付¥8.8折'), false);
+  assert.equal(hasPaymentEvidence('已优惠8.8折'), false);
+
+  // #11 已优惠¥5.00 实付¥48.00 / 立减¥5 支付¥48 -> same-line actual pay not killed by prefix discount
+  const c11a = parseBillText('已优惠¥5.00 实付¥48.00', { source: 'ocr' });
+  const c11b = parseBillText('立减¥5 支付¥48', { source: 'ocr' });
+  assert.equal(c11a.amount, '48.00');
+  assert.equal(c11b.amount, '48');
+
+  // #12 满100减20元 实付¥80.00 / 立省¥6.5 实付¥48
+  const c12a = parseBillText('满100减20元 实付¥80.00', { source: 'ocr' });
+  const c12b = parseBillText('立省¥6.5 实付¥48', { source: 'ocr' });
+  assert.equal(c12a.amount, '80.00');
+  assert.equal(c12b.amount, '48');
+
+  // #13 消费1200积分 / 实付500里程 / ¥4850积分 -> points/mileage excluded
+  const c13a = parseBillText('消费1200积分', { source: 'ocr' });
+  const c13b = parseBillText('实付500里程', { source: 'ocr' });
+  const c13c = parseBillText('¥4850积分', { source: 'ocr' });
+  assert.equal(c13a.amount, null);
+  assert.equal(c13b.amount, null);
+  assert.equal(c13c.amount, null);
+
+  // #14 G1234 05车\n48元\n12A检票口 -> carriage 05车, seat '', never swallow 48 or 12A
+  const trainOcr = '铁路12306\nG1234\n2026-12-20\n上海虹桥 08:30 → 南京南 09:42\n05车\n48元\n12A检票口';
+  const trainCard = parseLiveCardText(trainOcr);
+  assert.ok(trainCard);
+  assert.equal(trainCard.details.carriage, '05车');
+  assert.equal(trainCard.details.seat, '');
+  const trainFrag = parseSupplementalFragment('G1234 05车\n48元\n12A检票口');
+  assert.ok(trainFrag);
+  assert.equal(trainFrag.details.carriage, '05车');
+  assert.equal(trainFrag.details.seat, '');
+
+  // #15 parseBillImage VLM returns amount: 488.8 with raw_text '¥488.8折' -> post-check splits to 48.00 + needs_review
+  const c15 = await parseBillImage('data:image/png;base64,iVBORw0KGgo=', {
+    source: 'ocr',
+    requestAI: async () => ({
+      page_type: 'bill',
+      is_transaction: true,
+      flow: 'expense',
+      amount: 488.8,
+      currency: 'CNY',
+      merchant: '铁路12306',
+      date: '2026-12-20',
+      raw_text: '铁路12306 支付成功\nG1234\n¥488.8折'
+    })
+  });
+  assert.equal(c15.amount, '48.00');
+  assert.equal(c15.status, 'needs_review');
+
+  // #16 支付成功\n296\n取茶码 / 已支付 取茶码 296 -> amount null
+  const c16a = parseBillText('支付成功\n296\n取茶码', { source: 'ocr' });
+  const c16b = parseBillText('已支付 取茶码 296', { source: 'ocr' });
+  assert.equal(c16a.amount, null);
+  assert.equal(c16b.amount, null);
 });

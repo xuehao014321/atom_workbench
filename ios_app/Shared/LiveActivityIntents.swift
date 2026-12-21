@@ -44,24 +44,33 @@ struct CompleteLiveCardIntent: LiveActivityIntent {
     }
 }
 
-struct RefreshLiveQueueIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "刷新排队进度"
-    static var description = IntentDescription("从日常集后端拉取最新排队与状态")
+struct FocusParcelIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "查看单件快递详情"
+    static var description = IntentDescription("从多件快递网格点击进入单件大码视图")
 
-    @Parameter(title: "卡片ID")
-    var cardId: String
+    @Parameter(title: "包裹ID")
+    var parcelId: String
 
     init() {
-        self.cardId = ""
+        self.parcelId = ""
     }
 
-    init(cardId: String) {
-        self.cardId = cardId
+    init(parcelId: String) {
+        self.parcelId = parcelId
     }
 
     func perform() async throws -> some IntentResult {
-        await LiveActivityManager.refreshQueueCard(cardId: cardId)
-        WidgetCenter.shared.reloadAllTimelines()
+        await LiveActivityManager.focusParcel(id: parcelId)
+        return .result()
+    }
+}
+
+struct UnfocusParcelIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "返回全部快递"
+    static var description = IntentDescription("从单件快递放大视图返回多件聚合网格")
+
+    func perform() async throws -> some IntentResult {
+        await LiveActivityManager.focusParcel(id: nil)
         return .result()
     }
 }

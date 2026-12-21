@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atom-v124';
+const CACHE_NAME = 'atom-v126';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

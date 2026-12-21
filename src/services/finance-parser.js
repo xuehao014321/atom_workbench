@@ -155,6 +155,21 @@ function deconstructTransaction({ merchant = '', product_desc = '', note = '', f
   return { merchant: cleanMerchant || rawM || '', product_desc: cleanProduct, note: cleanNote, category: category || '未分类', channel_tag: channelTag };
 }
 
+function splitGluedDiscountToken(numStr) {
+  const s = String(numStr || '').replace(/,/g, '').trim();
+  if (!s) return { amount: null, discount: '', ambiguous: false };
+  if (/^[1-9](?:\.\d)?$/.test(s)) return { amount: null, discount: `${s}折`, ambiguous: false };
+  const dec = s.match(/^(\d+)([1-9]\.\d)$/);
+  if (dec && Number(dec[1]) > 0) {
+    return { amount: dec[1], discount: `${dec[2]}折`, ambiguous: Number(dec[1]) < 10 };
+  }
+  const intD = s.match(/^(\d+(?:\.\d)?)([1-9])$/);
+  if (intD && Number(intD[1]) > 0) {
+    return { amount: intD[1], discount: `${intD[2]}折`, ambiguous: true };
+  }
+  return { amount: null, discount: `${s}折`, ambiguous: true };
+}
+
 function parseBillText(rawText, options = {}) {
   const text = String(rawText || '').normalize('NFKC').trim().slice(0, 20000), warnings = [];
   const instRules = [[/\bDBS\b|\bPOSB\b/i, 'DBS/POSB'], [/\bOCBC\b/i, 'OCBC'], [/\bUOB\b/i, 'UOB'], [/touch\s*'?n\s*go|\bTNG\b/i, 'TNG'], [/支付宝|alipay/i, '支付宝'], [/微信支付|财付通|wechat\s*pay/i, '微信支付']];
@@ -172,46 +187,76 @@ function parseBillText(rawText, options = {}) {
   let flow = isRefund ? 'refund' : (hasNeg || isExplicitExp) ? 'expense' : (hasPos || /\b(?:credited|received|salary|payroll)\b|收到|收款|工资|入账|转入/i.test(flowText)) ? 'income' : 'expense';
   if (flow !== 'refund' && /top[ -]?up|reload|cash withdrawal|还款|充值|提现|取现|own accounts?|本人账户/i.test(flowText)) { flow = 'transfer'; warnings.push('请确认转出和转入账户'); }
 
+  const amountScanText = text
+    .replace(/((?:[¥￥]|CNY|RMB)\s*)(\d+\.\d)([1-9]\.\d)折/gi, '$1$2 $3折')
+    .replace(/满\s*\d+(?:\.\d+)?\s*(?:元)?\s*减\s*\d+(?:\.\d+)?\s*(?:元)?/g, ' ');
   const amounts = [], re = /(?:(SGD|S\$|MYR|RM|CNY|RMB|USD|US\$|HKD|HK\$|AUD|EUR|GBP|JPY|人民币|新加坡元|新币|马币|[¥￥$])\s*[-−+]?\s*([\d,]+(?:\.\d{1,2})?)(?![\d.])|(?<![\d.])[-−+]?\s*([\d,]+(?:\.\d{1,2})?)\s*(SGD|MYR|CNY|RMB|USD|HKD|AUD|EUR|GBP|JPY|元|新币|马币))/gi;
-  const badAmtRe = /balance|available|limit|余额|可用额度|积分|已优惠|优惠|立减|满减|抵扣|减免|原价|省了|返现|红包抵扣|积分抵扣|discount|saved|coupon|voucher|取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|排号|排队号|核销码|取票码|券码|预订号|预定号|单号|桌号|前方|前面|还有|共\s*\d+\s*杯/i;
+  const badAmtRe = /balance|available|limit|余额|可用额度|积分|里程|淘金币|京豆|成长值|已优惠|优惠|立减|满减|抵扣|减免|原价|省了|已省|立省|共省|补贴|津贴|划线价|票面价|总价|返现|红包抵扣|积分抵扣|discount|saved|coupon|voucher|取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|排号|排队号|核销码|取票码|券码|预订号|预定号|单号|桌号|前方|前面|还有|共\s*\d+\s*杯/i;
   const isZeroPay = /(?:(?:实付|实付款|实际支付|合计实付|实付金额|支付金额|已支付|付款金额|应付金额|需付)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*0+(?:\.0{1,2})?(?=\s|$|元|块|[^\d.])|(?:团购抵扣|券抵扣|优惠券抵扣|免单|0元购|全额抵扣|积分全额抵扣)[\s\S]{0,24}(?:[¥￥]\s*0+(?:\.0{1,2})?|0+(?:\.0{1,2})?\s*元))/i.test(text)
-    && !/(?:实付|实付款|实际支付|已支付|支付金额|扣款金额|已扣款)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*(?!0+(?:\.0{1,2})?(?:\s|$|元|块|[^\d.]))\d+(?:,\d{3})*(?:\.\d{1,2})?/i.test(text);
-  const sanitizedForBareAmt = text
-    .replace(/(?:^|\n)\s*[A-Za-z]?\d{2,6}(?:-\d{1,3})?\s*\n+\s*(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|排号|排队号|等位号|核销码|取票码|券码|预订号|预定号)\b[^\n]*/g, '\n')
-    .replace(/[^\n]*(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|排号|排队号|等位号|核销码|取票码|券码|预订号|预定号|航班号|车次|检票口|登机口|桌号|座位)[^\n]*/gi, '');
+    && !/(?:实付|实付款|实际支付|已支付|支付金额|扣款金额|已扣款)[：:\s]*(?:[¥￥]|CNY|RMB|RM|MYR|SGD|S\$|\$)?\s*(?!0+(?:\.0{1,2})?(?:\s|$|元|块|[^\d.]))\d+(?:,\d{3})*(?:\.\d{1,2})?(?![\d.折%积分里程])/i.test(text);
+  const sanitizedForBareAmt = amountScanText
+    .replace(/(?:^|\n)\s*[A-Za-z]?\d{2,6}(?:-\d{1,3})?\s*\n+\s*(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|排号|排队号|等位号|核销码|取票码|券码|预订号|预定号)(?=\s|$|[：:，,。])[^\n]*/g, '\n')
+    .replace(/[^\n]*(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|排号|排队号|等位号|核销码|取票码|券码|预订号|预定号|航班号|车次|检票口|登机口|桌号|座位|车厢|站台|候车室|货架|格口|号厅|12306|电子客票)[^\n]*/gi, '');
   const fallbackOcrCur = currencyCode(options.currency) || (['ocr', 'shortcut'].includes(options.source) && /[\u4e00-\u9fa5]/.test(text) && !/(?:SGD|MYR|USD|EUR|GBP|AUD|JPY|RM|S\$)\b/i.test(text) ? 'CNY' : null);
   const pushAmount = (rawAmt, cur, score) => {
     if (!rawAmt) return;
     amounts.push({ amount: String(rawAmt).replace(/,/g, ''), currency: cur || null, score });
   };
-  for (const m of text.matchAll(re)) {
-    const prefix = text.slice(Math.max(0, m.index - 45), m.index), token = m[1] || m[4], literal = m[2] || m[3];
+  for (const m of amountScanText.matchAll(re)) {
+    const prefix = amountScanText.slice(Math.max(0, m.index - 45), m.index), token = m[1] || m[4];
+    let literal = m[2] || m[3];
+    const suffix = !m[4] ? amountScanText.slice(m.index + m[0].length, m.index + m[0].length + 6) : '';
+    if (suffix && /^折/.test(suffix)) {
+      const split = splitGluedDiscountToken(literal);
+      if (!split.amount) continue;
+      literal = split.amount;
+      if (split.ambiguous && !warnings.includes('检测到金额与折扣粘连，请核对实付')) warnings.push('检测到金额与折扣粘连，请核对实付');
+    } else if (suffix && /^(?:%|积分|里程|公里|km|期|倍|张|件|人|天|小时|分钟)/i.test(suffix)) {
+      continue;
+    }
     if (literal.includes(',') && !/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(literal) && !warnings.includes('金额数字分组不明确，请核对')) warnings.push('金额数字分组不明确，请核对');
-    let score = badAmtRe.test(prefix.slice(-28)) ? -20 : 0;
-    if (/paid|spent|purchase|debited|credited|received|refund|amount|消费|扣款|支付|收款|退款|实付|金额/i.test(prefix.slice(-35))) score += 5;
+    const recentPrefix = prefix.slice(-28);
+    const sepMatch = recentPrefix.match(/.*(?:[\n，,;；]|(?:\d+(?:\.\d{1,2})?\s*(?:元|块|折)?)\s+)(.*)$/);
+    const clausePrefix = sepMatch ? sepMatch[1] : recentPrefix;
+    const isImmediateActualPay = /(?:实付|实付款|实际支付|合计实付|实付金额|支付金额|已支付|已付款|付款成功|支付成功|扣款成功|已扣款|交易金额|paid|total\s*paid)\s*[:：·]?\s*$/i.test(prefix.slice(-20))
+      || /(?:^|[\s，,;；])(?:支付|付款|扣款)\s*[:：·]?\s*$/i.test(prefix.slice(-20));
+    let score = isImmediateActualPay ? 5 : (badAmtRe.test(clausePrefix) ? -20 : 0);
+    if (!isImmediateActualPay && /paid|spent|purchase|debited|credited|received|refund|amount|消费|扣款|支付|收款|退款|实付|金额/i.test(clausePrefix)) score += 5;
     pushAmount(literal, currencyCode(token) || currencyCode(options.currency) || (token === '$' ? dollarCurrency(text) : null), score);
   }
-  for (const m of text.matchAll(/(?:^|\n)\s*([¥￥]|RM|S\$|SGD|MYR|CNY|USD)\s*\n+\s*[-−+]?\s*(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?=\n|$)/gi)) {
-    const prefix = text.slice(Math.max(0, m.index - 45), m.index);
+  for (const m of amountScanText.matchAll(/(?:^|\n)\s*([¥￥]|RM|S\$|SGD|MYR|CNY|USD)\s*\n+\s*[-−+]?\s*(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?=\n|$)/gi)) {
+    const prefix = amountScanText.slice(Math.max(0, m.index - 45), m.index);
     if (!badAmtRe.test(prefix.slice(-28))) pushAmount(m[2], currencyCode(m[1]) || fallbackOcrCur, 6);
   }
-  for (const m of text.matchAll(/(?:^|\n)\s*([-−+])\s*(\d{1,9}(?:,\d{3})*\.\d{2})\s*(?=\n|$)/g)) {
-    const prefix = text.slice(Math.max(0, m.index - 45), m.index);
+  for (const m of amountScanText.matchAll(/(?:^|\n)\s*([-−+])\s*(\d{1,9}(?:,\d{3})*\.\d{2})\s*(?=\n|$)/g)) {
+    const prefix = amountScanText.slice(Math.max(0, m.index - 45), m.index);
     if (!badAmtRe.test(prefix.slice(-28))) pushAmount(m[2], fallbackOcrCur, 6);
   }
-  for (const m of text.matchAll(/(?:支付成功|付款成功|已支付|实付金额|支付金额|交易金额)\s*\n+\s*[-−+]?\s*(?:[¥￥]\s*)?(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?=\n|$)/gi)) {
-    const prefix = text.slice(Math.max(0, m.index - 45), m.index);
+  for (const m of sanitizedForBareAmt.matchAll(/(?:支付成功|付款成功|已支付|实付金额|支付金额|交易金额)\s*\n+\s*[-−+]?\s*(?:[¥￥]\s*)?(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?=\n|$)/gi)) {
+    const prefix = sanitizedForBareAmt.slice(Math.max(0, m.index - 45), m.index);
     if (!badAmtRe.test(prefix.slice(-28))) pushAmount(m[1], fallbackOcrCur, 6);
   }
-  const hasLiveCardCodeContext = /(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|出库码|排号|排队号|等位号|核销码|取票码|券码|登机口|检票口|航班号|预订号)/i.test(text);
+  const hasLiveCardCodeContext = /(?:取茶码|取餐码|取杯码|取餐号|取茶号|取件码|提货码|取货码|出库码|排号|排队号|等位号|核销码|取票码|券码|登机口|检票口|航班号|预订号|车厢|站台|候车室|货架|格口|号厅)/i.test(text);
   const hasSettlementVerb = /(?:支付成功|付款成功|已支付|实付|实付款|扣款成功|已扣款|交易成功|Paid)/i.test(text);
   if (!amounts.length) {
     const labeled = sanitizedForBareAmt.match(/(?:交易金额|支付金额|实付金额|退款金额|实付|消费|扣款|付款|退款|amount|paid|spent|debited|refunded)[ \t]*[:：·]?[ \t]*[-−+]?[ \t]*(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?![\d./-])/i);
-    const bareDecimalOrSigned = (!hasLiveCardCodeContext || hasSettlementVerb)
-      ? sanitizedForBareAmt.match(/(?:^|\n)\s*(?:([-−+])\s*(\d{1,7}(?:,\d{3})*(?:\.\d{1,2})?)|(\d{1,7}(?:,\d{3})*\.\d{2}))\s*(?=\n|$)/)
-      : null;
-    if (labeled) pushAmount(labeled[1], currencyCode(options.currency), 0);
-    else if (bareDecimalOrSigned) pushAmount(bareDecimalOrSigned[2] || bareDecimalOrSigned[3], currencyCode(options.currency), 0);
+    if (labeled) {
+      const labeledSuffix = sanitizedForBareAmt.slice(labeled.index + labeled[0].length, labeled.index + labeled[0].length + 6);
+      if (/^折/.test(labeledSuffix)) {
+        const split = splitGluedDiscountToken(labeled[1]);
+        if (split.amount) {
+          pushAmount(split.amount, currencyCode(options.currency), 0);
+          if (split.ambiguous && !warnings.includes('检测到金额与折扣粘连，请核对实付')) warnings.push('检测到金额与折扣粘连，请核对实付');
+        }
+      } else if (!/^(?:%|积分|里程|公里|km|期|倍)/i.test(labeledSuffix)) {
+        pushAmount(labeled[1], currencyCode(options.currency), 0);
+      }
+    } else {
+      const bareDecimalOrSigned = (!hasLiveCardCodeContext || hasSettlementVerb)
+        ? sanitizedForBareAmt.match(/(?:^|\n)\s*(?:([-−+])\s*(\d{1,7}(?:,\d{3})*(?:\.\d{1,2})?)|(\d{1,7}(?:,\d{3})*\.\d{2}))\s*(?=\n|$)/)
+        : null;
+      if (bareDecimalOrSigned) pushAmount(bareDecimalOrSigned[2] || bareDecimalOrSigned[3], currencyCode(options.currency), 0);
+    }
   }
   const dedupMap = new Map();
   for (const a of amounts) {
@@ -495,7 +540,8 @@ async function parseBillImage(imageBase64, options = {}) {
 1. 若页面是纯取餐码/取茶码/快递取件码/排队等位/机票/高铁/团购核销券且没有明确的实付支付成功记录，或实付0元/全额抵扣：page_type="live_card", is_transaction=false, amount=null！绝不可把取茶码/取餐码/排号/商品标价填进 amount！
 2. 充分利用原图空间位置：左侧为出发地/出发时间，右侧为目的地/到达时间；大字号为我的排号/取餐码/核心车次；忽略截图顶部状态栏时间；不要把「过号请重新取号」提示语当成“请就餐/已过号”；不要把「自提门店」标签当成门店名。
 3. live_card.details 里没有的字段必须留空 "" 或 null，严禁填写“待公布”、“无”、“未知”，严禁把起飞时间（如 09:30）填进 seat/boarding_gate/checkin_counter！
-4. 只返回纯 JSON 对象。`;
+4. 若车票/账单价格旁有 8.8折、9.5折 等折扣角标，严禁把折扣数字拼进 amount（例如 ¥48 旁有 8.8折 必须返回 amount: 48 而非 488.8，可将折扣写入 note）；同时排除积分、里程、满减门槛与立减金额。
+5. 只返回纯 JSON 对象。`;
   try {
     if (!options.requestAI && isTestEnv()) {
       if (options.text && String(options.text).trim()) return parseBillText(options.text, options);
@@ -509,7 +555,7 @@ async function parseBillImage(imageBase64, options = {}) {
     const aiNote = String(ai.note || '');
     const pageType = ['bill', 'live_card', 'both', 'ignore'].includes(ai.page_type) ? ai.page_type : '';
     const liveCard = (ai.live_card && typeof ai.live_card === 'object' && !Array.isArray(ai.live_card) && ai.live_card.kind) ? ai.live_card : null;
-    const hasPosSettlement = /(?:实付|实付款|已支付|支付成功|付款成功|扣款成功)[：:\s]*(?:[¥￥]|CNY|RMB|RM|SGD|USD|\$)?\s*[1-9]/i.test(aiRawText);
+    const hasPosSettlement = /(?:实付|实付款|已支付|支付成功|付款成功|扣款成功)[：:\s]*(?:[¥￥]|CNY|RMB|RM|SGD|USD|\$)?\s*[1-9]\d*(?:\.\d{1,2})?(?![\d.折%积分里程])/i.test(aiRawText);
     const liveCodeNum = liveCard?.primary_code ? String(liveCard.primary_code).replace(/[^0-9]/g, '') : '';
     const amtMatchesLiveCode = Boolean(liveCodeNum && ai.amount != null && Number(ai.amount) === Number(liveCodeNum) && !hasPosSettlement);
     const zeroOrPickupBlocked = ai.is_transaction === false
@@ -525,6 +571,23 @@ async function parseBillImage(imageBase64, options = {}) {
     const cur = currencyCode(ai.currency) || currencyCode(options.currency) || (/MYR|\bRM\b/i.test(rawText) ? 'MYR' : /SGD|S\$/i.test(rawText) ? 'SGD' : 'CNY');
     let amount = null;
     try { if (ai.amount != null && ai.amount !== '' && toMinor(String(ai.amount), cur) > 0) amount = (toMinor(String(ai.amount), cur) / 10 ** CURRENCIES[cur]).toFixed(CURRENCIES[cur]); } catch {}
+    if (amount) {
+      const rawAiAmt = String(ai.amount).trim().replace(/,/g, '');
+      const escapedAiAmt = rawAiAmt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const gluedInRawRe = new RegExp(`(?:[¥￥]|CNY|RMB|实付|支付|\\b)${escapedAiAmt}折`, 'i');
+      if (gluedInRawRe.test(rawText)) {
+        const split = splitGluedDiscountToken(rawAiAmt);
+        if (split.amount) {
+          try {
+            amount = (toMinor(split.amount, cur) / 10 ** CURRENCIES[cur]).toFixed(CURRENCIES[cur]);
+            warnings.push('检测到票价与折扣粘连，已自动拆分，请核对');
+          } catch {}
+        } else {
+          amount = null;
+          warnings.push('识别到的数字为折扣而非实付金额，请核对');
+        }
+      }
+    }
     if (!amount) warnings.push('没有识别到交易金额');
     const flow = ['expense', 'income', 'transfer', 'refund'].includes(ai.flow) ? ai.flow : 'expense';
     const dec = deconstructTransaction({ merchant: String(ai.merchant || '').trim(), product_desc: String(ai.product_desc || '').trim(), note: String(ai.note || '').trim(), flow, rawCategory: String(ai.category || '') });
@@ -589,4 +652,4 @@ function parseStatementBuffer(buffer, options = {}) {
   return csvCandidates(text, options);
 }
 
-module.exports = { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, dollarCurrency, hasBareDollar, toMinor, today, validDate, parseDate, parseBillText, parseBillTextSmart, parseBillImage, mergeBillInterpretation, callDeepSeekBill, enrichTransactionsBatchAI, parseCSV, guessMapping, csvCandidates, parseStatementBuffer, normalizeBillCategory, hash, merchantKey, guessCategory, guessCategorySmart, deconstructTransaction, isTestEnv };
+module.exports = { CURRENCIES, DEFAULT_RATES, convertAmount, currencyCode, dollarCurrency, hasBareDollar, toMinor, today, validDate, parseDate, splitGluedDiscountToken, parseBillText, parseBillTextSmart, parseBillImage, mergeBillInterpretation, callDeepSeekBill, enrichTransactionsBatchAI, parseCSV, guessMapping, csvCandidates, parseStatementBuffer, normalizeBillCategory, hash, merchantKey, guessCategory, guessCategorySmart, deconstructTransaction, isTestEnv };

@@ -8,7 +8,7 @@ const failedPayment = /declined|unsuccessful|(?:transaction|payment) failed|交�
 const completedPayment = /支付成功|付款成功|消费成功|扣款成功|交易成功|已支付|已付款|已扣款|已消费|免密扣款|已收钱|已存入零钱|你有一笔.{0,30}(?:支出|收入)|收款到账|退款(?:成功|到账)|已退款|已退回|已原路退回|(?:已收到|收入|支出)\s*[:：]?\s*(?:[¥￥]|人民币|\d)|\b(?:paid|spent|debited|credited|charged|received)\b|\bpayment\s+(?:successful|completed)|\btransaction\s+(?:successful|completed)|\b(?:trip fare|fare charged)\b/i;
 const transactionHint = /付款|支付|消费|扣款|交易|收款|退款|退回|转账|充值|提现|到账|动账|借记|借記|贷记|出账|\b(?:payment|purchase|transaction|refund|transfer|debit|credit|deducted|settled|pembayaran|bayaran|transaksi|belian|top[ -]?up|reload|fare)\b/i;
 const promotion = /优惠券|满减|立减|抽奖|限时优惠|领取|折扣|返现活动|蚂蚁森林|蚂蚁庄园|消费金|集福|领红包|天天签到|积分到期|能量保护罩|\b(?:offer|promotion|discount|coupon|win|reward points)\b/i;
-const completedDebit = /你有一笔.{0,30}支出|支付成功|付款成功|已支付|已付款|已扣款|免密扣款|\b(?:you(?:'ve| have)?\s+paid|you\s+spent|was\s+debited|has been charged|payment\s+(?:successful|completed))\b/i;
+const completedDebit = /你有一笔.{0,30}支出|你支付了|支付成功|付款成功|扣款成功|消费成功|已支付|已付款|已扣款|免密扣款|(?:付款|支付|扣款|消费)\s*[:：]?\s*(?:[¥￥]|CNY|RMB|SGD|MYR|RM|USD|S\$)\s*\d|\b(?:you(?:'ve| have)?\s+paid|you\s+spent|was\s+debited|has been charged|payment\s+(?:successful|completed))\b/i;
 const pendingPayment = /\bpending\b|\bprocessing\b|\bauthori[sz]ation\b|待入账|处理中|预授权|支付中|待付款/i;
 const paymentReminder = /\b(?:reminder|due|scheduled|upcoming|awaiting)\b|还款提醒|付款提醒|本期应还|账单已出|待还金额|自动还款通知|将于.{0,12}扣款|还款日将至|请(?:付款|支付)|尚未(?:支付|付款)/i;
 

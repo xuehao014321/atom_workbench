@@ -243,3 +243,57 @@ test('Channel separation (wechat/alipay), payment vs normal classification, WeCh
   assert.equal(afterRetention.stats.by_type.normal, 100);
   assert.equal(afterRetention.stats.by_type.payment, 3);
 });
+
+test('Regression: WeChat newline/service prefixes, subtitle amount, non-badge 条, expanded wording, promo-bearing debits, and /capture logging', async () => {
+  await fetch(`${origin}/api/finance/notification-logs`, { method: 'DELETE' });
+  const postTo = (path, payload, key) => sendRaw(path, JSON.stringify({
+    source: 'notification',
+    received_at: '2026-12-20T11:20:00+08:00',
+    ...payload
+  }), { 'Content-Type': 'application/json', ...TOKEN_HEADER, 'Idempotency-Key': key });
+
+  // 1. WeChat body starts with "微信支付\n" (no colon) -> recognized & merchant extracted
+  const wxNewline = await postTo('/api/shortcut/bill', { app: '微信', title: '微信', body: '微信支付\n美团\n使用零钱支付\n¥ 20.00' }, 'reg-wx-nl');
+  assert.equal(wxNewline.data.action, 'recorded');
+  assert.equal(wxNewline.data.record.amount_minor, 2000);
+  assert.equal(wxNewline.data.record.merchant, '美团');
+
+  // 2. WeChat "服务通知" title with 微信支付 in body -> recognized
+  const wxSvc = await postTo('/api/shortcut/bill', { app: '微信', title: '服务通知', body: '微信支付\n已支付¥15.50' }, 'reg-wx-svc');
+  assert.equal(wxSvc.data.action, 'recorded');
+  assert.equal(wxSvc.data.record.amount_minor, 1550);
+
+  // 3. WeChat voucher text where subtitle carries the amount -> must NOT be discarded as no-amount voucher
+  const wxSubAmt = await postTo('/api/shortcut/bill', { app: '微信', title: '微信支付', subtitle: '消费¥12.00', body: '微信支付凭证' }, 'reg-wx-subamt');
+  assert.equal(wxSubAmt.data.action, 'recorded');
+  assert.equal(wxSubAmt.data.record.amount_minor, 1200);
+
+  // 4. Quantity "2条" inside receipt body must NOT trigger grouped-message warning
+  const wxQty = await postTo('/api/shortcut/bill', { app: '微信', title: '微信支付', body: '购买2条毛巾，已支付¥39.00' }, 'reg-wx-qty');
+  assert.equal(wxQty.data.action, 'recorded');
+  assert.equal(wxQty.data.record.amount_minor, 3900);
+
+  // 5. Alipay "交易金额：25.00元" & "你支付了18.00元，已使用立减金" (must NOT be killed by promo filter)
+  const aliAmt = await postTo('/api/shortcut/bill', { app: '支付宝', title: '交易提醒', body: '交易金额：25.00元' }, 'reg-ali-amt');
+  assert.equal(aliAmt.data.action, 'recorded');
+  assert.equal(aliAmt.data.record.amount_minor, 2500);
+
+  const aliPromo = await postTo('/api/shortcut/bill', { app: '支付宝', title: '支付宝', body: '你支付了18.00元，已使用立减金' }, 'reg-ali-promo-pay');
+  assert.equal(aliPromo.data.action, 'recorded');
+  assert.equal(aliPromo.data.record.amount_minor, 1800);
+
+  // 6. POST /api/shortcut/capture with notification source MUST write diagnostic logs (both recorded & ignored)
+  const capOk = await postTo('/api/shortcut/capture', { app: '支付宝', title: '付款成功', body: '付款成功￥9.90 瑞幸咖啡' }, 'reg-cap-ok');
+  assert.equal(capOk.status, 200);
+  assert.equal(capOk.data.mode, 'bill');
+  const capIgnored = await postTo('/api/shortcut/capture', { app: '微信', title: '张三', body: '中午吃啥' }, 'reg-cap-ign');
+  assert.equal(capIgnored.status, 200);
+  assert.equal(capIgnored.data.mode, 'ignored');
+
+  const logsData = await (await fetch(`${origin}/api/finance/notification-logs`)).json();
+  assert.equal(logsData.stats.total, 8);
+  assert.equal(logsData.stats.recorded, 7);
+  assert.equal(logsData.stats.ignored, 1);
+  assert.ok(logsData.logs.some(l => l.idempotency_key === 'reg-cap-ok' && l.outcome === 'recorded'));
+  assert.ok(logsData.logs.some(l => l.idempotency_key === 'reg-cap-ign' && l.outcome === 'ignored'));
+});

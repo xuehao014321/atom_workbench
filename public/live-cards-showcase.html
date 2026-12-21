@@ -1,0 +1,2501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日常集 · 灵动岛 / 锁屏 / 识别卡片全形态统一视觉规范</title>
+  <style>
+    :root {
+      --bg-0: #060911;
+      --bg-1: #0B101C;
+      --surface-panel: rgba(15, 21, 35, 0.86);
+      --surface-lock: rgba(14, 17, 25, 0.94);
+      --surface-card: rgba(18, 23, 36, 0.92);
+      --surface-chip: rgba(255, 255, 255, 0.07);
+      --border-soft: rgba(255, 255, 255, 0.11);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text-primary: rgba(255, 255, 255, 0.96);
+      --text-secondary: rgba(255, 255, 255, 0.66);
+      --text-muted: rgba(255, 255, 255, 0.45);
+      --urgent-hex: #FB7185;
+      --urgent-bg: rgba(251, 113, 133, 0.22);
+      --done-hex: #6EE7B7;
+      --done-bg: rgba(16, 185, 129, 0.20);
+      --done-border: rgba(16, 185, 129, 0.34);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+      --font-rounded: "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background:
+        radial-gradient(1200px 620px at 15% -10%, rgba(56, 189, 248, 0.12), transparent 60%),
+        radial-gradient(1000px 580px at 90% 0%, rgba(167, 139, 250, 0.11), transparent 55%),
+        linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 100%);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    /* Sticky Toolbar */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(8, 12, 22, 0.86);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 12px 20px;
+    }
+    .toolbar-inner {
+      max-width: 1460px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .toolbar-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      object-fit: cover;
+      background: #111827;
+    }
+    .brand-title h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+    }
+    .toggle-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: #7DD3FC;
+    }
+    .toggle-btn.stress.active {
+      background: rgba(251, 146, 60, 0.2);
+      border-color: rgba(251, 146, 60, 0.55);
+      color: #FDBA74;
+    }
+    .audit-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--done-border);
+      background: var(--done-bg);
+      color: var(--done-hex);
+    }
+    .audit-badge.warn {
+      border-color: rgba(251, 113, 133, 0.55);
+      background: var(--urgent-bg);
+      color: var(--urgent-hex);
+    }
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-pill:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+    .filter-pill.active {
+      color: #090D16;
+      border-color: transparent;
+      font-weight: 700;
+    }
+    .dot-swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Main container */
+    .container {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Overview Wall */
+    .overview-wall {
+      background: var(--surface-panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 22px;
+      padding: 18px 20px;
+    }
+    .wall-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .wall-header h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .wall-header span {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .wall-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+      gap: 12px;
+    }
+    .wall-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .wall-item:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .wall-item-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .wall-pills-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Dynamic Island Minimal & Compact (Authentic Hardware Geometry) */
+    .di-minimal {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .di-compact {
+      position: relative;
+      height: 37px;
+      min-width: 176px;
+      max-width: 212px;
+      padding: 0 9px 0 7px;
+      border-radius: 999px;
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 22px rgba(0, 0, 0, 0.62);
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .di-leading-badge {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .di-leading-badge img {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      object-fit: cover;
+      display: block;
+    }
+    .di-corner-symbol {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #0B101B;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .di-corner-symbol.is-urgent {
+      border-color: var(--urgent-hex);
+    }
+    .di-urgent-dot {
+      position: absolute;
+      top: 0;
+      right: -1px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--urgent-hex);
+      box-shadow: 0 0 6px var(--urgent-hex);
+    }
+    .di-camera-cutout {
+      width: 62px;
+      height: 18px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 72% 50%, #151C2C 0%, #090C13 40%, #000000 72%);
+      flex-shrink: 0;
+    }
+    .di-compact-trailing {
+      width: 56px;
+      max-width: 56px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      text-align: right;
+      font-family: var(--font-rounded);
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    /* Section Card for each category */
+    .category-section {
+      background: var(--surface-panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 24px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .category-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .category-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .category-icon-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .category-title-wrap h3 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mode-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+    }
+    .category-desc {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+    .stage-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .stage-tab {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .stage-tab:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text-primary);
+    }
+    .stage-tab.active {
+      color: #080C16;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    /* 3-Column Showcase Grid */
+    .showcase-columns {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(356px, 1fr));
+      gap: 18px;
+      align-items: start;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .col-box {
+      background: rgba(6, 9, 17, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 20px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+    }
+    .col-label {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      letter-spacing: 0.02em;
+    }
+    .col-spec {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    /* Dynamic Island Column: Minimal + Compact + Expanded */
+    .island-top-pair {
+      width: 366px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .island-subnote {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Dynamic Island Expanded (366px wide, unified 4-region skeleton with breathing room) */
+    .di-expanded {
+      position: relative;
+      width: 366px;
+      border-radius: 36px;
+      background: #000000;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 38px rgba(0, 0, 0, 0.72);
+      padding: 13px 16px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .di-expanded-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 30px;
+    }
+    .di-exp-leading {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+      max-width: 150px;
+    }
+    .di-exp-leading img {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .di-exp-lead-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 1px;
+    }
+    .di-exp-lead-sub {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.68);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .di-exp-lead-sub span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .di-exp-lead-main {
+      font-family: var(--font-rounded);
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .di-exp-pill-notch {
+      width: 72px;
+      height: 20px;
+      border-radius: 999px;
+      background: #06080F;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      flex-shrink: 0;
+    }
+    .di-exp-trailing {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      min-width: 0;
+      flex: 1;
+      max-width: 120px;
+    }
+
+    /* Unified Status Pill */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 21px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Expanded Layer 1 Body */
+    .di-exp-body {
+      min-height: 50px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+    .exp-route-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .exp-route-side {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .exp-route-side.right {
+      text-align: right;
+      align-items: flex-end;
+    }
+    .exp-time {
+      font-family: var(--font-rounded);
+      font-size: 19px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+      color: var(--text-primary);
+    }
+    .exp-place {
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.78);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 114px;
+    }
+    .route-axis {
+      width: 78px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .route-axis-line {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .route-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .route-bar {
+      flex: 1;
+      height: 1.5px;
+      border-radius: 2px;
+      opacity: 0.75;
+    }
+    .route-duration {
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.62);
+      white-space: nowrap;
+      min-height: 12px;
+    }
+    .exp-inline-chips {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .mini-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 10.5px;
+      white-space: nowrap;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+    .mini-chip-lbl {
+      color: rgba(255, 255, 255, 0.56);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .mini-chip-val {
+      color: rgba(255, 255, 255, 0.95);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Voucher / Code Body inside Expanded */
+    .exp-code-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .exp-code-left {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .exp-main-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .exp-sub-line {
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.68);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .exp-big-code {
+      flex-shrink: 0;
+      max-width: 132px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+    .exp-bundle-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .bundle-code-pill {
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .bundle-code-pill:hover {
+      transform: translateY(-1px);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Unified Action Bar (Expanded & LockScreen) */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      height: 28px;
+    }
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .pill-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      text-decoration: none;
+      cursor: default;
+      flex-shrink: 0;
+    }
+    .pill-btn.secondary {
+      background: rgba(255, 255, 255, 0.11);
+      color: rgba(255, 255, 255, 0.92);
+    }
+    .pill-btn.icon-only {
+      width: 26px;
+      padding: 0;
+    }
+    .pill-btn.primary {
+      color: #090D16;
+    }
+    .pill-btn.done {
+      background: var(--done-bg);
+      color: var(--done-hex);
+      border-color: var(--done-border);
+    }
+    .pager-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.78);
+      flex-shrink: 0;
+    }
+
+    /* iPhone Lock Screen Context */
+    .lockscreen-frame {
+      width: 374px;
+      border-radius: 28px;
+      padding: 12px 9px 12px;
+      background:
+        radial-gradient(280px 180px at 78% 12%, rgba(56, 189, 248, 0.16), transparent 65%),
+        radial-gradient(260px 180px at 18% 92%, rgba(167, 139, 250, 0.14), transparent 65%),
+        linear-gradient(180deg, #10172A 0%, #090D18 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .lockscreen-clock {
+      text-align: center;
+      user-select: none;
+    }
+    .lockscreen-date {
+      font-size: 11px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .lockscreen-time {
+      font-family: var(--font-rounded);
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.05;
+      color: rgba(255, 255, 255, 0.94);
+    }
+
+    /* Unified Lock Screen Live Activity Card (356px wide, spacious breathing room, zero clipping) */
+    .lock-card {
+      width: 356px;
+      border-radius: 24px;
+      background: var(--surface-lock);
+      border: 1px solid var(--border-soft);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .lock-header {
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .lock-head-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      flex: 1;
+    }
+    .lock-head-left img {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .lock-head-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.94);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lock-code-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-family: var(--font-rounded);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .lock-head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .lock-body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lock-route-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .lock-route-time {
+      font-family: var(--font-rounded);
+      font-size: 24px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .lock-route-place {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.78);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 114px;
+    }
+    .lock-voucher-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .lock-voucher-left {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .lock-voucher-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lock-voucher-sub {
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: rgba(255, 255, 255, 0.68);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lock-big-code {
+      flex-shrink: 0;
+      max-width: 136px;
+      padding: 8px 13px;
+      border-radius: 11px;
+      font-family: var(--font-mono);
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
+    .lock-bundle-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .lock-bundle-cell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      min-width: 0;
+    }
+    .lock-bundle-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+      background: transparent;
+      border: none;
+      padding: 0;
+      text-align: left;
+      cursor: pointer;
+    }
+    .lock-bundle-cell:hover {
+      background: rgba(255, 255, 255, 0.11);
+    }
+    .lock-bundle-code-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .lock-bundle-chev {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.42);
+      flex-shrink: 0;
+    }
+    .lock-bundle-back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.13);
+      color: rgba(255, 255, 255, 0.94);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease;
+    }
+    .lock-bundle-back-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+    .lock-bundle-code {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 800;
+      line-height: 1.15;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lock-bundle-station {
+      color: rgba(255, 255, 255, 0.70);
+      font-size: 10px;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lock-bundle-check {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--done-bg);
+      color: var(--done-hex);
+      font-size: 10.5px;
+      flex-shrink: 0;
+    }
+
+    /* 3-slot Metric Strip (Zero empty dashes!) */
+    .lock-metrics-strip {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .metric-chip {
+      border-radius: 9px;
+      background: var(--surface-chip);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 6px 10px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+    }
+    .metric-lbl {
+      font-size: 9.5px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.58);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.96);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* App / Web Recognized Card (Full KV fields, zero triple-duplication) */
+    .app-card {
+      width: 356px;
+      border-radius: 24px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .app-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .app-card-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .app-kind-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .app-card-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .app-hero-box {
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 10px 12px;
+    }
+    .app-kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px 10px;
+    }
+    .kv-item {
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 6px 9px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .kv-item.full {
+      grid-column: span 2;
+    }
+    .kv-k {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .kv-v {
+      font-size: 12px;
+      color: var(--text-primary);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.3;
+    }
+    .app-meta-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .meta-tag {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    /* Boundary & Overflow Inspection Overlay */
+    body.show-bounds .di-compact-trailing {
+      outline: 1px dashed rgba(250, 204, 21, 0.85);
+      background: rgba(250, 204, 21, 0.08);
+    }
+    body.show-bounds .di-expanded {
+      outline: 1.5px dashed rgba(56, 189, 248, 0.85);
+    }
+    body.show-bounds .lock-card {
+      outline: 1.5px dashed rgba(167, 139, 250, 0.85);
+    }
+    body.show-bounds .metric-chip,
+    body.show-bounds .mini-chip {
+      outline: 1px dotted rgba(52, 211, 153, 0.6);
+    }
+
+    .hidden-section {
+      display: none !important;
+    }
+
+    @media (max-width: 1200px) {
+      .showcase-columns {
+        grid-template-columns: repeat(auto-fit, minmax(366px, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <div class="toolbar-top">
+        <div class="brand-title">
+          <img class="brand-avatar" src="./assets/astro-daozai.png" alt="阿童木" />
+          <div>
+            <h1>日常集 · 全形态统一视觉交互预览页</h1>
+            <div class="brand-subtitle">统一 3 段式骨架 · 权威 9 态色板 · 彻底去秒倒计时 · 真实数据源减法版（含全类别阶段模拟）</div>
+          </div>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" class="toggle-btn" id="btnToggleBounds">📐 显示边界框</button>
+          <button type="button" class="toggle-btn stress" id="btnToggleStress">🧪 极端长文本压测</button>
+          <div class="audit-badge" id="overflowBadge">溢出检测中...</div>
+        </div>
+      </div>
+      <div class="filter-pills" id="filterPills"></div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="overview-wall">
+      <div class="wall-header">
+        <h2>灵动岛最小化态 (Minimal) &amp; 缩起态 (Compact) 8 类统一对比墙</h2>
+        <span>已移除无法实时的餐厅排队与假刷新 · 右侧统一 ≤ 56px（彻底去秒）· 左侧头像 + 场景微徽章清晰辨识</span>
+      </div>
+      <div class="wall-grid" id="overviewWall"></div>
+    </section>
+
+    <div id="sectionsContainer" style="display:flex;flex-direction:column;gap:24px;"></div>
+  </main>
+
+  <script>
+    const AVATARS = {
+      default: './assets/astro-daozai.png',
+      happy: './assets/astro-daozai-happy.png',
+      wink: './assets/astro-daozai-wink.png',
+      focused: './assets/astro-daozai-focused.png'
+    };
+
+    const COLORS = {
+      urgent: '#FB7185',
+      urgentBg: 'rgba(251, 113, 133, 0.22)',
+      done: '#6EE7B7',
+      doneBg: 'rgba(16, 185, 129, 0.20)'
+    };
+
+    function iconSvg(name, color = 'currentColor', size = 12) {
+      const p = {
+        train: '<path d="M7 3h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm0 8h10M8 18l-2 3m10-3 2 3M8.5 14.5h.01M15.5 14.5h.01"/>',
+        flight: '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="currentColor" stroke="none"/>',
+        food: '<path d="M17 8h1a4 4 0 0 1 0 8h-1M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8zm3-4h1m4 0h1"/>',
+        queue: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+        parcel: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/>',
+        show: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v2zm11-4v14"/>',
+        voucher: '<path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h3v3h-3v-3zm4 4h3v3h-3v-3zm0-4h3v2h-3v-2zm-4 4h2v3h-2v-3z"/>',
+        medicine: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7zm-2-12 7 7"/>',
+        companion: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>',
+        nav: '<path d="M3 11l19-9-9 19-2-8-8-2z" fill="currentColor" stroke="none"/>',
+        refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>',
+        check: '<path d="M20 6 9 17l-5-5"/>',
+        arrowUpRight: '<path d="M7 17 17 7M7 7h10v10"/>'
+      };
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;display:block">${p[name] || p.companion}</svg>`;
+    }
+
+    const CATEGORIES = [
+      {
+        id: 'train',
+        kindLabel: '火车高铁',
+        dataMode: '时间轴 · 自动切换',
+        accent: '#38BDF8',
+        icon: 'train',
+        desc: '纯靠手机本地时间自动推进：发车时刻 → 检票口 → 车厢座位号 → 到达无秒倒计时',
+        stages: [
+          {
+            id: 's0', label: 'S0 远期(>90m)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '14:30',
+            statusText: '12月21日 · 待出发',
+            leadSub: '铁路行程', leadMain: 'G1234',
+            route: { from: '上海虹桥', fromStress: '乌鲁木齐南站', dep: '14:30', to: '南京南', toStress: '哈尔滨西站', arr: '16:10', dur: '1h40m' },
+            metrics: [
+              { label: '检票口', value: 'A12', stressValue: 'A12-B14' },
+              { label: '席位', value: '05车 08F', stressValue: '16车 12F' },
+              { label: '候车室', value: '2F北候车室', stressValue: '三层高架东候车区' }
+            ]
+          },
+          {
+            id: 's1', label: 'S1 检票前(T-45m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '检A12',
+            statusText: '即将检票 · 剩45m',
+            leadSub: '铁路行程', leadMain: 'G1234',
+            route: { from: '上海虹桥', fromStress: '乌鲁木齐南站', dep: '14:30', to: '南京南', toStress: '哈尔滨西站', arr: '16:10', dur: '1h40m' },
+            metrics: [
+              { label: '检票口', value: 'A12', stressValue: 'A12-B14' },
+              { label: '站台', value: '3站台', stressValue: '12号高架站台' },
+              { label: '席位', value: '05车 08F', stressValue: '16车 12F' }
+            ]
+          },
+          {
+            id: 's2', label: 'S2 检票上车(T-10m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '5车8F',
+            statusText: '检票上车 · 剩10m',
+            leadSub: '铁路行程', leadMain: 'G1234',
+            route: { from: '上海虹桥', fromStress: '乌鲁木齐南站', dep: '14:30', to: '南京南', toStress: '哈尔滨西站', arr: '16:10', dur: '1h40m' },
+            metrics: [
+              { label: '席位', value: '05车 08F', stressValue: '16车 12F二等座' },
+              { label: '站台', value: '3站台', stressValue: '12号高架站台' },
+              { label: '检票口', value: 'A12', stressValue: 'A12-B14' }
+            ]
+          },
+          {
+            id: 's3', label: 'S3 乘车中(在途)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '16:10到',
+            statusText: '乘车中 · 剩1h10m',
+            leadSub: '铁路行程', leadMain: 'G1234',
+            route: { from: '上海虹桥', fromStress: '乌鲁木齐南站', dep: '14:30', to: '南京南', toStress: '哈尔滨西站', arr: '16:10', dur: '剩1h10m' },
+            metrics: [
+              { label: '席位', value: '05车 08F', stressValue: '16车 12F' },
+              { label: '预计到达', value: '16:10', stressValue: '16:10 终到' },
+              { label: '席别', value: '二等座', stressValue: '优选一等座' }
+            ]
+          }
+        ],
+        appCard: {
+          title: 'G1234 · 上海虹桥→南京南',
+          titleStress: 'G1234 · 乌鲁木齐南站→哈尔滨西站',
+          primaryBtn: '打开12306',
+          hasNav: true,
+          refreshable: false,
+          doneText: '完成',
+          kv: [
+            { k: '发车 / 到达', v: '12月21日 14:30 → 16:10 (1h40m)' },
+            { k: '检票口', v: 'A12' },
+            { k: '车厢 / 座位', v: '05车 08F · 二等座' },
+            { k: '候车室 / 站台', v: '2F北候车室 · 3站台' },
+            { k: '乘车人', v: '张三' },
+            { k: '订单号', v: 'EC88492019' },
+            { k: '票价与折扣（OCR拆解）', v: '实付 ¥48（8.8折，已防粘连成 488.8）', full: true }
+          ],
+          metaTags: ['P0 临近调度', '确定时间轴', '铁路12306', '关联记账 ¥48']
+        }
+      },
+      {
+        id: 'flight',
+        kindLabel: '航班动态',
+        dataMode: '时间轴 · 自动切换',
+        accent: '#60A5FA',
+        icon: 'flight',
+        desc: '废除独立 FlightLockScreen 孤岛视图，与高铁共用 100% 一致的三段式骨架与绿胶囊按钮',
+        stages: [
+          {
+            id: 's0', label: '值机前(>120m)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '09:30',
+            statusText: '12月21日 · 已出票',
+            leadSub: '吉祥航空', leadMain: 'HO1601',
+            route: { from: '上海浦东 T2', fromStress: '北京大兴国际T1', dep: '09:30', to: '新加坡樟宜 T4', toStress: '吉隆坡国际KLIA2', arr: '15:10', dur: '5h40m' },
+            metrics: [
+              { label: '值机柜台', value: 'H12', stressValue: 'H12-H18岛' },
+              { label: '登机口', value: 'G12', stressValue: 'D218远机位' },
+              { label: '舱位', value: '经济舱', stressValue: '超级经济舱' }
+            ]
+          },
+          {
+            id: 's1', label: '候机登机口(T-90m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '登G12',
+            statusText: '即将登机 · 剩45m',
+            leadSub: '吉祥航空', leadMain: 'HO1601',
+            route: { from: '上海浦东 T2', fromStress: '北京大兴国际T1', dep: '09:30', to: '新加坡樟宜 T4', toStress: '吉隆坡国际KLIA2', arr: '15:10', dur: '5h40m' },
+            metrics: [
+              { label: '登机口', value: 'G12', stressValue: 'D218远机位' },
+              { label: '登机时间', value: '08:50', stressValue: '08:50 截载' },
+              { label: '座位', value: '12A', stressValue: '38K靠窗' }
+            ]
+          },
+          {
+            id: 's2', label: '登机找座(T-20m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '12A',
+            statusText: '正在登机 · 剩20m',
+            leadSub: '吉祥航空', leadMain: 'HO1601',
+            route: { from: '上海浦东 T2', fromStress: '北京大兴国际T1', dep: '09:30', to: '新加坡樟宜 T4', toStress: '吉隆坡国际KLIA2', arr: '15:10', dur: '5h40m' },
+            metrics: [
+              { label: '座位', value: '12A', stressValue: '38K靠窗' },
+              { label: '登机口', value: 'G12', stressValue: 'D218远机位' },
+              { label: '登机时间', value: '08:50', stressValue: '08:50' }
+            ]
+          },
+          {
+            id: 's3', label: '落地(短信被动更新)',
+            avatar: 'happy', urgent: false,
+            compactTrailing: '转盘5',
+            statusText: '已落地 · T4到达',
+            leadSub: '吉祥航空', leadMain: 'HO1601',
+            route: { from: '上海浦东 T2', fromStress: '北京大兴国际T1', dep: '09:30', to: '新加坡樟宜 T4', toStress: '吉隆坡国际KLIA2', arr: '15:10', dur: '已到达' },
+            metrics: [
+              { label: '行李转盘', value: '5号转盘', stressValue: '国际18号转盘' },
+              { label: '到达航站楼', value: 'T4', stressValue: 'KLIA2' },
+              { label: '座位', value: '12A', stressValue: '38K' }
+            ]
+          }
+        ],
+        appCard: {
+          title: 'HO1601 · 上海浦东 T2→新加坡樟宜 T4',
+          titleStress: 'HO1601 · 北京大兴国际T1→吉隆坡国际KLIA2',
+          primaryBtn: '打开航旅纵横',
+          hasNav: true,
+          refreshable: false,
+          doneText: '完成',
+          kv: [
+            { k: '航司 / 航班', v: '吉祥航空 HO1601' },
+            { k: '起降时刻', v: '12月21日 09:30 → 15:10 (5h40m)' },
+            { k: '值机 / 登机口', v: 'H12 · G12（08:50 登机）' },
+            { k: '座位 / 舱位', v: '12A · 经济舱' },
+            { k: '行李转盘', v: '5号转盘（落地短信更新）' },
+            { k: '预订号 / 出行人', v: 'PHNYJX · ZHANG/SAN' }
+          ],
+          metaTags: ['P0 登机阶段', '确定时间轴', '携程/航旅纵横']
+        }
+      },
+      {
+        id: 'food',
+        kindLabel: '餐饮取餐',
+        dataMode: '静态快照 · 凭证优先',
+        accent: '#FB923C',
+        icon: 'food',
+        desc: '不做伪实时跳杯数：灵动岛右侧恒定显示取餐码，只保留永不过时的取餐码、取餐点、餐品与固定预计可取时间',
+        stages: [
+          {
+            id: 's0', label: '常态取餐码(静态凭证)',
+            avatar: 'wink', urgent: false,
+            compactTrailing: '取819',
+            statusText: '待取餐',
+            leadSub: '霸王茶姬', leadMain: '万达广场店',
+            leadSubStress: '霸王茶姬', leadMainStress: '大学城万达广场一层南门旗舰店',
+            voucher: {
+              title: '伯牙绝弦(大杯少冰) ×1',
+              titleStress: '伯牙绝弦(大杯/少冰/三分糖)+花田乌龙 ×3',
+              sub: '自取台 · 预计14:35可取',
+              subStress: '门口外卖保温柜A05格 · 预计14:45可取（截于14:20）',
+              code: '819',
+              codeStress: 'A8194'
+            },
+            metrics: [
+              { label: '取餐点', value: '自取台', stressValue: '外卖柜A05格' },
+              { label: '餐品', value: '伯牙绝弦 ×1', stressValue: '伯牙绝弦等3杯' },
+              { label: '预计可取', value: '14:35', stressValue: '14:45' }
+            ]
+          },
+          {
+            id: 's1', label: '收到取餐通知(被动覆写)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '请取餐',
+            statusText: '已出餐 · 请取餐',
+            leadSub: '霸王茶姬', leadMain: '万达广场店',
+            leadSubStress: '霸王茶姬', leadMainStress: '大学城万达广场一层南门旗舰店',
+            voucher: {
+              title: '伯牙绝弦(大杯少冰) ×1',
+              titleStress: '伯牙绝弦(大杯/少冰/三分糖)+花田乌龙 ×3',
+              sub: '自取台 · 已放入取茶区请尽快领取',
+              subStress: '门口外卖保温柜A05格 · 已出餐请尽快核销领取',
+              code: '819',
+              codeStress: 'A8194'
+            },
+            metrics: [
+              { label: '取餐点', value: '自取台', stressValue: '外卖柜A05格' },
+              { label: '餐品', value: '伯牙绝弦 ×1', stressValue: '伯牙绝弦等3杯' },
+              { label: '状态', value: '已出餐', stressValue: '已出餐' }
+            ]
+          }
+        ],
+        appCard: {
+          title: '霸王茶姬(万达广场店)',
+          titleStress: '霸王茶姬(大学城万达广场一层南门旗舰店)',
+          primaryBtn: '打开小程序',
+          hasNav: true,
+          refreshable: false,
+          doneText: '已取餐',
+          kv: [
+            { k: '取餐码', v: '819' },
+            { k: '取餐点', v: '自取台' },
+            { k: '餐品详情', v: '伯牙绝弦(大杯少冰) ×1' },
+            { k: '预计可取', v: '14:35（截于 14:20）' },
+            { k: '门店与订单号', v: '万达广场店 · CG20261220819', full: true }
+          ],
+          metaTags: ['P1 静态凭证', '无假等位数', '微信小程序']
+        }
+      },
+      {
+        id: 'parcel',
+        kindLabel: '快递取件',
+        dataMode: '静态凭证 + 本地滞留计时',
+        accent: '#FBBF24',
+        icon: 'parcel',
+        desc: '砍掉无码在途物流；锁屏多件聚合改用 2×2 呼吸感网格（4 件全显零隐藏零溢出），超 48h 自动标红防滞留',
+        stages: [
+          {
+            id: 's0', label: '单件待取',
+            avatar: 'default', urgent: false,
+            compactTrailing: '4-2-09',
+            statusText: '待取件 · 顺丰',
+            leadSub: '快递取件', leadMain: '菜鸟驿站(南门3号)',
+            leadSubStress: '快递取件', leadMainStress: '菜鸟驿站(大学城南门三期东侧24小时自助店)',
+            voucher: {
+              title: '菜鸟驿站(南门3号店)',
+              titleStress: '菜鸟驿站(大学城南门三期东侧24小时自助店)',
+              sub: '北苑A栋楼下东侧 · A架2层 · 顺丰(6621)',
+              subStress: '北苑三期大学城东侧商业街108号地下一层 · A区12架2层 · 顺丰(6621)',
+              code: '4-2-09',
+              codeStress: '8849-2031-9942'
+            },
+            metrics: [
+              { label: '驿站/柜号', value: 'A架2层', stressValue: 'A区12架2层' },
+              { label: '快递公司', value: '顺丰(6621)', stressValue: '顺丰速运(6621)' },
+              { label: '营业时间', value: '09:00-21:30', stressValue: '09:00-21:30' }
+            ]
+          },
+          {
+            id: 's1', label: '多件聚合(4件2×2 · 点码放大)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '4件待取',
+            statusText: '共 4 件待取',
+            leadSub: '多件快递 · 4件', leadMain: '菜鸟驿站等',
+            leadSubStress: '多件快递 · 4件', leadMainStress: '菜鸟驿站(大学城南门三期自助店)等',
+            bundle: [
+              {
+                id: 'p1',
+                code: '4-2-09',
+                station: '菜鸟南门3号店 · 顺丰',
+                title: '菜鸟驿站(南门3号店)',
+                sub: '北苑A栋楼下东侧 · A架2层 · 顺丰(6621)',
+                cabinet: 'A架2层',
+                courier: '顺丰(6621)',
+                location: '北苑A栋东侧',
+                appLabel: '菜鸟'
+              },
+              {
+                id: 'p2',
+                code: '1-3-12',
+                station: '丰巢北苑2柜 · 圆通',
+                title: '丰巢智能柜(北苑2栋)',
+                sub: '北苑2栋大堂西侧 · B区12格 · 圆通(4098)',
+                cabinet: 'B区12格',
+                courier: '圆通(4098)',
+                location: '北苑2栋大堂',
+                appLabel: '丰巢'
+              },
+              {
+                id: 'p3',
+                code: '8-1-44',
+                station: '菜鸟南门3号店 · 中通',
+                title: '菜鸟驿站(南门3号店)',
+                sub: '北苑A栋楼下东侧 · C架1层 · 中通(1183)',
+                cabinet: 'C架1层',
+                courier: '中通(1183)',
+                location: '北苑A栋东侧',
+                appLabel: '菜鸟'
+              },
+              {
+                id: 'p4',
+                code: '9-2-01',
+                station: '兔喜超市北门 · 韵达',
+                title: '兔喜生活(北门生鲜旁)',
+                sub: '北门商铺102号 · 2排上层 · 韵达(7750)',
+                cabinet: '2排上层',
+                courier: '韵达(7750)',
+                location: '北门102号',
+                appLabel: '淘宝'
+              }
+            ],
+            bundleTotal: 4
+          },
+          {
+            id: 's2', label: '超48h滞留预警',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '已放2天',
+            statusText: '已放2天 · 防滞留',
+            leadSub: '快递取件 · 滞留', leadMain: '菜鸟驿站(南门3号)',
+            leadSubStress: '快递取件 · 滞留', leadMainStress: '菜鸟驿站(大学城南门三期东侧24小时自助店)',
+            voucher: {
+              title: '菜鸟驿站(南门3号店)',
+              titleStress: '菜鸟驿站(大学城南门三期东侧24小时自助店)',
+              sub: '已存放超 48 小时，请尽快取出避免滞留费',
+              subStress: '已存放超 48 小时（入站于前日10:00），请尽快取件避免滞留费',
+              code: '4-2-09',
+              codeStress: '8849-2031-9942'
+            },
+            metrics: [
+              { label: '状态', value: '已放2天', stressValue: '超48h滞留' },
+              { label: '柜号/货架', value: 'A架2层', stressValue: 'A区12架2层' },
+              { label: '快递', value: '顺丰(6621)', stressValue: '顺丰(6621)' }
+            ]
+          }
+        ],
+        appCard: {
+          title: '菜鸟驿站(南门3号店)',
+          titleStress: '菜鸟驿站(大学城南门三期东侧24小时自助店)',
+          primaryBtn: '打开菜鸟',
+          hasNav: true,
+          refreshable: false,
+          doneText: '已取件',
+          kv: [
+            { k: '取件码', v: '4-2-09' },
+            { k: '快递 / 尾号', v: '顺丰速运 · 尾号 6621' },
+            { k: '货架 / 柜格', v: 'A架2层' },
+            { k: '营业时间', v: '09:00–21:30' },
+            { k: '驿站详细地址', v: '北苑A栋楼下东侧', full: true }
+          ],
+          metaTags: ['P2 取件凭证', '本地48h滞留计时', '菜鸟']
+        }
+      },
+      {
+        id: 'ticket_show',
+        kindLabel: '电影演出',
+        dataMode: '时间轴 · 自动切换',
+        accent: '#A78BFA',
+        icon: 'show',
+        desc: '与团购核销彻底拆离：候场期高亮取票码，开场前 15 分钟自动切为“影厅+座位号”方便对号入座',
+        stages: [
+          {
+            id: 's0', label: '远期(>60m)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '19:30',
+            statusText: '12月21日 · 待入场',
+            leadSub: '电影演出', leadMain: '星际穿越 IMAX',
+            leadSubStress: '电影演出', leadMainStress: '星际穿越 (10周年IMAX重映激光厅)',
+            voucher: {
+              title: '万达影城(五角场店)',
+              titleStress: '万达影城(五角场万达广场店杜比全景声IMAX)',
+              sub: '12月21日 19:30–22:19 · 3号IMAX厅 · 7排08座',
+              subStress: '12月21日 19:30–22:19 · 3号IMAX激光巨幕厅 · 7排08座,09座',
+              code: '849201',
+              codeStress: '8492-0193-44'
+            },
+            metrics: [
+              { label: '开场', value: '19:30', stressValue: '19:30' },
+              { label: '影厅', value: '3号IMAX厅', stressValue: '3号IMAX激光厅' },
+              { label: '座位', value: '7排08座', stressValue: '7排08座,09座' }
+            ]
+          },
+          {
+            id: 's1', label: '临近取票(T-40m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '849201',
+            statusText: '即将开场 · 剩40m',
+            leadSub: '电影演出', leadMain: '星际穿越 IMAX',
+            leadSubStress: '电影演出', leadMainStress: '星际穿越 (10周年IMAX重映激光厅)',
+            voucher: {
+              title: '万达影城(五角场店)',
+              titleStress: '万达影城(五角场万达广场店杜比全景声IMAX)',
+              sub: '请先在自助机取票 · 3号IMAX厅',
+              subStress: '请先在一楼自助取票机取票 · 3号IMAX激光巨幕厅',
+              code: '849201',
+              codeStress: '8492-0193-44'
+            },
+            metrics: [
+              { label: '取票码', value: '849201', stressValue: '84920193' },
+              { label: '影厅', value: '3号IMAX厅', stressValue: '3号IMAX激光厅' },
+              { label: '座位', value: '7排08座', stressValue: '7排08座,09座' }
+            ]
+          },
+          {
+            id: 's2', label: '入场找座(T-10m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '3厅7-8',
+            statusText: '请入座 · 剩10m',
+            leadSub: '电影演出', leadMain: '星际穿越 IMAX',
+            leadSubStress: '电影演出', leadMainStress: '星际穿越 (10周年IMAX重映激光厅)',
+            voucher: {
+              title: '3号IMAX厅 · 7排08座',
+              titleStress: '3号IMAX激光巨幕厅 · 7排08座,09座',
+              sub: '万达影城(五角场店) · 取票码 849201',
+              subStress: '万达影城(五角场店) · 取票码 8492-0193-44',
+              code: '3厅 7-8',
+              codeStress: '3IMAX 7排08'
+            },
+            metrics: [
+              { label: '影厅', value: '3号IMAX厅', stressValue: '3号IMAX激光厅' },
+              { label: '座位', value: '7排08座', stressValue: '7排08座,09座' },
+              { label: '取票码', value: '849201', stressValue: '84920193' }
+            ]
+          }
+        ],
+        appCard: {
+          title: '星际穿越 IMAX · 万达影城',
+          titleStress: '星际穿越(10周年IMAX重映) · 万达影城五角场店',
+          primaryBtn: '打开淘票票',
+          hasNav: true,
+          refreshable: false,
+          doneText: '已散场',
+          kv: [
+            { k: '场次时间', v: '12月21日 19:30–22:19' },
+            { k: '取票码', v: '849201' },
+            { k: '影厅 / 座位', v: '3号IMAX厅 · 7排08座（2张）' },
+            { k: '订单号', v: 'TPP99812034' },
+            { k: '影院场馆', v: '万达影城(五角场店)', full: true }
+          ],
+          metaTags: ['P0 入场切换', '确定时间轴', '淘票票']
+        }
+      },
+      {
+        id: 'ticket_voucher',
+        kindLabel: '团购核销',
+        dataMode: '日期轴 · 防撞黄青碧色',
+        accent: '#2DD4BF',
+        icon: 'voucher',
+        desc: '使用青碧色 #2DD4BF + 二维码图标彻底区分快递黄与电影紫；补齐余张显示与未排期到期日提醒',
+        stages: [
+          {
+            id: 's0', label: '常规待核销(剩12天)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '剩12天',
+            statusText: '至 01-02 · 余2张',
+            leadSub: '团购核销', leadMain: '太二酸菜鱼套餐',
+            leadSubStress: '团购核销', leadMainStress: '太二酸菜鱼经典双人工作日专享套餐',
+            voucher: {
+              title: '太二酸菜鱼双人套餐',
+              titleStress: '太二酸菜鱼经典双人工作日专享套餐(含米饭饮料)',
+              sub: '五角场合生汇店 · 免预约 · 随时退',
+              subStress: '上海五角场合生汇B1层商业广场店 · 全周通用免预约随时退',
+              code: '6291 8832',
+              codeStress: '6291 8832 4401'
+            },
+            metrics: [
+              { label: '可用张数', value: '余 2 张', stressValue: '余 2 张' },
+              { label: '有效期', value: '至 01-02', stressValue: '2027-01-02' },
+              { label: '平台', value: '美团团购', stressValue: '美团团购' }
+            ]
+          },
+          {
+            id: 's1', label: '临近到期(≤72h)',
+            avatar: 'wink', urgent: true,
+            compactTrailing: '剩2天',
+            statusText: '剩2天到期 · 余2张',
+            leadSub: '团购核销', leadMain: '太二酸菜鱼套餐',
+            leadSubStress: '团购核销', leadMainStress: '太二酸菜鱼经典双人工作日专享套餐',
+            voucher: {
+              title: '太二酸菜鱼双人套餐',
+              titleStress: '太二酸菜鱼经典双人工作日专享套餐(含米饭饮料)',
+              sub: '五角场合生汇店 · 即将过期请尽快核销',
+              subStress: '上海五角场合生汇B1层商业广场店 · 剩余不足48小时过期',
+              code: '6291 8832',
+              codeStress: '6291 8832 4401'
+            },
+            metrics: [
+              { label: '可用张数', value: '余 2 张', stressValue: '余 2 张' },
+              { label: '有效期', value: '剩2天', stressValue: '12-23到期' },
+              { label: '门店', value: '合生汇店', stressValue: '五角场合生汇店' }
+            ]
+          },
+          {
+            id: 's2', label: '今日到期(≤24h)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '今到期',
+            statusText: '今日到期 · 余1张',
+            leadSub: '团购核销', leadMain: '太二酸菜鱼套餐',
+            leadSubStress: '团购核销', leadMainStress: '太二酸菜鱼经典双人工作日专享套餐',
+            voucher: {
+              title: '太二酸菜鱼双人套餐',
+              titleStress: '太二酸菜鱼经典双人工作日专享套餐(含米饭饮料)',
+              sub: '五角场合生汇店 · 今晚 23:59 过期',
+              subStress: '上海五角场合生汇B1层商业广场店 · 今晚23:59过期未用自动退',
+              code: '6291 8832',
+              codeStress: '6291 8832 4401'
+            },
+            metrics: [
+              { label: '可用张数', value: '余 1 张', stressValue: '余 1 张' },
+              { label: '截止', value: '今日23:59', stressValue: '今日23:59' },
+              { label: '门店', value: '合生汇店', stressValue: '五角场合生汇店' }
+            ]
+          }
+        ],
+        appCard: {
+          title: '太二酸菜鱼双人套餐',
+          titleStress: '太二酸菜鱼经典双人工作日专享套餐(含米饭饮料)',
+          primaryBtn: '打开美团核销',
+          hasNav: true,
+          refreshable: false,
+          doneText: '已核销',
+          kv: [
+            { k: '核销券码', v: '6291 8832' },
+            { k: '可用张数', v: '余 2 张' },
+            { k: '有效期至', v: '2027-01-02 23:59' },
+            { k: '平台', v: '美团团购' },
+            { k: '适用门店与规则', v: '五角场合生汇店 · 免预约 · 随时退', full: true }
+          ],
+          metaTags: ['P1 临近到期', '日期轴(无秒)', '美团']
+        }
+      },
+      {
+        id: 'medicine',
+        kindLabel: '用药提醒',
+        dataMode: '时钟轴 · 统一“已服药”',
+        accent: '#34D399',
+        icon: 'medicine',
+        desc: '远期静默禁用秒级跳动，灵动岛展开左显示具体药名而非泛型“用药提醒”，三端按钮统一文案为“已服药”',
+        stages: [
+          {
+            id: 's0', label: '未到点(>30m静默)',
+            avatar: 'default', urgent: false,
+            compactTrailing: '20:00',
+            statusText: '20:00 服药',
+            leadSub: '用药提醒', leadMain: '维生素D3软胶囊',
+            leadSubStress: '用药提醒', leadMainStress: '维生素D3软胶囊(400IU每日钙补剂)',
+            voucher: {
+              title: '维生素D3软胶囊',
+              titleStress: '维生素D3软胶囊(400IU每日钙吸收营养补剂)',
+              sub: '20:00 晚饭后 · 温水吞服避免空腹',
+              subStress: '20:00 晚饭后半小时 · 温水吞服请勿与浓茶同服',
+              code: '2粒',
+              codeStress: '每次2粒'
+            },
+            metrics: [
+              { label: '剂量', value: '2粒', stressValue: '每次2粒' },
+              { label: '时机', value: '晚饭后', stressValue: '晚饭后30分' },
+              { label: '定时', value: '20:00', stressValue: '20:00' }
+            ]
+          },
+          {
+            id: 's1', label: '到点服药(≤30m)',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '服2粒',
+            statusText: '该服药了 · 20:00',
+            leadSub: '用药提醒', leadMain: '维生素D3软胶囊',
+            leadSubStress: '用药提醒', leadMainStress: '维生素D3软胶囊(400IU每日钙补剂)',
+            voucher: {
+              title: '维生素D3软胶囊',
+              titleStress: '维生素D3软胶囊(400IU每日钙吸收营养补剂)',
+              sub: '请按时服用 · 晚饭后 · 温水吞服',
+              subStress: '已到服药窗口 · 晚饭后温水吞服，服后点击右侧打勾',
+              code: '2粒',
+              codeStress: '每次2粒'
+            },
+            metrics: [
+              { label: '剂量', value: '2粒', stressValue: '每次2粒' },
+              { label: '时机', value: '晚饭后', stressValue: '晚饭后30分' },
+              { label: '医嘱', value: '温水吞服', stressValue: '温水吞服' }
+            ]
+          },
+          {
+            id: 's2', label: '逾期未服',
+            avatar: 'focused', urgent: true,
+            compactTrailing: '超15m',
+            statusText: '已超时 15 分',
+            leadSub: '用药提醒', leadMain: '维生素D3软胶囊',
+            leadSubStress: '用药提醒', leadMainStress: '维生素D3软胶囊(400IU每日钙补剂)',
+            voucher: {
+              title: '维生素D3软胶囊',
+              titleStress: '维生素D3软胶囊(400IU每日钙吸收营养补剂)',
+              sub: '原定 20:00 服药 · 若已补服请点已服药',
+              subStress: '原定 20:00 服药 · 如已完成补服请点击右侧绿色按钮消卡',
+              code: '2粒',
+              codeStress: '每次2粒'
+            },
+            metrics: [
+              { label: '状态', value: '超15分钟', stressValue: '超时15分钟' },
+              { label: '剂量', value: '2粒', stressValue: '每次2粒' },
+              { label: '时机', value: '晚饭后', stressValue: '晚饭后' }
+            ]
+          }
+        ],
+        appCard: {
+          title: '维生素D3软胶囊',
+          titleStress: '维生素D3软胶囊(400IU每日钙吸收营养补剂)',
+          primaryBtn: '查看计划',
+          hasNav: false,
+          refreshable: false,
+          doneText: '已服药',
+          kv: [
+            { k: '每次剂量', v: '2粒' },
+            { k: '服药时机', v: '晚饭后' },
+            { k: '计划时间', v: '20:00' },
+            { k: '今日状态', v: '该服药了' },
+            { k: '医嘱与备注', v: '温水吞服，避免空腹或与浓茶同服', full: true }
+          ],
+          metaTags: ['P0 到点服药', '本地时钟', '每日用药计划']
+        }
+      },
+      {
+        id: 'companion',
+        kindLabel: '阿童木陪跑',
+        dataMode: '待机底座态 · 非重字大码',
+        accent: '#94A3B8',
+        icon: 'companion',
+        desc: '无实时凭证卡时的柔和底座：彻底取消之前的“大码方块字”误渲染，改为轻量状态胶囊 + 收起',
+        stages: [
+          {
+            id: 's0', label: '今日待办陪跑',
+            avatar: 'happy', urgent: false,
+            compactTrailing: '3待办',
+            statusText: '陪跑中 · 轻松节奏',
+            leadSub: '阿童木陪跑', leadMain: '今日规划',
+            leadSubStress: '阿童木陪跑', leadMainStress: '今日核心任务与专注提醒',
+            isCompanion: true,
+            voucher: {
+              title: '今日还有 3 项待办',
+              titleStress: '今日还有 3 项重点待办（已专注完成 4 项）',
+              sub: '下一项：20:00 完成代码审查并同步',
+              subStress: '下一项：20:00 完成日常集 Phase 2 灵动岛真机联调测试',
+              code: '3 项待办',
+              codeStress: '余 3 项'
+            },
+            metrics: [
+              { label: '已完成', value: '4 项', stressValue: '4 项' },
+              { label: '下个节点', value: '20:00', stressValue: '20:00' },
+              { label: '状态', value: '节奏良好', stressValue: '专注中' }
+            ]
+          }
+        ],
+        appCard: {
+          title: '阿童木今日陪跑底座',
+          titleStress: '阿童木今日规划与专注陪跑底座',
+          primaryBtn: '打开规划',
+          hasNav: false,
+          refreshable: false,
+          doneText: '收起',
+          kv: [
+            { k: '今日待办', v: '3 项进行中 / 4 项已完成' },
+            { k: '下个提醒', v: '20:00 代码审查' },
+            { k: '岛仔心情', v: '开心 · 节奏良好' },
+            { k: '显示原则', v: '轻量状态胶囊，不抢占大码视觉' }
+          ],
+          metaTags: ['待机底座', '无紧急卡时展示']
+        }
+      }
+    ];
+
+    const state = {
+      activeFilter: 'all',
+      showBounds: false,
+      stress: false,
+      focusedParcelId: null,
+      stageByCat: Object.fromEntries(CATEGORIES.map(c => [c.id, 0]))
+    };
+
+    function pickText(std, stressVal) {
+      return (state.stress && stressVal) ? stressVal : std;
+    }
+
+    function getEffectiveStage(cat, st) {
+      if (cat.id !== 'parcel' || !st.bundle || !state.focusedParcelId) return st;
+      const b = st.bundle.find(item => item.id === state.focusedParcelId);
+      if (!b) return st;
+      return {
+        ...st,
+        _focusedFromBundle: true,
+        _bundleTotal: st.bundleTotal,
+        bundle: null,
+        compactTrailing: b.code,
+        statusText: '单件待取',
+        leadSub: '快递取件 · 单件详情',
+        leadMain: b.title,
+        leadMainStress: b.title,
+        appLabel: b.appLabel,
+        voucher: {
+          title: b.title,
+          titleStress: b.title,
+          sub: b.sub,
+          subStress: b.sub,
+          code: b.code,
+          codeStress: b.code
+        },
+        metrics: [
+          { label: '柜号/货架', value: b.cabinet, stressValue: b.cabinet },
+          { label: '快递公司', value: b.courier, stressValue: b.courier },
+          { label: '驿站地点', value: b.location, stressValue: b.location }
+        ]
+      };
+    }
+
+    function renderFilterPills() {
+      const wrap = document.getElementById('filterPills');
+      const items = [{ id: 'all', label: '全部 8 类', accent: '#38BDF8' }]
+        .concat(CATEGORIES.map(c => ({ id: c.id, label: c.kindLabel, accent: c.accent })));
+      wrap.innerHTML = items.map(it => {
+        const isActive = state.activeFilter === it.id;
+        const style = isActive ? `background:${it.accent};border-color:${it.accent};` : '';
+        return `<button type="button" class="filter-pill ${isActive ? 'active' : ''}" data-filter="${it.id}" style="${style}">
+          <span class="dot-swatch" style="background:${isActive ? '#090D16' : it.accent}"></span>${it.label}
+        </button>`;
+      }).join('');
+    }
+
+    function renderMinimal(cat, st) {
+      return `<div class="di-minimal" title="Minimal 最小化态 (${cat.kindLabel})">
+        <div class="di-leading-badge">
+          <img src="${AVATARS[st.avatar] || AVATARS.default}" alt="${cat.kindLabel}" />
+          <span class="di-corner-symbol ${st.urgent ? 'is-urgent' : ''}">${iconSvg(cat.icon, cat.accent, 7)}</span>
+          ${st.urgent ? '<span class="di-urgent-dot"></span>' : ''}
+        </div>
+      </div>`;
+    }
+
+    function renderCompact(cat, st) {
+      const color = st.urgent ? COLORS.urgent : cat.accent;
+      return `<div class="di-compact" title="Compact 缩起态 (${cat.kindLabel})">
+        <div class="di-leading-badge">
+          <img src="${AVATARS[st.avatar] || AVATARS.default}" alt="${cat.kindLabel}" />
+          <span class="di-corner-symbol ${st.urgent ? 'is-urgent' : ''}">${iconSvg(cat.icon, cat.accent, 7)}</span>
+          ${st.urgent ? '<span class="di-urgent-dot"></span>' : ''}
+        </div>
+        <div class="di-camera-cutout"></div>
+        <div class="di-compact-trailing" style="color:${color}">${st.compactTrailing}</div>
+      </div>`;
+    }
+
+    function renderStatusPill(cat, st) {
+      const bg = st.urgent ? COLORS.urgentBg : `${cat.accent}24`;
+      const fg = st.urgent ? COLORS.urgent : cat.accent;
+      return `<span class="status-pill" style="background:${bg};color:${fg}">${st.statusText}</span>`;
+    }
+
+    function renderActionButtons(cat, st, compact = false, isBundleLock = false) {
+      const backBtn = st._focusedFromBundle
+        ? `<button type="button" class="lock-bundle-back-btn" data-unfocus-parcel="1">← 全部${st._bundleTotal}件</button>`
+        : '';
+      const navBtn = cat.appCard.hasNav
+        ? `<span class="pill-btn secondary ${compact ? 'icon-only' : ''}" title="导航">${iconSvg('nav', 'rgba(255,255,255,0.92)', 11)}${compact ? '' : '<span>导航</span>'}</span>`
+        : '';
+      const primaryLabel = st.appLabel || cat.appCard.primaryBtn;
+      const primaryBtn = `<span class="pill-btn primary" style="background:${cat.accent}"><span>${primaryLabel}</span>${iconSvg('arrowUpRight', '#090D16', 11)}</span>`;
+      const doneBtn = isBundleLock
+        ? ''
+        : `<span class="pill-btn done">${iconSvg('check', COLORS.done, 11)}<span>${cat.appCard.doneText}</span></span>`;
+      const pager = compact ? `<span class="pager-pill">▲ 1/6 ▼</span>` : '';
+      return `<div class="action-bar">
+        <div class="action-group">${compact ? backBtn : ''}${navBtn}${primaryBtn}</div>
+        ${pager}
+        <div class="action-group">${doneBtn}</div>
+      </div>`;
+    }
+
+    function renderExpanded(cat, st) {
+      const leadSub = pickText(st.leadSub, st.leadSubStress);
+      const leadMain = pickText(st.leadMain, st.leadMainStress);
+      let bodyHtml = '';
+
+      if (st.route) {
+        const from = pickText(st.route.from, st.route.fromStress);
+        const to = pickText(st.route.to, st.route.toStress);
+        bodyHtml = `<div class="exp-route-row">
+            <div class="exp-route-side">
+              <div class="exp-time">${st.route.dep}</div>
+              <div class="exp-place">${from}</div>
+            </div>
+            <div class="route-axis">
+              <div class="route-axis-line">
+                <span class="route-dot" style="background:${cat.accent}"></span>
+                <span class="route-bar" style="background:linear-gradient(90deg,${cat.accent},rgba(255,255,255,0.45))"></span>
+                ${iconSvg(cat.icon, cat.accent, 12)}
+                <span class="route-bar" style="background:linear-gradient(90deg,rgba(255,255,255,0.45),${cat.accent})"></span>
+                <span class="route-dot" style="background:${cat.accent}"></span>
+              </div>
+              <div class="route-duration">${st.route.dur}</div>
+            </div>
+            <div class="exp-route-side right">
+              <div class="exp-time">${st.route.arr}</div>
+              <div class="exp-place">${to}</div>
+            </div>
+          </div>
+          <div class="exp-inline-chips">
+            ${st.metrics.slice(0, 3).map(m => `<div class="mini-chip">
+              <span class="mini-chip-lbl">${m.label}</span>
+              <span class="mini-chip-val">${pickText(m.value, m.stressValue)}</span>
+            </div>`).join('')}
+          </div>`;
+      } else if (st.bundle) {
+        const remain = st.bundleTotal - st.bundle.length;
+        bodyHtml = `<div style="display:flex;flex-direction:column;gap:6px;">
+          <div class="exp-main-title">共 ${st.bundleTotal} 件快递待取 · 点码看单件详情</div>
+          <div class="exp-bundle-pills">
+            ${st.bundle.map(b => `<button type="button" class="bundle-code-pill" data-focus-parcel="${b.id}" style="background:${cat.accent}24;color:${cat.accent}">${b.code}</button>`).join('')}
+            ${remain > 0 ? `<span class="bundle-code-pill" style="background:rgba(255,255,255,0.1);color:rgba(255,255,255,0.8)">+${remain}件</span>` : ''}
+          </div>
+        </div>`;
+      } else {
+        const vTitle = pickText(st.voucher.title, st.voucher.titleStress);
+        const vSub = pickText(st.voucher.sub, st.voucher.subStress);
+        const vCode = pickText(st.voucher.code, st.voucher.codeStress);
+        const codeStyle = st.isCompanion
+          ? `background:rgba(148,163,184,0.16);color:#CBD5E1;font-size:12px;font-weight:700;border-radius:999px;padding:5px 10px;`
+          : `background:${st.urgent ? COLORS.urgentBg : `${cat.accent}24`};color:${st.urgent ? COLORS.urgent : cat.accent};`;
+        bodyHtml = `<div class="exp-code-row">
+          <div class="exp-code-left">
+            <div class="exp-main-title">${vTitle}</div>
+            <div class="exp-sub-line">${vSub}</div>
+          </div>
+          <div class="exp-big-code" style="${codeStyle}">${vCode}</div>
+        </div>`;
+      }
+
+      return `<div class="di-expanded">
+        <div class="di-expanded-top">
+          <div class="di-exp-leading">
+            <img src="${AVATARS[st.avatar] || AVATARS.default}" alt="${cat.kindLabel}" />
+            <div class="di-exp-lead-text">
+              <div class="di-exp-lead-sub">${iconSvg(cat.icon, cat.accent, 10)}<span>${leadSub}</span></div>
+              <div class="di-exp-lead-main" style="color:${cat.accent}">${leadMain}</div>
+            </div>
+          </div>
+          <div class="di-exp-pill-notch"></div>
+          <div class="di-exp-trailing">${renderStatusPill(cat, st)}</div>
+        </div>
+        <div class="di-exp-body">${bodyHtml}</div>
+        ${renderActionButtons(cat, st, true)}
+      </div>`;
+    }
+
+    function renderLockCard(cat, st) {
+      const leadSub = pickText(st.leadSub, st.leadSubStress);
+      const leadMain = pickText(st.leadMain, st.leadMainStress);
+      const headTitle = (cat.id === 'train' || cat.id === 'flight') ? leadSub : cat.kindLabel;
+      const headCodeBadge = (cat.id === 'train' || cat.id === 'flight')
+        ? `<span class="lock-code-badge" style="background:${cat.accent}24;color:${cat.accent}">${leadMain}</span>`
+        : '';
+
+      let bodyHtml = '';
+      if (st.route) {
+        const from = pickText(st.route.from, st.route.fromStress);
+        const to = pickText(st.route.to, st.route.toStress);
+        bodyHtml = `<div class="lock-route-row">
+            <div>
+              <div class="lock-route-time">${st.route.dep}</div>
+              <div class="lock-route-place">${from}</div>
+            </div>
+            <div class="route-axis" style="width:86px">
+              <div class="route-axis-line">
+                <span class="route-dot" style="background:${cat.accent}"></span>
+                <span class="route-bar" style="background:linear-gradient(90deg,${cat.accent},rgba(255,255,255,0.45))"></span>
+                ${iconSvg(cat.icon, cat.accent, 13)}
+                <span class="route-bar" style="background:linear-gradient(90deg,rgba(255,255,255,0.45),${cat.accent})"></span>
+                <span class="route-dot" style="background:${cat.accent}"></span>
+              </div>
+              <div class="route-duration">${st.route.dur}</div>
+            </div>
+            <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end">
+              <div class="lock-route-time">${st.route.arr}</div>
+              <div class="lock-route-place">${to}</div>
+            </div>
+          </div>`;
+      } else if (st.bundle) {
+        const visible = st.bundleTotal > 4 ? st.bundle.slice(0, 3) : st.bundle.slice(0, 4);
+        bodyHtml = `<div class="lock-bundle-grid">
+          ${visible.map(b => `<div class="lock-bundle-cell">
+            <button type="button" class="lock-bundle-meta" data-focus-parcel="${b.id}" title="点此放大查看 ${b.code}">
+              <span class="lock-bundle-code-row">
+                <span class="lock-bundle-code" style="color:${cat.accent}">${b.code}</span>
+                <span class="lock-bundle-chev">›</span>
+              </span>
+              <span class="lock-bundle-station">${b.station}</span>
+            </button>
+            <span class="lock-bundle-check" title="已取件">✓</span>
+          </div>`).join('')}
+          ${st.bundleTotal > 4 ? `<div class="lock-bundle-cell" style="justify-content:center;background:rgba(255,255,255,0.04)"><span style="font-size:12px;font-weight:700;color:rgba(255,255,255,0.85)">+${st.bundleTotal - 3} 件在 App 查看</span></div>` : ''}
+        </div>`;
+      } else {
+        const vTitle = pickText(st.voucher.title, st.voucher.titleStress);
+        const vSub = pickText(st.voucher.sub, st.voucher.subStress);
+        const vCode = pickText(st.voucher.code, st.voucher.codeStress);
+        const codeStyle = st.isCompanion
+          ? `background:rgba(148,163,184,0.16);color:#CBD5E1;font-size:12px;font-weight:700;border-radius:999px;padding:5px 12px;`
+          : `background:${st.urgent ? COLORS.urgentBg : `${cat.accent}24`};color:${st.urgent ? COLORS.urgent : cat.accent};`;
+        bodyHtml = `<div class="lock-voucher-row">
+          <div class="lock-voucher-left">
+            <div class="lock-voucher-title">${vTitle}</div>
+            <div class="lock-voucher-sub">${vSub}</div>
+          </div>
+          <div class="lock-big-code" style="${codeStyle}">${vCode}</div>
+        </div>`;
+      }
+
+      const metricsHtml = st.metrics && st.metrics.length
+        ? `<div class="lock-metrics-strip">
+            ${st.metrics.slice(0, 3).map(m => `<div class="metric-chip">
+              <div class="metric-lbl">${m.label}</div>
+              <div class="metric-val">${pickText(m.value, m.stressValue)}</div>
+            </div>`).join('')}
+          </div>`
+        : '';
+
+      return `<div class="lockscreen-frame">
+        <div class="lockscreen-clock">
+          <div class="lockscreen-date">🔒 12月21日 星期一</div>
+          <div class="lockscreen-time">14:18</div>
+        </div>
+        <div class="lock-card">
+          <div class="lock-header">
+            <div class="lock-head-left">
+              <img src="${AVATARS[st.avatar] || AVATARS.default}" alt="${cat.kindLabel}" />
+              ${st._focusedFromBundle
+                ? `<button type="button" class="lock-bundle-back-btn" data-unfocus-parcel="1">← 全部${st._bundleTotal}件</button>`
+                : `${iconSvg(cat.icon, cat.accent, 12)}<span class="lock-head-title">${headTitle}</span>${headCodeBadge}`}
+            </div>
+            <div class="lock-head-right">
+              ${renderStatusPill(cat, st)}
+              <span class="pager-pill">▲ 1/6 ▼</span>
+            </div>
+          </div>
+          <div class="lock-body">
+            ${bodyHtml}
+            ${metricsHtml}
+          </div>
+          ${renderActionButtons(cat, st, false, Boolean(st.bundle))}
+        </div>
+      </div>`;
+    }
+
+    function renderAppCard(cat, st) {
+      const cardTitle = pickText(cat.appCard.title, cat.appCard.titleStress);
+      let heroHtml = '';
+      if (st.route) {
+        const from = pickText(st.route.from, st.route.fromStress);
+        const to = pickText(st.route.to, st.route.toStress);
+        heroHtml = `<div class="app-hero-box">
+          <div class="lock-route-row">
+            <div>
+              <div class="lock-route-time" style="font-size:21px">${st.route.dep}</div>
+              <div class="lock-route-place">${from}</div>
+            </div>
+            <div class="route-axis" style="width:82px">
+              <div class="route-axis-line">
+                <span class="route-dot" style="background:${cat.accent}"></span>
+                <span class="route-bar" style="background:linear-gradient(90deg,${cat.accent},rgba(255,255,255,0.45))"></span>
+                ${iconSvg(cat.icon, cat.accent, 12)}
+                <span class="route-bar" style="background:linear-gradient(90deg,rgba(255,255,255,0.45),${cat.accent})"></span>
+                <span class="route-dot" style="background:${cat.accent}"></span>
+              </div>
+              <div class="route-duration">${st.route.dur}</div>
+            </div>
+            <div style="text-align:right;display:flex;flex-direction:column;align-items:flex-end">
+              <div class="lock-route-time" style="font-size:21px">${st.route.arr}</div>
+              <div class="lock-route-place">${to}</div>
+            </div>
+          </div>
+        </div>`;
+      } else if (st.bundle) {
+        heroHtml = `<div class="app-hero-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div>
+            <div style="font-size:14px;font-weight:700;">共 ${st.bundleTotal} 件待取包裹</div>
+            <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">支持在识别卡/锁屏逐件核销</div>
+          </div>
+          <div class="lock-big-code" style="font-size:17px;background:${cat.accent}24;color:${cat.accent}">${st.bundleTotal} 件</div>
+        </div>`;
+      } else {
+        const vCode = pickText(st.voucher.code, st.voucher.codeStress);
+        const vSub = pickText(st.voucher.sub, st.voucher.subStress);
+        const codeStyle = st.isCompanion
+          ? `background:rgba(148,163,184,0.16);color:#CBD5E1;font-size:12px;font-weight:700;border-radius:999px;padding:5px 12px;`
+          : `font-size:18px;background:${st.urgent ? COLORS.urgentBg : `${cat.accent}24`};color:${st.urgent ? COLORS.urgent : cat.accent};`;
+        heroHtml = `<div class="app-hero-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="min-width:0;flex:1">
+            <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${pickText(st.voucher.title, st.voucher.titleStress)}</div>
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${vSub}</div>
+          </div>
+          <div class="lock-big-code" style="${codeStyle}">${vCode}</div>
+        </div>`;
+      }
+
+      const kvHtml = cat.appCard.kv.map(row => `<div class="kv-item ${row.full ? 'full' : ''}">
+        <div class="kv-k">${row.k}</div>
+        <div class="kv-v">${row.v}</div>
+      </div>`).join('');
+
+      const tagsHtml = cat.appCard.metaTags.map(t => `<span class="meta-tag">${t}</span>`).join('');
+
+      return `<div class="app-card">
+        <div class="app-card-head">
+          <div class="app-card-head-left">
+            <span class="app-kind-pill" style="background:${cat.accent}24;color:${cat.accent}">${iconSvg(cat.icon, cat.accent, 11)}${cat.kindLabel}</span>
+            <span class="app-card-title">${cardTitle}</span>
+          </div>
+          ${renderStatusPill(cat, st)}
+        </div>
+        ${heroHtml}
+        <div class="app-kv-grid">${kvHtml}</div>
+        <div class="app-meta-tags">${tagsHtml}</div>
+        ${renderActionButtons(cat, st, false)}
+      </div>`;
+    }
+
+    function renderOverviewWall() {
+      const wall = document.getElementById('overviewWall');
+      wall.innerHTML = CATEGORIES.map(cat => {
+        const stIdx = state.stageByCat[cat.id] || 0;
+        const st = getEffectiveStage(cat, cat.stages[stIdx]);
+        return `<div class="wall-item" data-jump="${cat.id}">
+          <div class="wall-item-meta">
+            <span style="display:inline-flex;align-items:center;gap:6px;color:${cat.accent}">${iconSvg(cat.icon, cat.accent, 12)}${cat.kindLabel}</span>
+            <span>${st.label}</span>
+          </div>
+          <div class="wall-pills-row">
+            ${renderMinimal(cat, st)}
+            ${renderCompact(cat, st)}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    function renderSections() {
+      const container = document.getElementById('sectionsContainer');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const stIdx = state.stageByCat[cat.id] || 0;
+        const st = getEffectiveStage(cat, cat.stages[stIdx]);
+        const hidden = state.activeFilter !== 'all' && state.activeFilter !== cat.id;
+        const tabsHtml = cat.stages.map((s, idx) => {
+          const active = idx === stIdx;
+          const style = active ? `background:${cat.accent};border-color:${cat.accent};` : '';
+          return `<button type="button" class="stage-tab ${active ? 'active' : ''}" data-cat="${cat.id}" data-stage="${idx}" style="${style}">${s.label}</button>`;
+        }).join('');
+
+        return `<section id="sec-${cat.id}" class="category-section ${hidden ? 'hidden-section' : ''}">
+          <div class="category-header">
+            <div class="category-title-wrap">
+              <div class="category-icon-box" style="background:${cat.accent}22;border:1px solid ${cat.accent}55">
+                ${iconSvg(cat.icon, cat.accent, 20)}
+              </div>
+              <div>
+                <h3>
+                  <span>${cat.kindLabel}</span>
+                  <span class="mode-chip" style="color:${cat.accent};background:${cat.accent}18">${cat.dataMode}</span>
+                  <span class="mode-chip" style="font-family:var(--font-mono)">${cat.accent}</span>
+                </h3>
+                <p class="category-desc">${cat.desc}</p>
+              </div>
+            </div>
+            <div class="stage-tabs">${tabsHtml}</div>
+          </div>
+          <div class="showcase-columns">
+            <div class="col-box">
+              <div class="col-label"><span>① 灵动岛三态 (Minimal / Compact / Expanded)</span><span class="col-spec">右≤56px · 展≤156px</span></div>
+              <div class="island-top-pair">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  ${renderMinimal(cat, st)}
+                  ${renderCompact(cat, st)}
+                </div>
+                <span class="island-subnote">${st.urgent ? '玫瑰红提示点' : '常规岛态'}</span>
+              </div>
+              ${renderExpanded(cat, st)}
+            </div>
+            <div class="col-box">
+              <div class="col-label"><span>② iOS 锁屏实时活动卡片</span><span class="col-spec">356px · 控高≤172px</span></div>
+              ${renderLockCard(cat, st)}
+            </div>
+            <div class="col-box">
+              <div class="col-label"><span>③ App / Web 识别卡片 (全字段 KV)</span><span class="col-spec">356px · 零三重重复</span></div>
+              ${renderAppCard(cat, st)}
+            </div>
+          </div>
+        </section>`;
+      }).join('');
+    }
+
+    function applyAdaptiveShrinkAndAudit() {
+      let overflowCount = 0;
+      const details = [];
+
+      // Simulate SwiftUI minimumScaleFactor(0.72) for compactTrailing and big codes
+      document.querySelectorAll('.di-compact-trailing').forEach(el => {
+        el.style.fontSize = '12px';
+        let fs = 12;
+        while (el.scrollWidth > el.clientWidth && fs > 9) {
+          fs -= 0.5;
+          el.style.fontSize = `${fs}px`;
+        }
+        if (el.scrollWidth > el.clientWidth + 1) {
+          overflowCount += 1;
+          details.push(`compactTrailing:${el.textContent}`);
+        }
+      });
+
+      document.querySelectorAll('.exp-big-code, .lock-big-code').forEach(el => {
+        if (el.style.borderRadius === '999px') return;
+        const base = el.classList.contains('exp-big-code') ? 16 : 20;
+        el.style.fontSize = `${base}px`;
+        let fs = base;
+        while (el.scrollWidth > el.clientWidth && fs > Math.round(base * 0.65)) {
+          fs -= 0.5;
+          el.style.fontSize = `${fs}px`;
+        }
+      });
+
+      document.querySelectorAll('.di-expanded').forEach(el => {
+        if (el.scrollHeight > 168 || el.scrollHeight > el.clientHeight + 1) {
+          overflowCount += 1;
+          details.push(`expandedHeight:${el.scrollHeight}`);
+        }
+      });
+
+      document.querySelectorAll('.lock-card').forEach(el => {
+        if (el.scrollHeight > 205 || el.scrollHeight > el.clientHeight + 1) {
+          overflowCount += 1;
+          details.push(`lockHeight:${el.scrollHeight}`);
+        }
+      });
+
+      const badge = document.getElementById('overflowBadge');
+      if (overflowCount === 0) {
+        badge.className = 'audit-badge';
+        badge.textContent = '布局自检：0 项溢出 ✓';
+        badge.title = '所有 compactTrailing(≤56px)、Expanded、LockCard(含多件快递2×2) 均零裁切零溢出';
+      } else {
+        badge.className = 'audit-badge warn';
+        badge.textContent = `发现 ${overflowCount} 项越界`;
+        badge.title = details.join(', ');
+      }
+    }
+
+    function renderAll() {
+      renderFilterPills();
+      renderOverviewWall();
+      renderSections();
+      requestAnimationFrame(applyAdaptiveShrinkAndAudit);
+    }
+
+    document.getElementById('filterPills').addEventListener('click', e => {
+      const btn = e.target.closest('[data-filter]');
+      if (!btn) return;
+      state.activeFilter = btn.dataset.filter;
+      state.focusedParcelId = null;
+      renderAll();
+    });
+
+    document.getElementById('overviewWall').addEventListener('click', e => {
+      const card = e.target.closest('[data-jump]');
+      if (!card) return;
+      const catId = card.dataset.jump;
+      if (state.activeFilter !== 'all' && state.activeFilter !== catId) {
+        state.activeFilter = 'all';
+        renderAll();
+      }
+      const target = document.getElementById(`sec-${catId}`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    document.getElementById('sectionsContainer').addEventListener('click', e => {
+      const focusBtn = e.target.closest('[data-focus-parcel]');
+      if (focusBtn) {
+        state.focusedParcelId = focusBtn.dataset.focusParcel;
+        renderAll();
+        return;
+      }
+      const unfocusBtn = e.target.closest('[data-unfocus-parcel]');
+      if (unfocusBtn) {
+        state.focusedParcelId = null;
+        renderAll();
+        return;
+      }
+      const tab = e.target.closest('[data-stage]');
+      if (!tab) return;
+      state.stageByCat[tab.dataset.cat] = Number(tab.dataset.stage);
+      if (tab.dataset.cat === 'parcel') state.focusedParcelId = null;
+      renderAll();
+    });
+
+    document.getElementById('btnToggleBounds').addEventListener('click', e => {
+      state.showBounds = !state.showBounds;
+      document.body.classList.toggle('show-bounds', state.showBounds);
+      e.currentTarget.classList.toggle('active', state.showBounds);
+    });
+
+    document.getElementById('btnToggleStress').addEventListener('click', e => {
+      state.stress = !state.stress;
+      e.currentTarget.classList.toggle('active', state.stress);
+      renderAll();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

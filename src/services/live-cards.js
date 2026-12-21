@@ -1,13 +1,21 @@
 'use strict';
 const {disposition,orderRef,parcelRows}=require('./live-card-policy');
+const {
+  parseSupplementalFragment,
+  hasExplicitDateInText,
+  matchActiveCard,
+  mergeCardState
+} = require('./live-card-fusion');
 
-const { randomUUID } = require('node:crypto');
+const { randomUUID, createHash } = require('node:crypto');
 const http = require('node:http');
 const https = require('node:https');
 const { isTestEnv } = require('./finance-parser');
 const {
   CARD_KINDS,
   KIND_META,
+  VOUCHER_META,
+  STATUS_COLOR_TOKENS,
   extractUrls,
   normalizeDateFromText,
   sanitizeCardDetails,
@@ -198,137 +206,434 @@ function isSafePublicHttpUrl(rawUrl) {
   return true;
 }
 
+function formatCompactCode(raw, maxLen = 6) {
+  return String(raw || '').replace(/\s+/g, '').trim().slice(0, maxLen);
+}
+
+function formatCompactSeat(carriage, seat) {
+  const s = String(seat || '').replace(/\s+/g, '').toUpperCase();
+  const carNum = String(carriage || '').match(/(\d{1,2})/)?.[1];
+  if (carNum && s) {
+    const cShort = `${Number(carNum)}车${s.replace(/^0+(?=\d)/, '')}`;
+    return cShort.length <= 6 ? cShort : s.slice(0, 6);
+  }
+  return s ? s.slice(0, 6) : '';
+}
+
+function formatCompactGate(prefix, gate) {
+  const g = String(gate || '').replace(/\s+/g, '').toUpperCase();
+  if (!g) return '';
+  const combined = `${prefix}${g}`;
+  if (combined.length <= 5) return combined;
+  const primary = g.split(/[,/，]/)[0];
+  return (`${prefix}${primary}`).slice(0, 5);
+}
+
+function formatCapturedAtLabel(iso) {
+  if (!iso) return '';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return '';
+  const hm = new Intl.DateTimeFormat('en-GB', {
+    timeZone: process.env.ATOM_TIMEZONE || 'Asia/Shanghai',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(new Date(ms));
+  return `截于 ${hm}`;
+}
+
+function shiftIsoMinutes(iso, deltaMinutes) {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms + deltaMinutes * 60000).toISOString();
+}
+
 function computeCardPriority(card, now = new Date()) {
   const details = typeof card.details === 'object' && card.details ? card.details : {};
-  const meta = KIND_META[card.kind] || KIND_META.parcel;
+  const isVoucher = card.kind === 'ticket' && details.subtype === 'voucher';
+  const meta = isVoucher ? VOUCHER_META : (KIND_META[card.kind] || KIND_META.parcel);
   const nowMs = now.getTime();
   const eventMs = card.event_time ? Date.parse(card.event_time) : NaN;
+  const endMs = card.end_time ? Date.parse(card.end_time) : NaN;
   const minutesToEvent = Number.isFinite(eventMs) ? Math.round((eventMs - nowMs) / 60000) : null;
+  const minutesToEnd = Number.isFinite(endMs) ? Math.round((endMs - nowMs) / 60000) : null;
 
   let priorityScore = 300;
   let tier = 'P3';
   let urgent = Boolean(card.urgent);
   let stateLabel = card.badge_text || meta.short;
+  let countdownTarget = card.event_time || null;
+  let phase = 'default';
+  let countdownMode = 'none';
+  let compactTrailingText = formatCompactCode(card.primary_code || meta.short);
+  let nextPhaseAt = null;
+  let staleTrailingText = '';
+  let hideOnIsland = false;
+  const dataMode = ['train', 'flight', 'ticket', 'medicine'].includes(card.kind) ? 'timeline' : 'snapshot';
+  const refreshable = false;
+  const capturedAtLabel = card.kind === 'food'
+    ? formatCapturedAtLabel(card.updated_at || card.created_at)
+    : '';
 
   if (card.kind === 'medicine') {
+    const doseCompact = formatCompactCode(details.dosage ? `服${details.dosage}` : '该吃药', 6);
     if (minutesToEvent !== null && minutesToEvent <= 30 && minutesToEvent >= -720) {
       tier = 'P0';
       priorityScore = 980 - Math.max(0, minutesToEvent);
       urgent = true;
       stateLabel = minutesToEvent < 0 ? '超时未服' : '该服药了';
+      phase = minutesToEvent < 0 ? 'overdue' : 'due';
+      countdownMode = minutesToEvent < 0 ? 'none' : 'minutes_only';
+      compactTrailingText = minutesToEvent < 0 ? formatCompactCode(`超${Math.abs(minutesToEvent)}m`) : doseCompact;
+      nextPhaseAt = minutesToEvent >= 0 ? card.event_time : null;
+      staleTrailingText = minutesToEvent >= 0 ? '已超时' : '';
     } else if (minutesToEvent === null) {
       tier = 'P0';
       priorityScore = 960;
       urgent = true;
       stateLabel = '待服药';
+      phase = 'due';
+      countdownMode = 'none';
+      compactTrailingText = doseCompact;
     } else {
       tier = 'P3';
       priorityScore = 420;
       stateLabel = details.schedule_time ? `${details.schedule_time} 服药` : '今日用药';
+      phase = 'upcoming';
+      countdownMode = 'none';
+      compactTrailingText = formatCompactCode(details.schedule_time || card.primary_code || '用药');
+      nextPhaseAt = minutesToEvent > 30 ? shiftIsoMinutes(card.event_time, -30) : null;
+      staleTrailingText = doseCompact;
     }
   } else if (card.kind === 'queue') {
-    const tables = details.tables_ahead;
-    if (details.queue_status === 'calling') {
-      tier = 'P0';
-      priorityScore = 970;
-      urgent = true;
-      stateLabel = '请就餐';
-    } else if (typeof tables === 'number' && tables <= 3) {
-      tier = 'P0';
-      priorityScore = 930 - tables;
-      urgent = true;
-      stateLabel = tables === 0 ? '等待叫号' : `前方 ${tables} 桌`;
-    } else {
-      tier = 'P1';
-      priorityScore = 790;
-      stateLabel = typeof tables === 'number' ? `前方 ${tables} 桌` : (card.badge_text || '排队中');
-    }
+    // 餐厅排队模块已下线，兼容历史库记录但不进入灵动岛
+    hideOnIsland = true;
+    phase = 'retired';
+    countdownMode = 'none';
+    compactTrailingText = formatCompactCode(details.queue_no || card.primary_code || '已下线');
+    stateLabel = '已下线';
   } else if (card.kind === 'food') {
     const cups = details.cups_ahead;
+    const rawFoodCode = String(details.pickup_code || card.primary_code || '').trim();
+    const foodCompact = rawFoodCode ? formatCompactCode(/^\d+$/.test(rawFoodCode) ? `取${rawFoodCode}` : rawFoodCode) : '取餐';
+    compactTrailingText = foodCompact;
+    countdownMode = 'none';
     if (details.food_status === 'ready') {
       tier = 'P0';
       priorityScore = 950;
       urgent = true;
       stateLabel = '请取餐';
+      phase = 'ready';
     } else if (typeof cups === 'number' && cups <= 2) {
       tier = 'P0';
       priorityScore = 910 - cups;
       urgent = true;
       stateLabel = `前方 ${cups} 杯`;
+      phase = 'active_code';
     } else {
       tier = 'P1';
       priorityScore = 810;
       stateLabel = typeof cups === 'number' ? `前方 ${cups} 杯` : (card.badge_text || '制作中');
+      phase = 'active_code';
     }
-  } else if (card.kind === 'ticket' && details.subtype === 'voucher') {
+  } else if (isVoucher) {
+    countdownMode = 'date_only';
     if (minutesToEvent !== null && minutesToEvent <= 90 && minutesToEvent >= -30) {
       tier = 'P0';
       priorityScore = 945 - Math.max(0, minutesToEvent);
       urgent = true;
       stateLabel = '即将去核销';
+      phase = 'expiring_today';
+      compactTrailingText = formatCompactCode(details.pickup_code || card.primary_code || '核销');
     } else if (minutesToEvent !== null && minutesToEvent > 90) {
       tier = 'P3';
       priorityScore = 440 - Math.min(200, Math.floor(minutesToEvent / 60));
       stateLabel = details.planned_date ? `已排 ${details.planned_date.slice(5)}` : (card.badge_text || '待核销');
+      phase = 'valid';
+      compactTrailingText = formatCompactCode(details.planned_date ? details.planned_date.slice(5) : (card.primary_code || '待核销'));
     } else if (details.valid_until) {
       const expMs = Date.parse(`${details.valid_until}T23:59:59+08:00`);
       const daysLeft = Number.isFinite(expMs) ? Math.ceil((expMs - nowMs) / 86400000) : 99;
-      if (daysLeft <= 1) {
+      if (daysLeft < 0) {
+        tier = 'P3';
+        priorityScore = 260;
+        urgent = false;
+        stateLabel = '已过期';
+        phase = 'expired';
+        compactTrailingText = '已过期';
+      } else if (daysLeft <= 1) {
         tier = 'P0';
         priorityScore = 935;
         urgent = true;
         stateLabel = daysLeft <= 0 ? '今日到期' : '明天到期';
+        phase = 'expiring_today';
+        compactTrailingText = daysLeft <= 0 ? '今到期' : '明到期';
       } else if (daysLeft <= 3) {
         tier = 'P1';
         priorityScore = 820;
         urgent = true;
         stateLabel = `剩 ${daysLeft} 天到期`;
+        phase = 'expiring_soon';
+        compactTrailingText = `剩${daysLeft}天`;
       } else {
         tier = 'P3';
         priorityScore = 360;
         stateLabel = `至 ${details.valid_until.slice(5)}`;
+        phase = 'valid';
+        compactTrailingText = `剩${daysLeft}天`;
       }
     } else {
       tier = 'P3';
       priorityScore = 350;
       stateLabel = card.badge_text || '待核销';
+      phase = 'valid';
+      compactTrailingText = formatCompactCode(card.primary_code || '待核销');
     }
-  } else if (card.kind === 'train' || card.kind === 'flight' || card.kind === 'ticket') {
-    if (minutesToEvent !== null && minutesToEvent <= 90 && minutesToEvent >= -30) {
+  } else if (card.kind === 'train') {
+    const gate = details.check_in_gate || '';
+    const compactSeat = formatCompactSeat(details.carriage, details.seat);
+    const compactGate = formatCompactGate('检', gate);
+    if (minutesToEvent !== null && minutesToEvent > 90) {
+      tier = minutesToEvent <= 24 * 60 ? 'P3' : 'P3';
+      priorityScore = minutesToEvent <= 24 * 60 ? 440 - Math.min(200, Math.floor(minutesToEvent / 10)) : 340;
+      stateLabel = card.badge_text || meta.short;
+      phase = 'upcoming';
+      countdownMode = minutesToEvent > 360 ? 'date_only' : 'hm_no_seconds';
+      compactTrailingText = formatCompactCode(details.depart_time || details.train_no || card.primary_code || meta.short);
+      nextPhaseAt = shiftIsoMinutes(card.event_time, -90);
+      staleTrailingText = compactGate || compactSeat || formatCompactCode(details.train_no);
+    } else if (minutesToEvent !== null && minutesToEvent > 15 && minutesToEvent <= 90) {
       tier = 'P0';
       priorityScore = 945 - Math.max(0, minutesToEvent);
       urgent = true;
-      stateLabel = card.kind === 'train' ? '即将检票' : card.kind === 'flight' ? '即将登机' : '即将开场';
-    } else if (minutesToEvent !== null && minutesToEvent <= 24 * 60 && minutesToEvent > 90) {
+      stateLabel = '即将检票';
+      phase = 'checkin';
+      countdownMode = 'minutes_only';
+      compactTrailingText = compactGate || `${minutesToEvent}m`;
+      nextPhaseAt = shiftIsoMinutes(card.event_time, -15);
+      staleTrailingText = compactSeat || formatCompactCode(details.depart_time || details.train_no);
+    } else if (minutesToEvent !== null && minutesToEvent >= 0 && minutesToEvent <= 15) {
+      tier = 'P0';
+      priorityScore = 945 - Math.max(0, minutesToEvent);
+      urgent = true;
+      stateLabel = '检票上车';
+      phase = 'boarding';
+      countdownMode = 'minutes_only';
+      compactTrailingText = compactSeat || compactGate || `${Math.max(1, minutesToEvent)}m`;
+      nextPhaseAt = card.event_time;
+      staleTrailingText = compactSeat || (details.arrive_time ? formatCompactCode(`${details.arrive_time}到`) : '乘车中');
+    } else if (minutesToEvent !== null && minutesToEvent < 0 && minutesToEnd !== null && minutesToEnd > 0) {
+      tier = 'P1';
+      priorityScore = 780;
+      urgent = false;
+      stateLabel = '乘车中';
+      phase = 'in_transit';
+      countdownTarget = card.end_time;
+      countdownMode = minutesToEnd > 60 ? 'hm_no_seconds' : 'minutes_only';
+      compactTrailingText = compactSeat || (details.arrive_time ? formatCompactCode(`${details.arrive_time}到`) : '乘车中');
+      nextPhaseAt = card.end_time;
+      staleTrailingText = '已到站';
+    } else if (minutesToEnd !== null && minutesToEnd <= 0) {
       tier = 'P3';
-      priorityScore = 440 - Math.min(200, Math.floor(minutesToEvent / 10));
-      stateLabel = card.badge_text || meta.short;
+      priorityScore = 300;
+      urgent = false;
+      stateLabel = '已到达';
+      phase = 'arrived';
+      countdownMode = 'none';
+      compactTrailingText = '已到站';
+    } else if (minutesToEvent !== null && minutesToEvent >= -30) {
+      tier = 'P0';
+      priorityScore = 945;
+      urgent = true;
+      stateLabel = '即将检票';
+      phase = 'boarding';
+      countdownMode = 'none';
+      compactTrailingText = compactSeat || compactGate || formatCompactCode(details.train_no || card.primary_code);
     } else {
       tier = 'P3';
       priorityScore = 340;
       stateLabel = card.badge_text || meta.short;
+      phase = 'upcoming';
+      countdownMode = 'none';
+      compactTrailingText = formatCompactCode(details.depart_time || details.train_no || card.primary_code);
+    }
+  } else if (card.kind === 'flight') {
+    const gate = details.boarding_gate || '';
+    const compactGate = formatCompactGate('登', gate);
+    const compactSeat = formatCompactCode(details.seat);
+    const carousel = formatCompactCode(details.baggage_carousel ? `转盘${details.baggage_carousel}` : '', 6);
+    if (minutesToEvent !== null && minutesToEvent > 120) {
+      tier = 'P3';
+      priorityScore = minutesToEvent <= 24 * 60 ? 440 - Math.min(200, Math.floor(minutesToEvent / 10)) : 340;
+      stateLabel = card.badge_text || meta.short;
+      phase = 'upcoming';
+      countdownMode = minutesToEvent > 360 ? 'date_only' : 'hm_no_seconds';
+      compactTrailingText = formatCompactCode(details.depart_time || details.flight_no || card.primary_code);
+      nextPhaseAt = shiftIsoMinutes(card.event_time, -120);
+      staleTrailingText = compactGate || formatCompactCode(details.flight_no);
+    } else if (minutesToEvent !== null && minutesToEvent > 25 && minutesToEvent <= 120) {
+      tier = minutesToEvent <= 90 ? 'P0' : 'P1';
+      priorityScore = minutesToEvent <= 90 ? 945 - Math.max(0, minutesToEvent) : 760;
+      urgent = minutesToEvent <= 90 ? true : urgent;
+      stateLabel = minutesToEvent <= 90 ? '即将登机' : (card.badge_text || '候机中');
+      phase = 'boarding_gate';
+      countdownMode = 'minutes_only';
+      compactTrailingText = compactGate || formatCompactCode(details.flight_no || `${minutesToEvent}m`);
+      nextPhaseAt = shiftIsoMinutes(card.event_time, -25);
+      staleTrailingText = compactSeat || compactGate || formatCompactCode(details.flight_no);
+    } else if (minutesToEvent !== null && minutesToEvent >= 0 && minutesToEvent <= 25) {
+      tier = 'P0';
+      priorityScore = 945 - Math.max(0, minutesToEvent);
+      urgent = true;
+      stateLabel = '即将登机';
+      phase = 'boarding_seat';
+      countdownMode = 'minutes_only';
+      compactTrailingText = compactSeat || compactGate || `${Math.max(1, minutesToEvent)}m`;
+      nextPhaseAt = card.event_time;
+      staleTrailingText = compactSeat || (details.arrive_time ? formatCompactCode(`${details.arrive_time}到`) : '飞行中');
+    } else if (minutesToEvent !== null && minutesToEvent < 0 && minutesToEnd !== null && minutesToEnd > 0) {
+      tier = 'P1';
+      priorityScore = 760;
+      urgent = false;
+      stateLabel = '飞行中';
+      phase = 'in_flight';
+      countdownTarget = card.end_time;
+      countdownMode = minutesToEnd > 60 ? 'hm_no_seconds' : 'minutes_only';
+      compactTrailingText = compactSeat || (details.arrive_time ? formatCompactCode(`${details.arrive_time}到`) : '飞行中');
+      nextPhaseAt = card.end_time;
+      staleTrailingText = carousel || '已落地';
+    } else if (minutesToEnd !== null && minutesToEnd <= 0) {
+      tier = 'P3';
+      priorityScore = 300;
+      urgent = false;
+      stateLabel = '已落地';
+      phase = 'landed';
+      countdownMode = 'none';
+      compactTrailingText = carousel || '已落地';
+    } else if (minutesToEvent !== null && minutesToEvent >= -30) {
+      tier = 'P0';
+      priorityScore = 945;
+      urgent = true;
+      stateLabel = '即将登机';
+      phase = 'boarding_seat';
+      countdownMode = 'none';
+      compactTrailingText = compactSeat || compactGate || formatCompactCode(details.flight_no || card.primary_code);
+    } else {
+      tier = 'P3';
+      priorityScore = 340;
+      stateLabel = card.badge_text || meta.short;
+      phase = 'upcoming';
+      countdownMode = 'none';
+      compactTrailingText = formatCompactCode(details.depart_time || details.flight_no || card.primary_code);
+    }
+  } else if (card.kind === 'ticket') {
+    const showHallSeat = formatCompactCode(`${String(details.hall || '').replace(/号?厅/g, '厅')}${String(details.seat || '').replace(/排/g, '-').replace(/座/g, '')}`, 6);
+    if (minutesToEvent !== null && minutesToEvent > 60) {
+      tier = minutesToEvent <= 90 ? 'P0' : 'P3';
+      priorityScore = minutesToEvent <= 90 ? 945 - Math.max(0, minutesToEvent) : (minutesToEvent <= 24 * 60 ? 440 - Math.min(200, Math.floor(minutesToEvent / 10)) : 340);
+      urgent = minutesToEvent <= 90 ? true : urgent;
+      stateLabel = minutesToEvent <= 90 ? '即将开场' : (card.badge_text || meta.short);
+      phase = 'upcoming';
+      countdownMode = minutesToEvent > 360 ? 'date_only' : 'hm_no_seconds';
+      compactTrailingText = formatCompactCode(details.start_time || card.primary_code || meta.short);
+      nextPhaseAt = shiftIsoMinutes(card.event_time, -60);
+      staleTrailingText = formatCompactCode(details.pickup_code || showHallSeat || details.start_time);
+    } else if (minutesToEvent !== null && minutesToEvent > 15 && minutesToEvent <= 60) {
+      tier = 'P0';
+      priorityScore = 945 - Math.max(0, minutesToEvent);
+      urgent = true;
+      stateLabel = '即将开场';
+      phase = 'checkin';
+      countdownMode = 'minutes_only';
+      compactTrailingText = formatCompactCode(details.pickup_code || details.hall || `${minutesToEvent}m`);
+      nextPhaseAt = shiftIsoMinutes(card.event_time, -15);
+      staleTrailingText = showHallSeat || formatCompactCode(details.pickup_code || '入场');
+    } else if (minutesToEvent !== null && minutesToEvent >= -10 && minutesToEvent <= 15) {
+      tier = 'P0';
+      priorityScore = 945 - Math.max(0, minutesToEvent);
+      urgent = true;
+      stateLabel = '即将开场';
+      phase = 'seating';
+      countdownMode = minutesToEvent >= 0 ? 'minutes_only' : 'none';
+      compactTrailingText = showHallSeat || formatCompactCode(details.pickup_code || card.primary_code || '入场');
+      nextPhaseAt = shiftIsoMinutes(card.event_time, 10);
+      staleTrailingText = '放映中';
+    } else if (minutesToEvent !== null && minutesToEvent < -10 && (minutesToEnd === null || minutesToEnd > 0)) {
+      tier = minutesToEvent >= -30 ? 'P0' : 'P3';
+      priorityScore = minutesToEvent >= -30 ? 945 : 320;
+      urgent = minutesToEvent >= -30;
+      stateLabel = minutesToEvent >= -30 ? '即将开场' : '放映中';
+      phase = 'in_show';
+      countdownMode = 'none';
+      compactTrailingText = showHallSeat || '放映中';
+    } else {
+      tier = 'P3';
+      priorityScore = 340;
+      stateLabel = card.badge_text || meta.short;
+      phase = 'upcoming';
+      countdownMode = 'none';
+      compactTrailingText = formatCompactCode(details.start_time || card.primary_code || meta.short);
     }
   } else if (card.kind === 'parcel') {
     tier = 'P2';
-    priorityScore = urgent ? 660 : 600;
-    stateLabel = card.badge_text || '待取件';
+    const hasPickupCode = Boolean(String(details.pickup_code || '').trim());
+    const isTransitOnly = !hasPickupCode && /^(?:运输中|派送中|已揽收)$/.test(String(details.pickup_status || '').trim());
+    const createdMs = card.created_at ? Date.parse(card.created_at) : NaN;
+    const ageHours = Number.isFinite(createdMs) ? (nowMs - createdMs) / 3600000 : 0;
+    const isOverdueText = /(?:已滞留|超期未取|滞留)/.test(`${details.pickup_status || ''}${card.badge_text || ''}`);
+    const isOverdue = !isTransitOnly && (isOverdueText || (hasPickupCode && Number.isFinite(createdMs) && ageHours >= 48));
+
+    countdownMode = 'none';
+    if (isTransitOnly) {
+      phase = 'transit_only';
+      hideOnIsland = true;
+      priorityScore = 520;
+      stateLabel = details.pickup_status || '运输中';
+      compactTrailingText = '';
+    } else if (isOverdue) {
+      phase = 'overdue';
+      urgent = true;
+      priorityScore = 660;
+      stateLabel = '滞留提醒';
+      compactTrailingText = formatCompactCode(details.pickup_code || card.primary_code || '滞留');
+    } else {
+      phase = 'ready_pickup';
+      priorityScore = urgent ? 660 : 600;
+      stateLabel = card.badge_text || '待取件';
+      compactTrailingText = formatCompactCode(details.pickup_code || card.primary_code || '待取');
+      if (hasPickupCode && Number.isFinite(createdMs)) {
+        nextPhaseAt = shiftIsoMinutes(new Date(createdMs).toISOString(), 48 * 60);
+        staleTrailingText = '已放2天';
+      }
+    }
   }
 
   return {
     ...card,
     meta,
+    accent_hex: meta.accentHex || '#94A3B8',
+    data_mode: dataMode,
+    phase,
+    countdown_mode: countdownMode,
+    compact_trailing_text: compactTrailingText,
+    next_phase_at: nextPhaseAt,
+    stale_trailing_text: staleTrailingText,
+    refreshable,
+    captured_at_label: capturedAtLabel,
+    hide_on_island: hideOnIsland,
     tier,
     priority_score: priorityScore,
     urgent,
     state_label: stateLabel,
     minutes_to_event: minutesToEvent,
-    countdown_target: card.event_time || null
+    countdown_target: countdownTarget
   };
 }
 
 function buildLiveDeck(cards = [], now = new Date()) {
   const active = (Array.isArray(cards) ? cards : [])
-    .filter(c => c.status === 'active')
+    .filter(c => c.status === 'active' && c.kind !== 'queue')
     .map(c => computeCardPriority(c, now));
 
   const parcels = active.filter(c => c.kind === 'parcel');
@@ -338,6 +643,8 @@ function buildLiveDeck(cards = [], now = new Date()) {
   if (parcels.length > 0) {
     const first = parcels[0];
     const maxScore = Math.max(...parcels.map(p => p.priority_score));
+    const hasOverdue = parcels.some(p => p.phase === 'overdue');
+    const allTransitOnly = parcels.every(p => p.hide_on_island);
     deckRaw.push({
       id: parcels.length === 1 ? first.id : 'parcel_bundle',
       representative_id: first.id,
@@ -350,7 +657,7 @@ function buildLiveDeck(cards = [], now = new Date()) {
         : first.subtitle,
       primary_code: first.primary_code,
       badge_text: parcels.length > 1 ? `${parcels.length} 件待取` : first.badge_text,
-      state_label: parcels.length > 1 ? `${parcels.length} 件待取` : first.state_label,
+      state_label: parcels.length > 1 ? (hasOverdue ? '有滞留包裹' : `${parcels.length} 件待取`) : first.state_label,
       urgent: parcels.some(p => p.urgent),
       priority_score: maxScore,
       tier: 'P2',
@@ -362,6 +669,16 @@ function buildLiveDeck(cards = [], now = new Date()) {
       nav_label: first.nav_label || '',
       details: first.details || {},
       meta: KIND_META.parcel,
+      accent_hex: KIND_META.parcel.accentHex,
+      data_mode: 'snapshot',
+      phase: allTransitOnly ? 'transit_only' : (hasOverdue ? 'overdue' : 'ready_pickup'),
+      countdown_mode: 'none',
+      compact_trailing_text: parcels.length > 1 ? `${parcels.length}件待取` : (first.compact_trailing_text || formatCompactCode(first.primary_code)),
+      next_phase_at: first.next_phase_at || null,
+      stale_trailing_text: first.stale_trailing_text || '',
+      refreshable: false,
+      captured_at_label: '',
+      hide_on_island: allTransitOnly,
       items: parcels.map(p => ({
         id: p.id,
         title: p.title,
@@ -524,9 +841,23 @@ function createLiveCardsService(db) {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )`);
     await run(`CREATE TABLE IF NOT EXISTS live_meta (k TEXT PRIMARY KEY, v TEXT)`);
+    await run(`CREATE TABLE IF NOT EXISTS live_card_pending_links (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'manual',
+      raw_text TEXT NOT NULL DEFAULT '',
+      fragment_json TEXT NOT NULL DEFAULT '{}',
+      candidates_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'pending',
+      resolved_card_id TEXT NOT NULL DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`);
     await run('CREATE INDEX IF NOT EXISTS idx_live_cards_status_deleted ON live_cards(status, deleted_at, event_time ASC, updated_at DESC)');
     await run('CREATE INDEX IF NOT EXISTS idx_live_cards_dedupe ON live_cards(dedupe_key, status)');
     await run('CREATE INDEX IF NOT EXISTS idx_medicine_plans_active ON medicine_plans(active, deleted_at)');
+    await run('CREATE INDEX IF NOT EXISTS idx_live_pending_status ON live_card_pending_links(status, created_at DESC)');
   })();
 
   let brandSeedPromise = null;
@@ -1006,6 +1337,14 @@ function createLiveCardsService(db) {
       message: '未新增实时卡片，未更改已有订单' };
   }
 
+  function linkVersion(row) {
+    return createHash('sha256').update(JSON.stringify([row.id,row.details_json,row.event_time,row.status,row.primary_code,row.updated_at])).digest('hex');
+  }
+
+  async function expireLinks() {
+    await run("DELETE FROM live_card_pending_links WHERE created_at < datetime('now','-24 hours')");
+  }
+
   async function ingestInput(payload = {}, options = {}) {
     await ready;
     const raw = (typeof payload === 'string') ? { text: payload } : (payload || {});
@@ -1016,6 +1355,9 @@ function createLiveCardsService(db) {
     const inputUrl = raw.url || raw.track_url || explicitUrls[0] || '';
 
     let parsed = null;
+    if (raw.kind === 'queue' || raw.preparsed_card?.kind === 'queue') {
+      throw Object.assign(new Error('餐厅排队模块已下线'), { status: 400 });
+    }
     if (raw.preparsed_card && CARD_KINDS.includes(raw.preparsed_card.kind)) {
       parsed = {
         ...raw.preparsed_card,
@@ -1062,12 +1404,27 @@ function createLiveCardsService(db) {
         no_ai: Boolean(options.no_ai)
       });
       if (!parsed) {
-        throw Object.assign(new Error('暂未识别为快递、取餐、排队、高铁、航班、电影或用药卡片内容'), { status: 400 });
+        parsed = parseSupplementalFragment(combinedText, { app: raw.app || raw.source_app });
+      }
+      if (!parsed) {
+        throw Object.assign(new Error('暂未识别为快递、取餐、高铁、航班、电影或用药卡片内容'), { status: 400 });
       }
       parsed.details = sanitizeCardDetails(parsed.kind, parsed.details);
     }
 
-    const parcels = parsed.kind === 'parcel' ? parcelRows(combinedText) : [];
+    if (['flight','train','ticket'].includes(parsed.kind) && combinedText && parsed.parse_method!=='manual') {
+      parsed.has_explicit_date=hasExplicitDateInText(combinedText);
+      if(parsed.is_fragment && parsed.has_explicit_date && parsed.kind!=='ticket') {
+        parsed.details.event_date=normalizeDateFromText(combinedText);
+      }
+    }
+    if(parsed.kind==='medicine' && combinedText) {
+      const doseOnly=parseSupplementalFragment(combinedText);
+      if(doseOnly?.kind==='medicine') parsed=doseOnly;
+      if(hasExplicitDateInText(combinedText)) parsed.details.event_date=normalizeDateFromText(combinedText);
+      parsed.summary=[parsed.details.medicine_name,parsed.details.dosage==='1次'?'':parsed.details.dosage,parsed.details.timing_note,'仅本次提醒'].filter(Boolean).join(' · ');
+    }
+    const parcels = parsed.kind === 'parcel' && !parsed.is_fragment ? parcelRows(combinedText) : [];
     if (parcels.length) {
       const results = [];
       for (const {station, code, courier} of parcels) {
@@ -1099,28 +1456,83 @@ function createLiveCardsService(db) {
     });
 
     return serial(async () => {
-      const existing = parsed.dedupe_key
-        ? await get(`SELECT * FROM live_cards WHERE dedupe_key = ? AND status = 'active' AND deleted_at IS NULL LIMIT 1`, [parsed.dedupe_key])
-        : null;
+      const activeRows = await all(`SELECT * FROM live_cards WHERE status = 'active' AND deleted_at IS NULL`);
+      const activeDecorated = activeRows.filter(r=>r.kind===parsed.kind || parsed.kind_candidates?.includes(r.kind)).map(r => decorateRow(r));
+      const match = matchActiveCard(parsed, activeDecorated);
+
+      if (match.decision === 'needs_confirmation' && match.candidates.length > 0) {
+        await expireLinks();
+        const versions = new Map(activeRows.map(r=>[r.id,linkVersion(r)]));
+        const choices = match.candidates.map(c=>({...c,version:versions.get(c.card_id)}));
+        const repeated=await get("SELECT id FROM live_card_pending_links WHERE status='pending' AND kind=? AND raw_text=? AND candidates_json=? LIMIT 1",
+          [parsed.kind,combinedText.slice(0,4000),JSON.stringify(choices)]);
+        const pendingId = repeated?.id || `lpl_${randomUUID().slice(0, 12)}`;
+        if (!repeated) await run(
+          `INSERT INTO live_card_pending_links (id, kind, summary, source, raw_text, fragment_json, candidates_json, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+          [
+            pendingId,
+            parsed.kind,
+            parsed.summary || parsed.title || '补充行程信息',
+            String(raw.source || 'manual').slice(0, 32),
+            combinedText.slice(0, 4000),
+            JSON.stringify(parsed),
+            JSON.stringify(choices)
+          ]
+        );
+        const allActive = await listCards({ status: 'active' });
+        const { deck } = buildLiveDeck(allActive);
+        return {
+          success: true,
+          action: 'needs_confirmation',
+          pending_link_id: pendingId,
+          summary: parsed.summary || '发现补充信息',
+          fragment: parsed,
+          candidates: match.candidates,
+          match_reason: match.match_reason,
+          card: null,
+          deck,
+          deck_total: deck.length,
+          deep_link: '',
+          reminders_title: '',
+          reminders_notes: '',
+          message: `🔎 识别到补充信息（${parsed.summary || KIND_META[parsed.kind]?.label}），请选择要关联的卡片`
+        };
+      }
+
+      const existing = match.decision === 'auto_merge' ? match.target : null;
+      if (!existing && parsed.is_fragment) {
+        throw Object.assign(new Error('暂未找到可关联的活动卡片，请先录入完整订单或补充航班号/车次'), { status: 400 });
+      }
 
       let cardId;
       let action = 'created';
+      let matchReason = match.match_reason;
 
       if (existing) {
         action = 'updated';
         cardId = existing.id;
-        let oldDetails = {};
-        try { oldDetails = JSON.parse(existing.details_json || '{}') || {}; } catch (_) {}
-        oldDetails = sanitizeCardDetails(existing.kind, oldDetails);
-        const newCleanDetails = sanitizeCardDetails(parsed.kind, parsed.details);
-        const mergedDetails = { ...oldDetails };
-        for (const [k, v] of Object.entries(newCleanDetails)) {
-          if (v !== '' && v !== null && v !== undefined) mergedDetails[k] = v;
-        }
-        const finalMergedDetails = sanitizeCardDetails(parsed.kind, mergedDetails);
-        const mergedSubtitle = parsed.subtitle || existing.subtitle;
-        const mergedPrimary = parsed.primary_code || existing.primary_code;
-        const mergedBadge = parsed.badge_text || existing.badge_text;
+        const merged = mergeCardState(
+          existing,
+          { ...parsed, details: sanitizeCardDetails(parsed.kind, parsed.details) },
+          { sanitize: sanitizeCardDetails, multi_passenger: match.multi_passenger }
+        );
+        const manualSet = new Set(Array.isArray(merged.details?._manual_fields) ? merged.details._manual_fields : []);
+        const nextDeepLink = manualSet.has('deep_link')
+          ? existing.deep_link
+          : (await resolveDeepLink({
+              kind: existing.kind,
+              title: merged.title,
+              source_app: merged.source_app,
+              details: merged.details,
+              subtitle: merged.subtitle,
+              raw_text: combinedText,
+              track_url: parsed.track_url || existing.track_url,
+              explicit_deep_link: parsed.deep_link || raw.deep_link
+            })) || existing.deep_link;
+        const nextRawText = (!merged.is_stale && combinedText && !String(existing.raw_text || '').includes(combinedText.slice(0, 80)))
+          ? [existing.raw_text, combinedText].filter(Boolean).join('\n').slice(0, 4000)
+          : (existing.raw_text || combinedText);
 
         await run(
           `UPDATE live_cards
@@ -1130,22 +1542,24 @@ function createLiveCardsService(db) {
                source_app = COALESCE(NULLIF(?, ''), source_app),
                deep_link = COALESCE(NULLIF(?, ''), deep_link),
                track_url = COALESCE(NULLIF(?, ''), track_url),
+               dedupe_key = COALESCE(NULLIF(?, ''), dedupe_key),
                raw_text = ?, updated_at = CURRENT_TIMESTAMP
            WHERE id = ?`,
           [
-            parsed.title || existing.title,
-            mergedSubtitle,
-            mergedPrimary,
-            mergedBadge,
-            parsed.urgent == null ? Number(existing.urgent) : Number(Boolean(parsed.urgent)),
-            parsed.event_time,
-            parsed.end_time,
-            parsed.expires_at,
-            JSON.stringify(finalMergedDetails),
-            parsed.source_app || '',
-            resolvedDeepLink,
+            merged.title || existing.title,
+            merged.subtitle,
+            merged.primary_code,
+            merged.badge_text,
+            Number(Boolean(merged.urgent)),
+            merged.event_time,
+            merged.end_time,
+            merged.expires_at,
+            JSON.stringify(merged.details),
+            merged.source_app || '',
+            nextDeepLink || '',
             parsed.track_url || '',
-            combinedText || existing.raw_text,
+            merged.dedupe_key || existing.dedupe_key || '',
+            nextRawText,
             cardId
           ]
         );
@@ -1197,12 +1611,14 @@ function createLiveCardsService(db) {
       const { reminders_title, reminders_notes } = formatRemindersOutput(saved);
 
       const emoji = KIND_META[saved.kind]?.emoji || '⚡';
-      const actionText = action === 'updated' ? '已更新实时卡' : '已上实时卡';
+      const actionText = action === 'updated' ? '已融合更新实时卡' : '已上实时卡';
       const message = `${emoji} ${actionText}：${saved.title} · ${saved.primary_code}`.trim();
 
       return {
         success: true,
         action,
+        merged: action === 'updated',
+        match_reason: matchReason,
         card: saved,
         deck,
         deck_total: deck.length,
@@ -1228,14 +1644,17 @@ function createLiveCardsService(db) {
     await materializeMedicineCards();
     await autoExpireCards();
 
-    const [activeCards, historyRows, plans, brandLinks, financeHints] = await Promise.all([
+    const [activeRaw, historyRows, plans, brandLinks, financeHints, pendingRaw] = await Promise.all([
       listCards({ status: 'active' }),
-      all(`SELECT * FROM live_cards WHERE status IN ('completed', 'expired') AND deleted_at IS NULL ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT 40`),
+      all(`SELECT * FROM live_cards WHERE status IN ('completed', 'expired') AND deleted_at IS NULL AND kind != 'queue' ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT 40`),
       listMedicinePlans(),
       listBrandLinks(),
-      getRecentFinanceHints()
+      getRecentFinanceHints(),
+      listPendingLinks()
     ]);
 
+    const activeCards = activeRaw.filter(c => c.kind !== 'queue');
+    const pendingLinks = pendingRaw.filter(p => p.kind !== 'queue');
     const financeMap = await getLinkedFinanceMap(historyRows.map(r => r.finance_tx_id));
     const history = historyRows.map(r => decorateRow(r, financeMap.get(r.finance_tx_id) || null));
     const { deck, lock_screen_summary } = buildLiveDeck(activeCards);
@@ -1250,6 +1669,7 @@ function createLiveCardsService(db) {
       deck,
       lock_screen_summary,
       history,
+      pending_links: pendingLinks,
       medicine_plans: plans,
       brand_links: brandLinks,
       recent_finance_hints: financeHints,
@@ -1269,7 +1689,16 @@ function createLiveCardsService(db) {
 
     let curDetails = {};
     try { curDetails = JSON.parse(existing.details_json || '{}') || {}; } catch (_) {}
-    const nextDetails = (patch.details && typeof patch.details === 'object') ? { ...curDetails, ...patch.details } : curDetails;
+    const manualFields = new Set(Array.isArray(curDetails._manual_fields) ? curDetails._manual_fields : []);
+    for (const key of ['title', 'subtitle', 'primary_code', 'badge_text', 'deep_link', 'track_url']) {
+      if (patch[key] !== undefined && patch[key] !== null) manualFields.add(key);
+    }
+    if (patch.details && typeof patch.details === 'object') {
+      for (const dk of Object.keys(patch.details)) manualFields.add(dk);
+    }
+    const nextDetails = (patch.details && typeof patch.details === 'object') ? { ...curDetails, ...patch.details } : { ...curDetails };
+    if (manualFields.size > 0) nextDetails._manual_fields = [...manualFields];
+    const cleanNextDetails = sanitizeCardDetails(existing.kind, nextDetails);
 
     await run(
       `UPDATE live_cards
@@ -1291,11 +1720,134 @@ function createLiveCardsService(db) {
         patch.urgent == null ? null : (patch.urgent ? 1 : 0),
         patch.deep_link ?? null,
         patch.track_url ?? null,
-        JSON.stringify(nextDetails),
+        JSON.stringify(cleanNextDetails),
         id
       ]
     );
     return computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [id])));
+  }
+
+  async function listPendingLinks() {
+    await ready;
+    await expireLinks();
+    const rows = await all(`SELECT * FROM live_card_pending_links WHERE status = 'pending' ORDER BY created_at DESC LIMIT 20`);
+    return rows.map(r => {
+      let fragment = {};
+      let candidates = [];
+      try { fragment = JSON.parse(r.fragment_json || '{}') || {}; } catch (_) {}
+      try { candidates = JSON.parse(r.candidates_json || '[]') || []; } catch (_) {}
+      return {
+        id: r.id,
+        kind: r.kind,
+        summary: r.summary,
+        source: r.source,
+        raw_text: r.raw_text,
+        fragment,
+        candidates,
+        status: r.status,
+        created_at: r.created_at
+      };
+    });
+  }
+
+  async function resolvePendingLink(pendingId, { card_id, passenger = '' } = {}) {
+    await ready;
+    return serial(async () => {
+      await expireLinks();
+      const pending = await get(`SELECT * FROM live_card_pending_links WHERE id = ? AND status = 'pending'`, [pendingId]);
+      if (!pending) throw Object.assign(new Error('未找到待确认的关联请求'), { status: 404 });
+      if (!card_id) throw Object.assign(new Error('请选择要关联的目标卡片'), { status: 400 });
+
+      const targetRow = await get(`SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL`, [card_id]);
+      if (!targetRow || targetRow.status !== 'active') throw Object.assign(new Error('目标卡片已结束，请重新选择'), { status: 409 });
+      const choices = JSON.parse(pending.candidates_json || '[]');
+      const choice = choices.find(c=>c.card_id===card_id && c.kind===targetRow.kind && (c.passenger || '')===passenger);
+      if(!choice || !choice.version || choice.version!==linkVersion(targetRow)) {
+        throw Object.assign(new Error('所选卡片不匹配或已更新，请忽略此请求并重新提交截图'), {status:409});
+      }
+
+      let fragment = {};
+      try { fragment = JSON.parse(pending.fragment_json || '{}') || {}; } catch (_) {}
+      if(passenger) fragment.details={...fragment.details,passenger};
+      const targetDecorated = decorateRow(targetRow);
+      const matchHint = matchActiveCard(fragment, [targetDecorated]);
+      if(!matchHint.candidates.some(c=>c.card_id===card_id)) throw Object.assign(new Error('目标已不符合关联条件'),{status:409});
+      const merged = mergeCardState(targetDecorated, fragment, {
+        sanitize: sanitizeCardDetails,
+        multi_passenger: Boolean(matchHint.multi_passenger || (passenger && passenger!==targetDecorated.details.passenger))
+      });
+      const manualSet = new Set(Array.isArray(merged.details?._manual_fields) ? merged.details._manual_fields : []);
+      const nextDeepLink = manualSet.has('deep_link')
+        ? targetRow.deep_link
+        : (await resolveDeepLink({
+            kind: targetRow.kind,
+            title: merged.title,
+            source_app: merged.source_app,
+            details: merged.details,
+            subtitle: merged.subtitle,
+            raw_text: pending.raw_text,
+            track_url: fragment.track_url || targetRow.track_url,
+            explicit_deep_link: fragment.deep_link || ''
+          })) || targetRow.deep_link;
+      const nextRawText = (!merged.is_stale && pending.raw_text && !String(targetRow.raw_text || '').includes(pending.raw_text.slice(0, 80)))
+        ? [targetRow.raw_text, pending.raw_text].filter(Boolean).join('\n').slice(0, 4000)
+        : (targetRow.raw_text || pending.raw_text);
+
+      await run(
+        `UPDATE live_cards
+         SET title = ?, subtitle = ?, primary_code = ?, badge_text = ?, urgent = ?,
+             event_time = COALESCE(?, event_time), end_time = COALESCE(?, end_time),
+             expires_at = COALESCE(?, expires_at), details_json = ?,
+             deep_link = COALESCE(NULLIF(?, ''), deep_link),
+             dedupe_key = COALESCE(NULLIF(?, ''), dedupe_key),
+             raw_text = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [
+          merged.title || targetRow.title,
+          merged.subtitle,
+          merged.primary_code,
+          merged.badge_text,
+          Number(Boolean(merged.urgent)),
+          merged.event_time,
+          merged.end_time,
+          merged.expires_at,
+          JSON.stringify(merged.details),
+          nextDeepLink || '',
+          merged.dedupe_key || targetRow.dedupe_key || '',
+          nextRawText,
+          card_id
+        ]
+      );
+      await run(
+        `UPDATE live_card_pending_links SET status = 'resolved', resolved_card_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+        [card_id, pendingId]
+      );
+
+      let saved = decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [card_id]));
+      await syncCardToPlanner(saved);
+      const financeMap = await getLinkedFinanceMap([saved.finance_tx_id]);
+      saved = computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [card_id]), financeMap.get(saved.finance_tx_id) || null));
+
+      const allActive = await listCards({ status: 'active' });
+      const { deck } = buildLiveDeck(allActive);
+      return {
+        success: true,
+        action: 'updated',
+        merged: true,
+        pending_link_id: pendingId,
+        card: saved,
+        deck,
+        deck_total: deck.length,
+        message: `✓ 已将补充信息关联到「${saved.title}」`
+      };
+    });
+  }
+
+  async function dismissPendingLink(pendingId) {
+    await ready;
+    const res = await run(`UPDATE live_card_pending_links SET status = 'dismissed', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'`, [pendingId]);
+    if (!res.changes) throw Object.assign(new Error('未找到待确认的关联请求'), { status: 404 });
+    return { success: true };
   }
 
   async function completeCard(id, ref = '') {
@@ -1425,53 +1977,20 @@ function createLiveCardsService(db) {
     return { synced };
   }
 
-  async function refreshQueueCard(id, options = {}) {
+  async function refreshQueueCard(id) {
     await ready;
-    const existing = await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [id]);
-    if (!existing) throw Object.assign(new Error('未找到对应实时卡片'), { status: 404 });
-    if (!existing.track_url) {
-      return { success: true, refreshed: false, card: computeCardPriority(decorateRow(existing)), reason: '该卡片未绑定公开排队链接，请点直达跳转原页面查看' };
-    }
-    if (!isSafePublicHttpUrl(existing.track_url)) {
-      throw Object.assign(new Error('仅允许刷新公网 HTTP/HTTPS 排队链接'), { status: 400 });
-    }
-
-    const fetcher = options.fetcher || fetchPublicText;
-    const html = await fetcher(existing.track_url);
-    const parsed = parseQueueHtmlSnapshot(html);
-    const nowIso = new Date().toISOString();
-
-    if (!parsed.ok) {
-      await run('UPDATE live_cards SET last_tracked_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [nowIso, id]);
-      return { success: true, refreshed: false, card: computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [id]))), reason: parsed.reason };
-    }
-
-    let details = {};
-    try { details = JSON.parse(existing.details_json || '{}') || {}; } catch (_) {}
-    details.tables_ahead = parsed.tables_ahead;
-    if (parsed.wait_minutes !== null) details.wait_minutes = parsed.wait_minutes;
-    details.queue_status = parsed.queue_status;
-
-    const subParts = [details.table_type, `前方 ${parsed.tables_ahead} 桌`, details.wait_minutes != null ? `约 ${details.wait_minutes} 分钟` : ''].filter(Boolean);
-    await run(
-      `UPDATE live_cards SET subtitle = ?, badge_text = ?, urgent = ?, details_json = ?, last_tracked_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [subParts.join(' · '), parsed.badge_text, parsed.urgent ? 1 : 0, JSON.stringify(details), nowIso, id]
-    );
-    const updated = computeCardPriority(decorateRow(await get('SELECT * FROM live_cards WHERE id = ?', [id])));
-    return { success: true, refreshed: true, card: updated, message: `↻ 已刷新：${updated.title} · ${parsed.badge_text}` };
+    const existing = id ? await get('SELECT * FROM live_cards WHERE id = ? AND deleted_at IS NULL', [id]) : null;
+    return {
+      success: true,
+      refreshed: false,
+      card: existing ? computeCardPriority(decorateRow(existing)) : null,
+      reason: '餐厅排队刷新功能已下线'
+    };
   }
 
-  async function refreshAllActiveQueues(options = {}) {
+  async function refreshAllActiveQueues() {
     await ready;
-    const rows = await all(`SELECT id, track_url FROM live_cards WHERE kind = 'queue' AND status = 'active' AND deleted_at IS NULL AND track_url != ''`);
-    let refreshed = 0;
-    for (const r of rows) {
-      try {
-        const res = await refreshQueueCard(r.id, options);
-        if (res.refreshed) refreshed++;
-      } catch (_) {}
-    }
-    return { total: rows.length, refreshed };
+    return { total: 0, refreshed: 0 };
   }
 
   // Medicine Plans CRUD
@@ -1584,13 +2103,21 @@ function createLiveCardsService(db) {
           force_ai: true
         });
     if (!enriched || enriched.kind !== existing.kind) return decorateRow(existing);
+    // Do not let an AI pass on a partial screenshot replace a fused itinerary.
+    if (['flight','train'].includes(existing.kind) && !hasExplicitDateInText(text) && existing.event_time) return decorateRow(existing);
 
     const oldDetails = sanitizeCardDetails(existing.kind, (() => {
       try { return JSON.parse(existing.details_json || '{}') || {}; } catch { return {}; }
     })());
+    const manualLocked = new Set(Array.isArray(oldDetails._manual_fields) ? oldDetails._manual_fields : []);
     const newCleanDetails = sanitizeCardDetails(enriched.kind, enriched.details);
+    if (['flight','train'].includes(existing.kind)) {
+      const match=matchActiveCard({...enriched,has_explicit_date:hasExplicitDateInText(text)},[decorateRow(existing)]);
+      if(match.decision!=='auto_merge' || match.multi_passenger) return decorateRow(existing);
+    }
     const combinedDetails = { ...oldDetails };
     for (const [k, v] of Object.entries(newCleanDetails)) {
+      if (k === '_manual_fields' || manualLocked.has(k)) continue;
       if (v === '' || v === null || v === undefined) continue;
       if (existing.kind === 'queue' && k === 'queue_no' && newCleanDetails.current_calling_no && combinedDetails.queue_no === newCleanDetails.current_calling_no) {
         combinedDetails[k] = v;
@@ -1599,16 +2126,18 @@ function createLiveCardsService(db) {
       if (combinedDetails[k] == null || combinedDetails[k] === '') combinedDetails[k] = v;
     }
     const mergedDetails = sanitizeCardDetails(existing.kind, combinedDetails);
-    const resolvedDeepLink = await resolveDeepLink({
-      kind: enriched.kind,
-      title: enriched.title || existing.title,
-      source_app: enriched.source_app || existing.source_app,
-      details: mergedDetails,
-      subtitle: enriched.subtitle || existing.subtitle,
-      raw_text: text,
-      track_url: enriched.track_url || existing.track_url,
-      explicit_deep_link: enriched.deep_link || ''
-    });
+    const resolvedDeepLink = manualLocked.has('deep_link')
+      ? existing.deep_link
+      : await resolveDeepLink({
+          kind: enriched.kind,
+          title: enriched.title || existing.title,
+          source_app: enriched.source_app || existing.source_app,
+          details: mergedDetails,
+          subtitle: enriched.subtitle || existing.subtitle,
+          raw_text: text,
+          track_url: enriched.track_url || existing.track_url,
+          explicit_deep_link: enriched.deep_link || ''
+        });
 
     await serial(async () => {
       const current = await get('SELECT * FROM live_cards WHERE id = ?', [cardId]);
@@ -1627,17 +2156,17 @@ function createLiveCardsService(db) {
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [
-          enriched.title || existing.title,
-          enriched.subtitle || existing.subtitle,
-          enriched.primary_code || existing.primary_code,
-          enriched.badge_text || existing.badge_text,
-          enriched.event_time,
-          enriched.end_time,
-          enriched.expires_at,
+          manualLocked.has('title') ? existing.title : (enriched.title || existing.title),
+          manualLocked.has('subtitle') ? existing.subtitle : (enriched.subtitle || existing.subtitle),
+          manualLocked.has('primary_code') ? existing.primary_code : (enriched.primary_code || existing.primary_code),
+          manualLocked.has('badge_text') ? existing.badge_text : (enriched.badge_text || existing.badge_text),
+          existing.event_time || enriched.event_time,
+          existing.end_time || enriched.end_time,
+          existing.expires_at || enriched.expires_at,
           JSON.stringify(mergedDetails),
           enriched.source_app || '',
           resolvedDeepLink,
-          enriched.dedupe_key || '',
+          existing.dedupe_key || enriched.dedupe_key || '',
           cardId
         ]
       );
@@ -1655,6 +2184,9 @@ function createLiveCardsService(db) {
     handleDisposition,
     ingestInput,
     enrichCardInPlace,
+    listPendingLinks,
+    resolvePendingLink,
+    dismissPendingLink,
     updateCard,
     completeCard,
     reopenCard,

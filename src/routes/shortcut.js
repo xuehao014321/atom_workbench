@@ -1,4 +1,5 @@
 const { disposition } = require('../services/live-card-policy');
+const { parseSupplementalFragment } = require('../services/live-card-fusion');
 
 function ignoredFreeOrder() {
   return { success: true, mode: 'ignored', action: 'ignored', ignored: true,
@@ -16,6 +17,21 @@ const finance = require('../services/finance-store');
 const liveCardsStore = require('../services/live-cards-store');
 const { createLiveCardsService, buildLiveDeck } = require('../services/live-cards');
 const { parseLiveCardText, parseLiveCardSmart, normalizeAiCard, mergeLocalAndAiCard, isZeroYuanPayment, isCodeLikeAmount, hasPaymentEvidence } = require('../services/live-cards-parser');
+
+// Treat a clearly labelled partial screenshot as a card update even if Vision
+// returned a price or no full card. Never retry a failed link as a payment.
+async function captureSupplement(svc, text, raw, source) {
+  if (!text || Number(raw.amount) || hasPaymentEvidence(text) || parseLiveCardText(text, {app:raw.app})) return null;
+  const fragment = parseSupplementalFragment(text,{app:raw.app});
+  if(!fragment) return null;
+  try {
+    const result=await svc.ingestInput({text,source,app:raw.app,preparsed_card:fragment},{no_ai:true});
+    return {...result,mode:'live_card'};
+  } catch(error) {
+    if (!String(error.message).includes('暂未找到可关联')) throw error;
+    return {success:true,mode:'ignored',action:'ignored',ignored:true,card:null,message:error.message};
+  }
+}
 
 function shouldBlockBillForLiveCard(row, card, rawText = '') {
   if (!card) return false;
@@ -204,7 +220,9 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           success: true,
           ...(capture ? { ...capture, ignored: false } : {}),
           mode: 'live_card',
-          action: 'live_card',
+          action: cardRes.action==='needs_confirmation' ? cardRes.action : 'live_card',
+          pending_link_id:cardRes.pending_link_id,
+          candidates:cardRes.candidates,
           review: 'no',
           ai_enriching: aiEnriching,
           elapsed_ms,
@@ -223,6 +241,8 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
 
       const liveText = [input.title, input.subtitle, input.body, input.text].filter(Boolean).join('\n');
       if (isInactivePage(liveText, rawBody.amount)) return res.json(await getLiveSvc().handleDisposition(liveText));
+      const partial=await captureSupplement(getLiveSvc(),liveText,rawBody,input.source);
+      if(partial) return res.json(partial);
       // 旧截图快捷指令零改动直连：纯券码 / 取件 / 取餐 / 排队文字（无实付结算凭证）0.01s 秒建实时卡片，绝不误记入账本
       if (input.source !== 'notification' && !hasInputImage && input.text && rawBody.amount == null) {
         const localCardProbe = parseLiveCardText(input.text, { app: input.app });
@@ -298,6 +318,8 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           if (isInactivePage(row.raw_text || candidateText, rawBody.amount)) {
             return getLiveSvc().handleDisposition(row.raw_text || candidateText);
           }
+          const fragmentResult=await captureSupplement(getLiveSvc(),candidateText,rawBody,input.source);
+          if(fragmentResult) return fragmentResult;
           const visionPreparsed = row.live_card ? normalizeAiCard(row.live_card, candidateText, { app: input.app, fallback_date: fallbackDate }) : null;
           const detectedCard = visionPreparsed || (candidateText ? parseLiveCardText(candidateText, { app: input.app }) : null);
           if (detectedCard && shouldBlockBillForLiveCard(row, detectedCard, candidateText)) {
@@ -549,21 +571,31 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
   router.post('/capture', async (req, res) => {
     if (!requireIngestToken(req, res)) return;
     const t0 = performance.now();
+    const captureLog = async details => { try { await financeService.logNotificationCapture?.(details); } catch (_) {} };
+    const rawLogSnapshot = safeLogPayload(req.rawBodyText || req.body);
     if (req.jsonParseError) {
+      await captureLog({
+        source: 'notification',
+        raw_payload: req.rawBodyText || '',
+        http_status: 400,
+        outcome: 'error',
+        reason: `[capture] JSON 格式解析失败: ${req.jsonParseError}`
+      });
       return res.status(400).json({
         success: false,
         error: 'JSON 格式解析失败，请改用快捷指令「词典」或直接传纯文本',
         message: '❌ 请求格式解析失败，请检查快捷指令发送内容'
       });
     }
+    const rawBody = (req.body && typeof req.body === 'object' && !Array.isArray(req.body))
+      ? req.body
+      : { source: 'ocr', text: typeof req.body === 'string' ? req.body : '' };
+    const hasInputImage = Boolean(rawBody.imageBase64 || rawBody.image || rawBody.screenshot);
+    const inferredSource = (typeof rawBody.source === 'string' ? rawBody.source.trim() : '')
+      || (hasInputImage ? 'ocr' : (rawBody.app && !rawBody.text && (rawBody.body !== undefined || rawBody.title !== undefined)) ? 'notification' : 'ocr');
+    const idempotencyKey = req.get('Idempotency-Key') || rawBody.idempotency_key;
     try {
       const liveSvc = getLiveSvc();
-      const rawBody = (req.body && typeof req.body === 'object' && !Array.isArray(req.body))
-        ? req.body
-        : { source: 'ocr', text: typeof req.body === 'string' ? req.body : '' };
-      const hasInputImage = Boolean(rawBody.imageBase64 || rawBody.image || rawBody.screenshot);
-      const inferredSource = (typeof rawBody.source === 'string' ? rawBody.source.trim() : '')
-        || (hasInputImage ? 'ocr' : (rawBody.app && !rawBody.text && (rawBody.body !== undefined || rawBody.title !== undefined)) ? 'notification' : 'ocr');
       const wantsAsync = req.query?.async === '1' || req.query?.async === 'true' || rawBody.async === true || rawBody.fast === true;
       const fallbackDate = normalizeShortcutDate(rawBody.date || rawBody.received_at);
       const combinedText = [rawBody.title, rawBody.subtitle, rawBody.body, rawBody.text].filter(Boolean).join('\n').trim();
@@ -572,29 +604,54 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         throw Object.assign(new Error('请提供截图文字、短信或通知内容'), { status: 400 });
       }
 
-      const idempotencyKey = req.get('Idempotency-Key') || rawBody.idempotency_key;
-      const buildCardResponse = (cardRes, extra = {}) => ({
-        success: true,
-        mode: 'live_card',
-        card: cardRes.card,
-        cards: cardRes.cards,
-        deck_total: cardRes.deck_total,
-        deep_link: cardRes.deep_link,
-        reminders_title: cardRes.reminders_title,
-        reminders_notes: cardRes.reminders_notes,
-        message: cardRes.message,
-        ...extra,
-        elapsed_ms: Math.round(performance.now() - t0)
-      });
+      const buildCardResponse = async (cardRes, extra = {}) => {
+        const elapsed_ms = Math.round(performance.now() - t0);
+        if (inferredSource === 'notification') {
+          await captureLog({
+            source: inferredSource,
+            app: rawBody.app || cardRes.card?.source_app,
+            title: rawBody.title,
+            subtitle: rawBody.subtitle,
+            body: rawBody.body || rawBody.text || combinedText,
+            idempotency_key: idempotencyKey,
+            raw_payload: rawLogSnapshot,
+            http_status: 200,
+            outcome: 'live_card',
+            reason: cardRes.message || '',
+            record_id: cardRes.card?.id || '',
+            extracted_json: { mode: 'live_card', kind: cardRes.card?.kind, action: cardRes.action, elapsed_ms }
+          });
+        }
+        return {
+          success: true,
+          mode: 'live_card',
+          action: cardRes.action,
+          merged: Boolean(cardRes.merged),
+          match_reason: cardRes.match_reason || undefined,
+          pending_link_id: cardRes.pending_link_id || undefined,
+          summary: cardRes.summary || undefined,
+          candidates: cardRes.candidates || undefined,
+          card: cardRes.card,
+          cards: cardRes.cards,
+          deck_total: cardRes.deck_total,
+          deep_link: cardRes.deep_link,
+          reminders_title: cardRes.reminders_title,
+          reminders_notes: cardRes.reminders_notes,
+          message: cardRes.message,
+          ...extra,
+          elapsed_ms
+        };
+      };
 
       const runBillIngest = async (textOverride = null) => {
         const input = { ...rawBody, source: inferredSource, idempotency_key: idempotencyKey };
         if (textOverride && !input.text) input.text = textOverride;
-        let row;
+        let row, matchedRule = '';
         if (input.source === 'notification') {
           const capture = await prepareNotification(financeService, input, dependencies);
+          matchedRule = capture.matched_rule || '';
           if (capture.ignored) {
-            return { ignored: true, capture };
+            return { ignored: true, capture, matchedRule };
           }
           row = capture.row;
         } else {
@@ -604,8 +661,9 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         const result = await financeService.ingest([row], { deferAI: true });
         const record = result.results[0].record;
         const prefix = result.duplicates ? '已存在' : record.status === 'confirmed' ? '已记账' : record.status === 'excluded' ? '已忽略未成功交易' : '已收集，待确认';
+        const action = result.duplicates ? 'duplicate' : record.status === 'confirmed' ? 'recorded' : record.status === 'pending' ? 'pending' : record.status === 'excluded' ? 'ignored' : 'needs_review';
         const billMsg = `${prefix}：${record.currency} ${record.amount == null ? '金额待补' : record.amount.toFixed(CURRENCIES[record.currency])} ${record.merchant || ''}`.trim();
-        return { ignored: false, record, duplicate: Boolean(result.duplicates), billMsg };
+        return { ignored: false, record, duplicate: Boolean(result.duplicates), action, matchedRule, billMsg };
       };
 
       const appHint = rawBody.app || rawBody.source_app;
@@ -623,32 +681,37 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         return null;
       };
 
-      // 极速异步模式（?async=1 或 fast=true）：毫秒级响应先上岛，复杂/残缺字段优先借原图 Vision 后台静默补全
+      if (!localCard && !hasPayText) {
+        const partial=await captureSupplement(liveSvc,combinedText,rawBody,inferredSource);
+        if(partial) return res.json(partial);
+      }
       if (wantsAsync && combinedText && localCard && !hasPayText) {
-        const needAiEnrich = Boolean(localCard.needs_ai || Number(localCard.confidence || 0) < 0.75);
-        const cardRes = await liveSvc.ingestInput(
-          { ...rawBody, source: inferredSource, text: combinedText, preparsed_card: localCard },
-          { no_ai: true }
-        );
-        if (needAiEnrich && cardRes.card?.id && !cardRes.cards) {
-          setImmediate(async () => {
-            try {
-              const visionCard = await tryVisionCardEnrich(combinedText);
-              await liveSvc.enrichCardInPlace(cardRes.card.id, combinedText, {
-                app: appHint,
-                fallback_date: fallbackDate,
-                preparsed_ai_card: visionCard,
-                callAI: dependencies.callLiveAI
-              });
-            } catch (err) {
-              console.warn('[Shortcut /capture async enrich]', err.message);
-            }
-          });
+        if (localCard) {
+          const needAiEnrich = Boolean(localCard.needs_ai || Number(localCard.confidence || 0) < 0.75);
+          const cardRes = await liveSvc.ingestInput(
+            { ...rawBody, source: inferredSource, text: combinedText, preparsed_card: localCard },
+            { no_ai: true }
+          );
+          if (needAiEnrich && cardRes.card?.id && !cardRes.cards) {
+            setImmediate(async () => {
+              try {
+                const visionCard = await tryVisionCardEnrich(combinedText);
+                await liveSvc.enrichCardInPlace(cardRes.card.id, combinedText, {
+                  app: appHint,
+                  fallback_date: fallbackDate,
+                  preparsed_ai_card: visionCard,
+                  callAI: dependencies.callLiveAI
+                });
+              } catch (err) {
+                console.warn('[Shortcut /capture async enrich]', err.message);
+              }
+            });
+          }
+          return res.json(await buildCardResponse(cardRes, {
+            ai_enriching: needAiEnrich,
+            message: needAiEnrich && !cardRes.cards ? `⚡ ${cardRes.message}（AI 补全细节中）` : cardRes.message
+          }));
         }
-        return res.json(buildCardResponse(cardRes, {
-          ai_enriching: needAiEnrich,
-          message: needAiEnrich && !cardRes.cards ? `⚡ ${cardRes.message}（AI 补全细节中）` : cardRes.message
-        }));
       }
 
       if (wantsAsync && hasInputImage && !combinedText) {
@@ -658,6 +721,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
             const row = (await financeService.preview({ ...rawBody, source: inferredSource, fallback_date: fallbackDate, _requestAI: dependencies.requestAI })).rows[0];
             const previewOcrRaw = String(row?.raw_text || '').trim();
             if (isInactivePage(previewOcrRaw, rawBody.amount)) return await liveSvc.handleDisposition(previewOcrRaw);
+            if(await captureSupplement(liveSvc,previewOcrRaw,rawBody,inferredSource)) return;
             const visionCard = row?.live_card
               ? normalizeAiCard(row.live_card, previewOcrRaw, { app: appHint, fallback_date: fallbackDate })
               : null;
@@ -721,9 +785,8 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
           { ...rawBody, source: inferredSource, text: combinedText, preparsed_card: matchedCard },
           { no_ai: true }
         );
-        return res.json(buildCardResponse(cardRes));
+        return res.json(await buildCardResponse(cardRes));
       }
-
       // 情况 2：一屏双含（既有实付金额，又有券码/取餐码/车次等）-> 1次请求同步记账 + 上卡片 + 联动日程
       if (matchedCard && hasPay) {
         const billRes = await runBillIngest();
@@ -757,6 +820,8 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         previewedRow = (await financeService.preview({ ...rawBody, source: inferredSource, fallback_date: fallbackDate, _requestAI: dependencies.requestAI })).rows[0];
         const previewOcrRaw = String(previewedRow?.raw_text || '').trim();
         if (isInactivePage(previewOcrRaw, rawBody.amount)) return res.json(await liveSvc.handleDisposition(previewOcrRaw));
+        const fragmentResult=await captureSupplement(liveSvc,previewOcrRaw,rawBody,inferredSource);
+        if(fragmentResult) return res.json(fragmentResult);
         visionPreparsedCard = previewedRow?.live_card
           ? normalizeAiCard(previewedRow.live_card, previewOcrRaw, { app: appHint, fallback_date: fallbackDate })
           : null;
@@ -780,7 +845,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
               { ...rawBody, source: inferredSource, text: previewOcrRaw || ocrCard.title, preparsed_card: ocrCard },
               { no_ai: true }
             );
-            return res.json(buildCardResponse(cardRes));
+            return res.json(await buildCardResponse(cardRes));
           }
           if (previewedRow?.status === 'excluded' || previewedRow?.page_type === 'ignore') {
             const elapsed_ms = Math.round(performance.now() - t0);
@@ -805,7 +870,7 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
             { ...rawBody, source: inferredSource, text: previewOcrRaw || ocrCard.title, preparsed_card: ocrCard },
             { no_ai: true }
           );
-          return res.json(buildCardResponse(cardRes));
+          return res.json(await buildCardResponse(cardRes));
         }
         visionPreparsedCard = ocrCard;
       }
@@ -824,6 +889,12 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       })();
       const elapsed_ms = Math.round(performance.now() - t0);
       if (billRes.ignored) {
+        await captureLog({
+          source: inferredSource, app: rawBody.app, title: rawBody.title, subtitle: rawBody.subtitle, body: rawBody.body || rawBody.text || combinedText,
+          idempotency_key: idempotencyKey, raw_payload: rawLogSnapshot, http_status: 200,
+          outcome: 'ignored', reason: `${billRes.capture?.reason || 'ignored'}: ${billRes.capture?.message || ''}`,
+          matched_rule: billRes.matchedRule || '', extracted_json: { elapsed_ms }
+        });
         return res.json({ success: true, mode: 'ignored', ...billRes.capture, elapsed_ms });
       }
       const ocrRaw = String(billRes.record?.raw_text || '').trim();
@@ -847,6 +918,22 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         if (rev) cardRes = { card: rev, message: `已关联「${rev.title}」` };
       }
 
+      if (inferredSource === 'notification') {
+        const logAction = billRes.action || (billRes.duplicate ? 'duplicate' : billRes.record?.status === 'confirmed' ? 'recorded' : billRes.record?.status === 'pending' ? 'pending' : billRes.record?.status === 'excluded' ? 'ignored' : 'needs_review');
+        await captureLog({
+          source: inferredSource, app: rawBody.app || billRes.record?.source_app, title: rawBody.title, subtitle: rawBody.subtitle,
+          body: rawBody.body || rawBody.text || combinedText, idempotency_key: idempotencyKey, raw_payload: rawLogSnapshot,
+          http_status: 200, outcome: logAction,
+          reason: (billRes.record?.warnings || []).join('；') || billRes.billMsg,
+          parse_method: billRes.record?.parse_method || '', matched_rule: billRes.matchedRule || '',
+          record_id: billRes.record?.id || '',
+          extracted_json: {
+            amount: billRes.record?.amount, currency: billRes.record?.currency, flow: billRes.record?.flow,
+            merchant: billRes.record?.merchant, category: billRes.record?.category, status: billRes.record?.status, elapsed_ms
+          }
+        });
+      }
+
       return res.json({
         success: true,
         mode: createdNewCard ? 'both' : 'bill',
@@ -857,6 +944,11 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
         elapsed_ms
       });
     } catch (error) {
+      await captureLog({
+        source: inferredSource, app: rawBody.app, title: rawBody.title, subtitle: rawBody.subtitle,
+        body: rawBody.body || rawBody.text, idempotency_key: idempotencyKey,
+        raw_payload: rawLogSnapshot, http_status: error.status || 400, outcome: 'error', reason: `[capture] ${error.message}`
+      });
       return res.status(error.status || 400).json({
         success: false,
         error: error.message,
@@ -891,6 +983,11 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       return res.json({
         success: true,
         action: result.action,
+        merged: Boolean(result.merged),
+        match_reason: result.match_reason,
+        pending_link_id: result.pending_link_id,
+        summary: result.summary,
+        candidates: result.candidates,
         card: result.card,
         cards: result.cards,
         deck_total: result.deck_total,

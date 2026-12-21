@@ -117,11 +117,11 @@ struct WidgetSnapshot: Codable, Equatable {
                 isBundle: false,
                 count: 1,
                 title: "霸王茶姬(万达店)",
-                subtitle: "伯牙绝弦(少冰) · 前方还有3杯",
+                subtitle: "伯牙绝弦(少冰) · 自取台",
                 primaryCode: "A086",
-                badgeText: "剩3杯",
-                stateLabel: "前方还有3杯",
-                urgent: true,
+                badgeText: "待取餐",
+                stateLabel: "请凭码取餐",
+                urgent: false,
                 tier: "P1",
                 eventTime: nil,
                 countdownTarget: nil,
@@ -136,7 +136,7 @@ struct WidgetSnapshot: Codable, Equatable {
         ],
         lockScreenSummary: [
             "📦 菜鸟驿站(南门3号店) · 3-2-1048 (+1件)",
-            "🧋 霸王茶姬(万达店) · A086 · 剩3杯"
+            "🧋 霸王茶姬(万达店) · A086 · 待取餐"
         ]
     )
 }
@@ -277,6 +277,11 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let eventDateLabel: String?
     let startTime: String?
     let scheduleTime: String?
+    let foodStatus: String?
+    let codeType: String?
+    let endTime: String?
+    let ticketPrice: String?
+    let discountLabel: String?
 
     enum CodingKeys: String, CodingKey {
         case location, courier, brand, items, restaurant, carriage, seat, airline, duration, passenger, venue, hall, subtype, dosage, platform
@@ -328,6 +333,11 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
         case eventDateLabel = "event_date_label"
         case startTime = "start_time"
         case scheduleTime = "schedule_time"
+        case foodStatus = "food_status"
+        case codeType = "code_type"
+        case endTime = "end_time"
+        case ticketPrice = "ticket_price"
+        case discountLabel = "discount_label"
     }
 }
 
@@ -372,23 +382,43 @@ struct WidgetLiveDeckItem: Codable, Equatable, Hashable, Identifiable, Sendable 
     let navLink: String?
     let navLabel: String?
     let trackUrl: String?
+    let accentHex: String?
+    let dataMode: String?
+    let phase: String?
+    let countdownMode: String?
+    let compactTrailingText: String?
+    let nextPhaseAt: String?
+    let staleTrailingText: String?
+    let refreshable: Bool?
+    let capturedAtLabel: String?
+    let hideOnIsland: Bool?
+    let endTime: String?
     let details: WidgetLiveCardDetails?
     let items: [WidgetLiveBundleSubItem]?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, count, title, subtitle, urgent, tier, details, items
+        case id, kind, count, title, subtitle, urgent, tier, phase, refreshable, details, items
         case representativeId = "representative_id"
         case isBundle = "is_bundle"
         case primaryCode = "primary_code"
         case badgeText = "badge_text"
         case stateLabel = "state_label"
         case eventTime = "event_time"
+        case endTime = "end_time"
         case countdownTarget = "countdown_target"
         case deepLink = "deep_link"
         case deepLinkLabel = "deep_link_label"
         case navLink = "nav_link"
         case navLabel = "nav_label"
         case trackUrl = "track_url"
+        case accentHex = "accent_hex"
+        case dataMode = "data_mode"
+        case countdownMode = "countdown_mode"
+        case compactTrailingText = "compact_trailing_text"
+        case nextPhaseAt = "next_phase_at"
+        case staleTrailingText = "stale_trailing_text"
+        case capturedAtLabel = "captured_at_label"
+        case hideOnIsland = "hide_on_island"
     }
 }
 
@@ -425,15 +455,25 @@ struct WidgetLiveCard: Codable, Equatable, Hashable, Identifiable, Sendable {
 }
 
 enum AtomicDateParser {
+    private static let lock = NSLock()
+    private static let fractionalFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let standardFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
     static func parseISO(_ raw: String?) -> Date? {
         guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }
-        let f1 = ISO8601DateFormatter()
-        f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f1.date(from: raw) { return d }
-        let f2 = ISO8601DateFormatter()
-        f2.formatOptions = [.withInternetDateTime]
-        return f2.date(from: raw)
+        lock.lock()
+        defer { lock.unlock() }
+        if let d = fractionalFormatter.date(from: raw) { return d }
+        return standardFormatter.date(from: raw)
     }
 }

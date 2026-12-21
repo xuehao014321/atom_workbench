@@ -19,13 +19,16 @@ const handle = work => async (req, res) => {
 };
 
 router.get('/live-cards', handle(() => liveCards.bootstrap()));
+router.get('/live-cards/pending-links', handle(async () => ({ success: true, pending_links: await liveCards.listPendingLinks() })));
+router.post('/live-cards/pending-links/:id/confirm', handle(req => liveCards.resolvePendingLink(req.params.id, req.body || {})));
+router.delete('/live-cards/pending-links/:id', handle(req => liveCards.dismissPendingLink(req.params.id)));
 
 router.post('/live-cards/parse', handle(async req => {
   const body = (req.body && typeof req.body === 'object') ? req.body : { text: req.body };
   const text = [body.title, body.subtitle, body.body, body.text].filter(Boolean).join('\n').trim();
   if (!text) throw Object.assign(new Error('请输入需要识别的短信、通知或订单文本'), { status: 400 });
   const parsed = await parseLiveCardSmart(text, { app: body.app || body.source_app });
-  if (!parsed) throw Object.assign(new Error('暂未能从文本中识别出 7 类实时卡片内容'), { status: 400 });
+  if (!parsed) throw Object.assign(new Error('暂未能从文本中识别出 6 类实时卡片内容'), { status: 400 });
   return { success: true, parsed };
 }));
 

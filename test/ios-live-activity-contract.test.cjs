@@ -167,6 +167,8 @@ test('LiveActivityManager enforces Free Apple ID compatibility (pushType: nil) a
     const manager = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityManager.swift'), 'utf8');
     assert.ok(manager.includes('pushType: nil'), 'LiveActivityManager must request local activities with pushType: nil');
     assert.equal(/pushType:\s*\.token/.test(manager), false, 'Free Apple ID builds cannot use APNs pushType: .token');
+    assert.ok(manager.includes('nextStaleDate(for:'), 'LiveActivityManager should schedule staleDate from nextPhaseAt');
+    assert.ok(manager.includes('$0.kind != "queue"'), 'LiveActivityManager should filter out uncrawlable queue cards');
 
     const models = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityModels.swift'), 'utf8');
     assert.ok(models.includes('func trimmedToFitPayload('), 'ContentState payload trimmer must exist');
@@ -183,16 +185,30 @@ test('WidgetBundle registers all 3 widgets and App router handles live-open/live
     assert.ok(island.includes('astroAssetName(for:'), 'Dynamic Island should switch Astro Boy expressions by scenario');
     assert.ok(island.includes('Image(assetName)'), 'Dynamic Island should render Astro Boy expression asset');
     assert.equal(island.includes('.clipShape(Circle())'), false, 'AstroIslandAvatar must stay unclipped so Astro Boy hair blends into Dynamic Island');
-    assert.ok(island.includes('style: .timer'), 'Dynamic Island should use native live countdown timer');
+    assert.equal(island.includes('FlightLockScreen'), false, 'Unified Lock Screen must eliminate bespoke FlightLockScreen');
+    assert.equal(island.includes('style: .timer'), false, 'Compact trailing and Lock Screen must avoid seconds-heavy .timer');
+    assert.equal(island.includes('RefreshLiveQueueIntent'), false, 'Fake queue refresh buttons must be removed from iOS widget UI');
+    assert.ok(island.includes('context.isStale'), 'Dynamic Island & Lock Screen should flip phases via context.isStale');
+    assert.ok(island.includes('ParcelGridCellView'), 'Lock Screen parcel bundles should use 2x2 non-overflowing grid');
+    assert.ok(island.includes('FocusParcelIntent'), 'Parcel bundle should support tapping a parcel to focus single-parcel view');
+    assert.ok(island.includes('UnfocusParcelIntent'), 'Focused single-parcel view should support returning to full bundle');
     assert.ok(island.includes('slide.hasRoute'), 'Dynamic Island & Lock Screen should use boarding-pass slide.hasRoute layout');
     assert.ok(island.includes('Label("导航", systemImage: "location.north.fill")'), 'Lock Screen bottom bar must keep short crisp 导航 capsule');
+
+    const intents = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityIntents.swift'), 'utf8');
+    assert.equal(intents.includes('RefreshLiveQueueIntent'), false, 'Retired queue refresh intent should be removed');
+    assert.ok(intents.includes('struct FocusParcelIntent: LiveActivityIntent'));
+    assert.ok(intents.includes('struct UnfocusParcelIntent: LiveActivityIntent'));
+
+    const manager = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityManager.swift'), 'utf8');
+    assert.ok(manager.includes('static func focusParcel(id: String?)'), 'LiveActivityManager must support parcel focus toggling');
 
     const widgetModels = fs.readFileSync(path.join(SHARED_DIR, 'WidgetModels.swift'), 'utf8');
     for (const key of ['booking_ref', 'ticket_status', 'event_date_label', 'duration', 'start_time', 'schedule_time', 'waiting_room', 'platform_track', 'boarding_time', 'estimated_pickup_time', 'current_calling_no']) {
         assert.ok(widgetModels.includes(key), `WidgetModels should decode ${key}`);
     }
     const liveModels = fs.readFileSync(path.join(SHARED_DIR, 'LiveActivityModels.swift'), 'utf8');
-    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var cleanDetailLine: String', 'isGenericNotificationTitle', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle', 'let metric4Label:', 'isNearBoarding']) {
+    for (const sym of ['var hasRoute: Bool', 'var nonEmptyMetrics:', 'var cleanDetailLine: String', 'isGenericNotificationTitle', 'var compactAppLabel: String', 'let durationText:', 'let bookingRef:', 'isVoucherStyle', 'let metric4Label:', 'isNearBoarding', 'let focusedParcelId: String?', 'func focusedSubSlide(']) {
         assert.ok(liveModels.includes(sym), `LiveActivityModels should define ${sym}`);
     }
 
@@ -241,10 +257,15 @@ test('Web mobile layout contracts: live-cards drawer, Astro Boy avatar, finance 
     assert.ok(liveCardsJs.includes('atom-drawer-trigger'), 'live-cards.js should render .atom-drawer-trigger');
     assert.ok(liveCardsJs.includes('renderFullCardFields'), 'live-cards.js should render full card details via renderFullCardFields');
     assert.ok(liveCardsJs.includes('/assets/astro-daozai'), 'live-cards.js should display Q-version daozai Astro Boy avatar on Dynamic Island preview');
+    assert.equal(liveCardsJs.includes("queue: { label: '餐厅排队'"), false, 'live-cards.js should retire restaurant queue kind');
+    assert.ok(liveCardsJs.includes("action === 'focus-parcel'"), 'live-cards.js should support focus-parcel drill-down');
+    assert.ok(liveCardsJs.includes("action === 'unfocus-parcel'"), 'live-cards.js should support unfocus-parcel back navigation');
 
     const liveCardsCss = fs.readFileSync(path.join(publicDir, 'live-cards.css'), 'utf8');
     assert.ok(liveCardsCss.includes('.lc-metric-quad'), 'live-cards.css should define .lc-metric-quad');
     assert.ok(liveCardsCss.includes('.lc-detail-kv-grid'), 'live-cards.css should define .lc-detail-kv-grid');
+    assert.ok(liveCardsCss.includes('.lc-parcel-grid'), 'live-cards.css should define .lc-parcel-grid');
+    assert.ok(liveCardsCss.includes('.lc-lock-voucher-row'), 'live-cards.css should define .lc-lock-voucher-row');
 
     const iosThemesCss = fs.readFileSync(path.join(publicDir, 'ios-themes.css'), 'utf8');
     assert.ok(iosThemesCss.includes('#view-live'), 'ios-themes.css should lock #view-live against horizontal overflow');
@@ -265,15 +286,15 @@ test('Web mobile layout contracts: live-cards drawer, Astro Boy avatar, finance 
     assert.ok(voiceJs.includes('window.AtomVoice = window.AtomVoiceAssistant'), 'voice-assistant.js must alias window.AtomVoice to window.AtomVoiceAssistant');
 
     const indexHtml = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
-    assert.ok(indexHtml.includes('/live-cards.css?v=6'), 'index.html should reference live-cards.css?v=6');
-    assert.ok(indexHtml.includes('/live-cards.js?v=10'), 'index.html should reference live-cards.js?v=10');
+    assert.ok(indexHtml.includes('/live-cards.css?v=7'), 'index.html should reference live-cards.css?v=7');
+    assert.ok(indexHtml.includes('/live-cards.js?v=12'), 'index.html should reference live-cards.js?v=12');
     assert.ok(indexHtml.includes('/finance.css?v=7'), 'index.html should reference finance.css?v=7');
     assert.ok(indexHtml.includes('/finance.js?v=20'), 'index.html should reference finance.js?v=20');
     assert.ok(indexHtml.includes('/ios-themes.css?v=18'), 'index.html should reference ios-themes.css?v=18');
     assert.ok(indexHtml.includes('/app.js?v=84'), 'index.html should reference app.js?v=84');
 
     const swJs = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
-    assert.ok(swJs.includes("CACHE_NAME = 'atom-v124'"), 'sw.js should bump CACHE_NAME to atom-v124');
+    assert.ok(swJs.includes("CACHE_NAME = 'atom-v126'"), 'sw.js should bump CACHE_NAME to atom-v126');
     assert.ok(swJs.includes("'/assets/astro-daozai.png'"), 'sw.js should precache /assets/astro-daozai.png');
 });
 

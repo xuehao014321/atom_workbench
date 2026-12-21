@@ -11,6 +11,9 @@ process.env.FINANCE_INGEST_TOKEN = 'local-test-only-token';
 const { initDb, db, dbContext } = require('../src/config/db');
 const { createFinanceService } = require('../src/services/finance');
 const {
+  KIND_META,
+  VOUCHER_META,
+  STATUS_COLOR_TOKENS,
   parseLiveCardText,
   parseLiveCardSmart,
   parseQueueHtmlSnapshot,
@@ -82,12 +85,8 @@ test('M2: zero-fake-data rule keeps missing cups_ahead / tables_ahead / wait_min
   assert.equal(foodNoCups.details.cups_ahead, null);
   assert.equal(foodNoCups.details.wait_minutes, null);
 
-  const queueNoTables = parseLiveCardText('美味不用等：哥老官(海岸城店) 取号成功，排号 B045，请留意叫号。');
-  assert.equal(queueNoTables.kind, 'queue');
-  assert.equal(queueNoTables.primary_code, 'B045');
-  assert.equal(queueNoTables.details.tables_ahead, null);
-  assert.equal(queueNoTables.details.wait_minutes, null);
-  assert.equal(queueNoTables.urgent, false);
+  const queueRetired = parseLiveCardText('美味不用等：哥老官(海岸城店) 取号成功，排号 B045，请留意叫号。');
+  assert.equal(queueRetired, null);
 });
 
 test('M2: parses train, flight, ticket, medicine and AI fallback cleanly', async () => {
@@ -253,7 +252,7 @@ test('M3: medicine plans materialize idempotently & respect weekday filter', asy
   await new Promise(resolve => testDb.close(resolve));
 });
 
-test('M3: queue HTML refresh updates real counts, blocks login walls & SSRF', async () => {
+test('M3: queue module is retired cleanly while SSRF URL guard remains intact', async () => {
   assert.equal(isSafePublicHttpUrl('https://m.dianping.com/queue/123'), true);
   assert.equal(isSafePublicHttpUrl('http://127.0.0.1:3002/admin'), false);
   assert.equal(isSafePublicHttpUrl('http://localhost/secret'), false);
@@ -262,35 +261,17 @@ test('M3: queue HTML refresh updates real counts, blocks login walls & SSRF', as
 
   const okSnap = parseQueueHtmlSnapshot('<html><body><div>海底捞 小桌A128 前方还有 2 桌，预计等待 6 分钟</div></body></html>');
   assert.equal(okSnap.ok, true);
-  assert.equal(okSnap.tables_ahead, 2);
-  assert.equal(okSnap.wait_minutes, 6);
-  assert.equal(okSnap.urgent, true);
-
-  const loginWall = parseQueueHtmlSnapshot('<html><body><p>请先登录大众点评查看排队详情</p></body></html>');
-  assert.equal(loginWall.ok, false);
 
   const testDb = new sqlite3.Database(':memory:');
   initDb(testDb);
   const svc = createLiveCardsService(testDb);
   await svc.ready;
 
-  const q = await svc.ingestInput({
-    text: '【大众点评排队】海底捞火锅(万象天地店) 排号 A128，小桌，前方还有8桌。 https://m.dianping.com/queue/abc'
-  });
-  assert.equal(q.card.urgent, false);
+  assert.equal(parseLiveCardText('【大众点评排队】海底捞火锅(万象天地店) 排号 A128，小桌，前方还有8桌。'), null);
+  await assert.rejects(() => svc.ingestInput({ kind: 'queue', title: '海底捞', primary_code: 'A128' }), /餐厅排队模块已下线/);
 
-  const refreshed = await svc.refreshQueueCard(q.card.id, {
-    fetcher: async () => '<div>当前叫号中 前方 2 桌 约 5 分钟</div>'
-  });
-  assert.equal(refreshed.refreshed, true);
-  assert.equal(refreshed.card.details.tables_ahead, 2);
-  assert.equal(refreshed.card.urgent, true);
-
-  const blocked = await svc.refreshQueueCard(q.card.id, {
-    fetcher: async () => '<div>登录后可见</div>'
-  });
-  assert.equal(blocked.refreshed, false);
-  assert.equal(blocked.card.details.tables_ahead, 2); // retains last known real count
+  const gracefulNoop = await svc.refreshQueueCard('nonexistent-id');
+  assert.equal(gracefulNoop.refreshed, false);
 
   await new Promise(resolve => testDb.close(resolve));
 });
@@ -778,7 +759,7 @@ test('Hardening 6: deep links, labels, Amap nav & WeChat hash links resolve clea
     assert.equal(xhs.card.deep_link, 'xhsdiscover://');
     assert.equal(xhs.card.deep_link_label, '打开小红书');
 
-    const gd = await svc.ingestInput({ kind: 'queue', title: '高德打车排队', primary_code: 'GD01', source_app: '高德地图' });
+    const gd = await svc.ingestInput({ kind: 'train', title: '高德打车行程', primary_code: 'GD01', source_app: '高德地图' });
     assert.equal(gd.card.deep_link, 'iosamap://');
     assert.equal(gd.card.deep_link_label, '打开高德地图');
 
@@ -824,7 +805,7 @@ test('Hardening 7: extended domestic & MY/SG App deep links resolve cleanly (Ele
       [{ text: 'Klook团购：新加坡环球影城门票，Voucher Code KLK4455，有效期至 2027-02-01' }, 'klook://', '打开Klook'],
       [{ kind: 'food', title: '饿了么外卖自提', primary_code: 'EL88', source_app: '饿了么' }, 'eleme://', '打开饿了么'],
       [{ kind: 'food', title: '盒马鲜生自提单', primary_code: 'HM12', source_app: '盒马' }, 'wdkhema://', '打开盒马'],
-      [{ kind: 'queue', title: '哈啰顺风车行程', primary_code: 'HL01', source_app: '哈啰' }, 'hellobike://', '打开哈啰'],
+      [{ kind: 'train', title: '哈啰顺风车行程', primary_code: 'HL01', source_app: '哈啰' }, 'hellobike://', '打开哈啰'],
       [{ kind: 'food', title: 'Foodpanda 自取订单', primary_code: 'FP32', source_app: 'Foodpanda' }, 'foodpanda://', '打开Foodpanda'],
       [{ kind: 'ticket', title: 'TNG 电子抵用券', primary_code: 'TNG99', source_app: 'TNG' }, 'tngdwallet://', '打开TNG']
     ];
@@ -1171,7 +1152,7 @@ test('Regression: ticket/voucher/medicine OCR status-bar clock guard, unquoted m
   assert.equal(medWithTime.details.schedule_time, '20:30');
 });
 
-test('Regression: queue multi-line top restaurant + floor/location + AI fallback when restaurant missing', async () => {
+test('Regression: restaurant queue inputs remain disabled while AI fallback still returns null for retired queue', async () => {
   const qScreen = [
     '18:24',
     '排队详情',
@@ -1183,53 +1164,17 @@ test('Regression: queue multi-line top restaurant + floor/location + AI fallback
     '必吃榜 写评价'
   ].join('\n');
 
-  const q = parseLiveCardText(qScreen);
-  assert.ok(q);
-  assert.equal(q.kind, 'queue');
-  assert.equal(q.details.restaurant, '海底捞火锅(海岸城店)');
-  assert.equal(q.details.location, '南山区文心五路33号海岸城购物中心4楼L402');
-  assert.equal(q.details.queue_no, 'A128');
-  assert.equal(q.details.tables_ahead, 4);
-  assert.equal(q.details.wait_minutes, 18);
-  assert.equal(q.details.platform, '大众点评');
+  assert.equal(parseLiveCardText(qScreen), null);
 
-  const testDb = new sqlite3.Database(':memory:');
-  initDb(testDb);
-  const svc = createLiveCardsService(testDb);
-  await svc.ready;
-  try {
-    const ing = await svc.ingestInput({ text: qScreen });
-    assert.equal(ing.card.deep_link, 'dianping://');
-    assert.ok(ing.card.nav_link.includes(encodeURIComponent('海岸城购物中心4楼L402')));
-    assert.equal(ing.card.nav_label, '海底捞火锅(海岸城店)');
-  } finally {
-    await new Promise(resolve => testDb.close(resolve));
-  }
-
-  // Missing restaurant name -> confidence < 0.75 -> AI enriches restaurant while preserving local queue_no & tables_ahead
-  let aiCalled = false;
-  const noNameText = '排队取号\nB042\n排号\n小桌 前方还有5桌';
-  const localOnly = parseLiveCardText(noNameText);
-  assert.ok(localOnly.confidence < 0.75);
-
-  const enriched = await parseLiveCardSmart(noNameText, {
-    callAI: async () => {
-      aiCalled = true;
-      return {
-        kind: 'queue',
-        title: '巴奴毛肚火锅(万象天地店)',
-        subtitle: '小桌 · 前方5桌 · 购物中心L3',
-        primary_code: '排队',
-        source_app: '美味不用等',
-        details: { restaurant: '巴奴毛肚火锅(万象天地店)', location: '购物中心L3' }
-      };
-    }
+  const filteredOut = await parseLiveCardSmart(qScreen, {
+    callAI: async () => ({
+      kind: 'queue',
+      title: '海底捞火锅(海岸城店)',
+      primary_code: 'A128',
+      details: { restaurant: '海底捞火锅(海岸城店)', queue_no: 'A128' }
+    })
   });
-  assert.equal(aiCalled, true);
-  assert.equal(enriched.details.restaurant, '巴奴毛肚火锅(万象天地店)');
-  assert.equal(enriched.details.location, '购物中心L3');
-  assert.equal(enriched.primary_code, 'B042');
-  assert.equal(enriched.details.tables_ahead, 5);
+  assert.equal(filteredOut, null);
 });
 
 test('Regression: parcel Taobao/PDD/JD/Cainiao/HiveBox UI fingerprints, address fallbacks, AI fallback & buildLiveDeck details', async () => {
@@ -1665,7 +1610,7 @@ test('Regression: semantic accuracy (Luckin store, Haidilao queue vs calling, 12
   assert.ok(luckin.details.items.includes('生椰拿铁'));
   assert.equal(luckin.needs_ai, false);
 
-  // 2. Haidilao queue simulated OCR: never confuses "当前排号 19" with "我的排队号 18", never treats "过号请重新取号" as "请就餐"
+  // 2. Retired queue OCR returns null even when status-trap text appears
   const haidilao = parseLiveCardText([
     '餐厅排队',
     '海底捞（某广场店）',
@@ -1674,16 +1619,7 @@ test('Regression: semantic accuracy (Luckin store, Haidilao queue vs calling, 12
     '小桌',
     '过号请重新取号'
   ].join('\n'));
-  assert.ok(haidilao);
-  assert.equal(haidilao.kind, 'queue');
-  assert.equal(haidilao.details.restaurant, '海底捞(某广场店)');
-  assert.equal(haidilao.title, '海底捞(某广场店)');
-  assert.equal(haidilao.details.queue_no, '18');
-  assert.equal(haidilao.primary_code, '18');
-  assert.equal(haidilao.details.current_calling_no, '19');
-  assert.equal(haidilao.details.table_type, '小桌');
-  assert.equal(haidilao.details.queue_status, 'waiting');
-  assert.notEqual(haidilao.badge_text, '请就餐');
+  assert.equal(haidilao, null);
 
   // 3. 12306 train full field extraction: waiting_room, platform_track, check_in_gate, carriage, seat, seat_class, duration, booking_ref, passenger
   const trainFull = parseLiveCardText([
@@ -1828,4 +1764,134 @@ test('Regression: semantic accuracy (Luckin store, Haidilao queue vs calling, 12
     await new Promise(resolve => srv.close(resolve));
     await new Promise(resolve => testDb.close(resolve));
   }
+});
+
+test('Phase 1 contract: authoritative KIND_META colors, train 4-phase timeline, snapshot subtraction rules & OCR boundaries', () => {
+  // 1. Authoritative 6-module KIND_META + VOUCHER_META + STATUS_COLOR_TOKENS (queue retired)
+  assert.equal(KIND_META.train.accentHex, '#38BDF8');
+  assert.equal(KIND_META.flight.accentHex, '#60A5FA');
+  assert.equal(KIND_META.food.accentHex, '#FB923C');
+  assert.equal(KIND_META.queue, undefined);
+  assert.equal(KIND_META.parcel.accentHex, '#FBBF24');
+  assert.equal(KIND_META.ticket.accentHex, '#A78BFA');
+  assert.equal(KIND_META.medicine.accentHex, '#34D399');
+  assert.equal(VOUCHER_META.accentHex, '#2DD4BF');
+  assert.equal(STATUS_COLOR_TOKENS.urgentHex, '#FB7185');
+  assert.equal(STATUS_COLOR_TOKENS.doneHex, '#10B981');
+
+  // 2. Train 4-phase timeline: upcoming -> checkin (检A12) -> boarding (5车8F) -> in_transit (end_time, no seconds)
+  const trainBase = {
+    id: 'tr-1',
+    kind: 'train',
+    title: 'G1234 · 上海虹桥→南京南',
+    primary_code: '检票 A12',
+    badge_text: '检票口 A12',
+    event_time: '2026-12-20T14:30:00+08:00',
+    end_time: '2026-12-20T16:10:00+08:00',
+    details: {
+      train_no: 'G1234',
+      depart_time: '14:30',
+      arrive_time: '16:10',
+      check_in_gate: 'A12',
+      carriage: '05车',
+      seat: '08F'
+    }
+  };
+  const pUpcoming = computeCardPriority(trainBase, new Date('2026-12-20T12:00:00+08:00'));
+  assert.equal(pUpcoming.phase, 'upcoming');
+  assert.equal(pUpcoming.accent_hex, '#38BDF8');
+  assert.equal(pUpcoming.data_mode, 'timeline');
+  assert.equal(pUpcoming.refreshable, false);
+  assert.notEqual(pUpcoming.countdown_mode, 'seconds');
+  assert.equal(pUpcoming.compact_trailing_text, '14:30');
+  assert.equal(pUpcoming.stale_trailing_text, '检A12');
+
+  const pCheckin = computeCardPriority(trainBase, new Date('2026-12-20T13:30:00+08:00'));
+  assert.equal(pCheckin.phase, 'checkin');
+  assert.equal(pCheckin.tier, 'P0');
+  assert.equal(pCheckin.compact_trailing_text, '检A12');
+  assert.equal(pCheckin.stale_trailing_text, '5车8F');
+  assert.equal(Date.parse(pCheckin.next_phase_at), Date.parse('2026-12-20T14:15:00+08:00'));
+
+  const pBoarding = computeCardPriority(trainBase, new Date('2026-12-20T14:20:00+08:00'));
+  assert.equal(pBoarding.phase, 'boarding');
+  assert.equal(pBoarding.tier, 'P0');
+  assert.equal(pBoarding.compact_trailing_text, '5车8F');
+  assert.equal(pBoarding.countdown_mode, 'minutes_only');
+
+  const pTransit = computeCardPriority(trainBase, new Date('2026-12-20T15:00:00+08:00'));
+  assert.equal(pTransit.phase, 'in_transit');
+  assert.equal(pTransit.countdown_target, trainBase.end_time);
+  assert.notEqual(pTransit.countdown_mode, 'seconds');
+  assert.equal(pTransit.compact_trailing_text, '5车8F');
+
+  // 3. Snapshot subtraction rules: food fixed code & refreshable=false; retired queue hidden from deck/island; parcel 48h overdue
+  const pFood = computeCardPriority({
+    id: 'fd-1',
+    kind: 'food',
+    title: '霸王茶姬',
+    primary_code: '819',
+    updated_at: '2026-12-20T14:20:00+08:00',
+    details: { pickup_code: '819', cups_ahead: 8 }
+  }, new Date('2026-12-20T14:25:00+08:00'));
+  assert.equal(pFood.data_mode, 'snapshot');
+  assert.equal(pFood.refreshable, false);
+  assert.equal(pFood.countdown_mode, 'none');
+  assert.equal(pFood.compact_trailing_text, '取819');
+  assert.equal(pFood.captured_at_label, '截于 14:20');
+
+  const legacyQueue = computeCardPriority({
+    id: 'q-legacy',
+    kind: 'queue',
+    status: 'active',
+    title: '海底捞',
+    primary_code: 'A128',
+    track_url: 'https://example.com/queue/123',
+    details: { queue_no: 'A128', tables_ahead: 12 }
+  }, new Date('2026-12-20T18:00:00+08:00'));
+  assert.equal(legacyQueue.refreshable, false);
+  assert.equal(legacyQueue.hide_on_island, true);
+  assert.equal(buildLiveDeck([{
+    id: 'q-legacy',
+    kind: 'queue',
+    status: 'active',
+    title: '海底捞',
+    primary_code: 'A128',
+    details: { queue_no: 'A128' }
+  }]).deck.length, 0);
+
+  const pParcelOverdue = computeCardPriority({
+    id: 'pc-1',
+    kind: 'parcel',
+    title: '菜鸟驿站',
+    primary_code: '4-2-09',
+    created_at: '2026-12-18T10:00:00+08:00',
+    details: { pickup_code: '4-2-09', pickup_status: '待取件' }
+  }, new Date('2026-12-20T12:00:00+08:00'));
+  assert.equal(pParcelOverdue.phase, 'overdue');
+  assert.equal(pParcelOverdue.urgent, true);
+  assert.equal(pParcelOverdue.state_label, '滞留提醒');
+
+  // 4. OCR parser boundaries: train notice minutes, dirty check_in_gate, ticket_price + discount_label, medicine 100片装
+  const trainNotice = parseLiveCardText([
+    '铁路12306',
+    'G1234',
+    '2026-12-20',
+    '上海虹桥 08:30 → 南京南 09:42',
+    '发车前15分钟停止检票',
+    '检票口 12306',
+    '05车 08F',
+    '¥488.8折'
+  ].join('\n'));
+  assert.ok(trainNotice);
+  assert.equal(trainNotice.details.duration, '');
+  assert.equal(trainNotice.details.check_in_gate, '');
+  assert.equal(trainNotice.details.carriage, '05车');
+  assert.equal(trainNotice.details.seat, '08F');
+  assert.equal(trainNotice.details.ticket_price, '48');
+  assert.equal(trainNotice.details.discount_label, '8.8折');
+
+  const medPack = parseLiveCardText('用药提醒\n维生素C\n100片装\n每次1片\n08:00 饭后');
+  assert.ok(medPack);
+  assert.equal(medPack.details.dosage, '1片');
 });

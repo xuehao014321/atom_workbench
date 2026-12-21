@@ -1,26 +1,26 @@
 // Independently written patterns based on the public samples listed in
 // 微信支付宝TNG通知格式与筛选-2026-10-16.md. Android samples are not iPhone certification.
-const decimal = '\\d[\\d,]*(?:\\.\\d{1,2})?(?![\\d.,])';
+const decimal = '\\d[\\d,]*(?:\\.\\d{1,2})?(?![\\d.,折%积分里程])';
 const yuan = `(?:[¥￥]\\s*${decimal}|${decimal}\\s*元)`;
 const anyCurrencyAmount = `(?:(?:CNY|RMB|SGD|S\\$|MYR|RM|USD|US\\$|HKD|HK\\$|AUD|EUR|GBP|JPY|[¥￥$])\\s*${decimal}|${decimal}\\s*(?:元|CNY|RMB|SGD|MYR|USD|HKD))`;
 const pattern = value => new RegExp(value, 'i');
-const debitAmount = pattern(`(?:已支付|已付款|已扣款|使用[^\\n，,。]{0,16}?(?:支付|付款|扣款)|\\bpaid|\\bspent|\\bdebited|\\bcharged|\\bpayment\\s+(?:successful|succeeded|confirmed))\\s*[:：]?\\s*${anyCurrencyAmount}`);
+const debitAmount = pattern(`(?:已支付|已付款|已扣款|付款成功|支付成功|扣款成功|消费成功|付款金额|支付金额|交易金额|消费金额|使用[^\\n，,。]{0,16}?(?:支付|付款|扣款)|零钱支付|零钱通支付|亲属卡支付|\\bpaid|\\bspent|\\bdebited|\\bcharged|\\bpayment\\s+(?:successful|succeeded|confirmed))\\s*[:：]?\\s*${anyCurrencyAmount}`);
 const rules = [
-    { id: 'wechat-paid', channel: 'wechat', flow: 'expense', re: pattern(`(?:已支付|支付成功|付款成功|已扣款|付款金额|支付金额|消费金额|使用[^\\n，,。]{0,16}?(?:支付|付款|扣款)|零钱支付|商户消费|扫码付款)\\s*[:：]?\\s*${yuan}`) },
-    { id: 'wechat-pay-to', channel: 'wechat', flow: 'expense', re: pattern(`向\\s*(?!你|您)(?<merchant>[^\\n，,。]{1,60}?)\\s*(?:付款|支付)\\s*[:：]?\\s*${yuan}`) },
-    { id: 'wechat-received', channel: 'wechat', flow: 'income', re: pattern(`(?:向[你您]\\s*付款|成功收款|收款成功|收款到账|已收款|已收钱|已存入零钱)\\s*[:：]?\\s*${yuan}`) },
     { id: 'wechat-person-transfer', channel: 'wechat', flow: 'income', re: pattern(`收到\\s*(?<merchant>[^\\n，,。]{1,60}?)\\s*的转账\\s*${yuan}`) },
     { id: 'wechat-refund', channel: 'wechat', flow: 'refund', re: pattern(`(?:收到退款|退款到账|退款成功|已退款|已原路退回(?:至[^\\n，,。]{1,20})?)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'wechat-received', channel: 'wechat', flow: 'income', re: pattern(`(?:向[你您]\\s*付款|成功收款|收款成功|收款到账|已收款|已收钱|已存入零钱)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'wechat-pay-to', channel: 'wechat', flow: 'expense', re: pattern(`向\\s*(?!你|您)(?<merchant>[^\\n，,。]{1,60}?)\\s*(?:付款|支付)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'wechat-paid', channel: 'wechat', flow: 'expense', re: pattern(`(?:已支付|支付成功|付款成功|消费成功|扣款成功|已扣款|付款金额|支付金额|交易金额|消费金额|使用[^\\n，,。]{0,16}?(?:支付|付款|扣款)|零钱支付|零钱通支付|亲属卡支付|商户消费|扫码付款|(?:付款|支付|扣款|消费|支出))\\s*[:：]?\\s*${yuan}`) },
     { id: 'wechat-en-paid', channel: 'wechat', flow: 'expense', re: pattern(`(?:you(?:['’]ve|\\s+have)?\\s+paid|\\bpaid\\b|\\bpayment\\s+(?:successful|succeeded|completed|confirmed)|\\bspent\\b|\\bcharged\\b)\\s*[:：]?\\s*${anyCurrencyAmount}(?:\\s+(?:to|at)\\s+(?<merchant>[^\\n.,。!！]{1,80}))?`) },
     { id: 'wechat-en-payment-of', channel: 'wechat', flow: 'expense', re: pattern(`payment\\s+of\\s+${anyCurrencyAmount}(?:\\s+(?:to|at)\\s+(?<merchant>[^\\n.,。!！]{1,80}))?\\s+(?:succeeded|successful|completed|confirmed)`) },
     { id: 'wechat-en-received', channel: 'wechat', flow: 'income', re: pattern(`(?:you\\s+received(?:\\s+a)?\\s+payment|payment\\s+received|received\\s+payment)(?:\\s+from\\s+(?<merchant>[^\\n:：.,。]{1,80}))?\\s*(?:of|[:：])?\\s*${anyCurrencyAmount}`) },
     { id: 'wechat-en-refund', channel: 'wechat', flow: 'refund', re: pattern(`(?:you\\s+received\\s+a\\s+refund|refund(?:ed)?)(?:\\s+of)?\\s*[:：]?\\s*${anyCurrencyAmount}`) },
-    { id: 'alipay-expense', channel: 'alipay', flow: 'expense', re: pattern(`你有一笔\\s*${yuan}\\s*的?支出`) },
-    { id: 'alipay-paid', channel: 'alipay', flow: 'expense', re: pattern(`(?:付款成功|支付成功|已扣款|免密扣款|已支出|支出金额|消费金额)\\s*[:：]?\\s*${yuan}(?:[ \\t]+(?<merchant>[^\\n，,。]{2,100}))?`) },
-    { id: 'alipay-pay-to', channel: 'alipay', flow: 'expense', re: pattern(`向\\s*(?!你|您)(?<merchant>[^\\n，,。]{1,60}?)\\s*(?:付款|支付)\\s*[:：]?\\s*${yuan}`) },
-    { id: 'alipay-received', channel: 'alipay', flow: 'income', re: pattern(`(?:成功收款|收款成功|已收款|收款到账)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'alipay-refund', channel: 'alipay', flow: 'refund', re: pattern(`(?:收到退款|退款到账|退款成功|已退款|已原路退回(?:至[^\\n，,。]{1,20})?)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'alipay-received', channel: 'alipay', flow: 'income', re: pattern(`(?:成功收款|收款成功|已收款|收款到账|向[你您]\\s*付款)\\s*[:：]?\\s*${yuan}`) },
     { id: 'alipay-income', channel: 'alipay', flow: 'income', re: pattern(`你有一笔\\s*${yuan}\\s*的?收入`) },
-    { id: 'alipay-refund', channel: 'alipay', flow: 'refund', re: pattern(`(?:收到退款|退款到账|退款成功|已退款)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'alipay-expense', channel: 'alipay', flow: 'expense', re: pattern(`你有一笔\\s*${yuan}\\s*的?支出`) },
+    { id: 'alipay-pay-to', channel: 'alipay', flow: 'expense', re: pattern(`向\\s*(?!你|您)(?<merchant>[^\\n，,。]{1,60}?)\\s*(?:付款|支付)\\s*[:：]?\\s*${yuan}`) },
+    { id: 'alipay-paid', channel: 'alipay', flow: 'expense', re: pattern(`(?:付款成功|支付成功|扣款成功|消费成功|已支付|已付款|已扣款|免密扣款|已支出|你支付了|付款金额|支付金额|交易金额|支出金额|消费金额)\\s*[:：]?\\s*${yuan}(?:[ \\t]+(?<merchant>[^\\n，,。]{2,100}))?`) },
     // Official TNG payroll handbook, p. 11: a received-payment notification.
     // Outgoing TNG wording has not been verified; it stays on the generic/AI path.
     { id: 'tng-payment-received', channel: 'tng', flow: 'income', re: pattern(`you have received payment from\\s+(?<merchant>[^\\n:：]{1,100}?)\\s*[:：]\\s*RM\\s*${decimal}`) }
@@ -58,12 +58,16 @@ function matchNotificationFormat(input) {
     if (!channel) return result;
 
     if (channel === 'wechat') {
-        const sender = value => value.replace(/^\[?\d+(?:条|\s*messages?)\]?\s*/i, '');
-        const official = /^\[?(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay|WeChat\s*Pay\s*Receipt|QR\s*Code\s*Payment)\]?(?:\s*[:：]|$)/i;
+        const sender = value => value.replace(/^\[?\d+(?:条(?:新?消息)?|\s*messages?)\]?\s*/i, '');
+        const official = /^\[?(?:微信支付(?:通知|凭证)?|微信收款助手|微信零钱|WeChat\s*Pay(?:\s*(?:Notification|Receipt))?|Weixin\s*Pay|QR\s*Code\s*Payment)\]?(?:\s*[:：]|$)/i;
+        const bodyOfficial = /^\[?(?:微信支付(?:通知|凭证)?|微信收款助手|WeChat\s*Pay(?:\s*(?:Notification|Receipt))?|Weixin\s*Pay|QR\s*Code\s*Payment)\]?(?:\s*[:：\n]|\s+(?:已支付|支付成功|付款成功|消费成功|扣款成功|已扣款|使用|向|收到|退款|成功收款|收款成功|已收款|付款|支付|消费|扣款|支出))/i;
+        const isServiceNotice = /^(?:服务通知|Service\s*Notifications?)$/i.test(sender(title));
+        const hasBodyOfficialHint = /(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay|微信记账本)/i.test([subtitle, body].filter(Boolean).join('\n'));
         const hasSender = [title, subtitle].some(value => official.test(sender(value)))
-            || /^\[?(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay|WeChat\s*Pay\s*Receipt|QR\s*Code\s*Payment)\]?\s*[:：]/i.test(sender(body));
+            || bodyOfficial.test(sender(body))
+            || (isServiceNotice && hasBodyOfficialHint);
         if (!hasSender) {
-            if (title && !/^(?:微信|wechat|weixin)$/i.test(sender(title))) {
+            if (title && !/^(?:微信|wechat|weixin)$/i.test(sender(title)) && !(isServiceNotice && /支付|付款|扣款|消费|收款|退款|转账/.test(body))) {
                 return { ...result, ignored: true, reason: 'wechat_sender', message: '微信通知不是已配置的支付来源，已跳过' };
             }
             if (/^(?:你)?收到(?:了)?[一\d]+条(?:新)?消息$|^you have a new message$/i.test(body || text)) {
@@ -72,8 +76,8 @@ function matchNotificationFormat(input) {
             result.warnings.push('微信通知未显示支付来源，请核对通知标题或正文');
             result.skipAI = true;
         } else {
-            const bodyWithoutPrefix = sender(body || '').replace(/^\[?(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay)\]?\s*[:：]\s*/i, '').trim();
-            if (/(?:微信支付凭证|付款凭证|支付凭证|扣款凭证|交易凭证|消费凭证|收款到账通知|动账通知)/i.test(bodyWithoutPrefix || text) && !/\d/.test(bodyWithoutPrefix)) {
+            const bodyWithoutPrefix = sender(body || '').replace(/^\[?(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay)\]?\s*[:：\s]\s*/i, '').trim();
+            if (/(?:微信支付凭证|付款凭证|支付凭证|扣款凭证|交易凭证|消费凭证|收款到账通知|动账通知)/i.test(bodyWithoutPrefix || text) && !/\d/.test(text)) {
                 return { ...result, ignored: true, reason: 'wechat_voucher_no_amount', message: '微信支付推送仅含「支付凭证」未附金额，已归入付款消息（请截屏补录或等账单同步）' };
             }
         }
@@ -83,7 +87,11 @@ function matchNotificationFormat(input) {
     if ([title, subtitle, body].some(value => value.split(/\r?\n/).some(line => summaryLine.test(line.trim())))) {
         return { ...result, ignored: true, reason: 'summary', message: '这是账单汇总或记账日报，未重复创建单笔流水' };
     }
-    if ([...text.matchAll(/\[?(\d+)(?:条|\s*messages?)\]?/gi)].some(match => Number(match[1]) > 1)) {
+    const hasGroupedBadge = [title, subtitle, body].some(val =>
+        /^\s*\[?\s*([2-9]|\d{2,})\s*(?:条(?:新?消息)?|\s*messages?)\s*\]?/i.test(val)
+    ) || /\[\s*([2-9]|\d{2,})\s*(?:条(?:新?消息)?|\s*messages?)\s*\]/i.test(text)
+      || /(?:^|\s)([2-9]|\d{2,})\s*(?:条(?:新)?消息|\s+new\s+messages?)/i.test(text);
+    if (hasGroupedBadge) {
         result.warnings.push('通知合并了多条消息，请逐笔核对，未自动计入');
         result.skipAI = true;
     }
@@ -100,12 +108,12 @@ function matchNotificationFormat(input) {
         break;
     }
 
-    if (channel === 'wechat' && result.completed && !result.merchant && /(?:使用[^\n，,。]{0,16}?(?:支付|付款|扣款)|零钱支付)/i.test(body)) {
+    if (channel === 'wechat' && result.completed && !result.merchant && /(?:使用[^\n，,。]{0,16}?(?:支付|付款|扣款)|(?:零钱|零钱通|亲属卡)支付)/i.test(body)) {
         const bodyLines = [subtitle, body].filter(Boolean).join('\n').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-        const payIdx = bodyLines.findIndex(l => /(?:使用[^\n，,。]{0,16}?(?:支付|付款|扣款)|零钱支付)/i.test(l));
+        const payIdx = bodyLines.findIndex(l => /(?:使用[^\n，,。]{0,16}?(?:支付|付款|扣款)|(?:零钱|零钱通|亲属卡)支付)/i.test(l));
         if (payIdx > 0) {
-            const candidate = bodyLines[payIdx - 1].replace(/^\[?(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay)\]?\s*[:：]\s*/i, '').trim();
-            if (candidate && candidate.length <= 40 && !/^(?:微信|微信支付|微信收款助手|支付成功|付款成功|账单详情|零钱|￥|¥|[+-]?\d)/.test(candidate)) {
+            const candidate = bodyLines[payIdx - 1].replace(/^\[?(?:微信支付|微信收款助手|WeChat\s*Pay|Weixin\s*Pay)\]?\s*[:：\s]\s*/i, '').trim();
+            if (candidate && candidate.length <= 40 && !/^(?:微信|微信支付|微信收款助手|服务通知|支付成功|付款成功|账单详情|零钱|零钱通|亲属卡|￥|¥|[+-]?\d)/.test(candidate)) {
                 result.merchant = candidate;
             }
         }

@@ -71,7 +71,10 @@ enum LiveActivityManager {
             return false
         }
 
-        let deckSlides = snapshot.liveDeck.prefix(6).map { LiveDeckSlide.from($0) }
+        let deckSlides = snapshot.liveDeck
+            .filter { $0.kind != "queue" && !($0.hideOnIsland ?? false) }
+            .prefix(6)
+            .map { LiveDeckSlide.from($0) }
         let useCompanion = allowCompanionFallback || isCompanionEnabled
 
         if deckSlides.isEmpty {
@@ -91,10 +94,13 @@ enum LiveActivityManager {
 
         let idx = preserveIndex ? min(savedPageIndex, max(0, deckSlides.count - 1)) : 0
         savedPageIndex = idx
+        let existingFocus = Activity<AtomicLiveActivityAttributes>.activities.first?.content.state.focusedParcelId
+        let keptFocus = deckSlides[idx].focusedSubSlide(for: existingFocus) != nil ? existingFocus : nil
         let nextState = AtomicLiveActivityAttributes.ContentState(
             slides: deckSlides,
             activeIndex: idx,
-            updatedAtISO: isoNow()
+            updatedAtISO: isoNow(),
+            focusedParcelId: keptFocus
         ).trimmedToFitPayload()
         return await upsertSingleActivity(state: nextState, startIfMissing: startIfMissing)
     }
@@ -115,9 +121,30 @@ enum LiveActivityManager {
         let updated = AtomicLiveActivityAttributes.ContentState(
             slides: current.slides,
             activeIndex: nextIdx,
-            updatedAtISO: isoNow()
+            updatedAtISO: isoNow(),
+            focusedParcelId: nil
         ).trimmedToFitPayload()
-        await active.update(ActivityContent(state: updated, staleDate: staleHorizon()))
+        await active.update(ActivityContent(state: updated, staleDate: nextStaleDate(for: updated)))
+    }
+
+    static func focusParcel(id: String?) async {
+        guard let active = Activity<AtomicLiveActivityAttributes>.activities.first else { return }
+        let current = active.content.state
+        let nextFocus: String? = {
+            guard let pid = id?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !pid.isEmpty,
+                  current.currentSlide.focusedSubSlide(for: pid) != nil else {
+                return nil
+            }
+            return pid
+        }()
+        let updated = AtomicLiveActivityAttributes.ContentState(
+            slides: current.slides,
+            activeIndex: current.safeIndex,
+            updatedAtISO: isoNow(),
+            focusedParcelId: nextFocus
+        ).trimmedToFitPayload()
+        await active.update(ActivityContent(state: updated, staleDate: nextStaleDate(for: updated)))
     }
 
     static func completeCard(cardId: String) async {
@@ -137,11 +164,6 @@ enum LiveActivityManager {
         }
         _ = await WidgetAPI.performAction("complete_live_card:\(cardId)")
         _ = await syncFromServer(startIfMissing: false, allowCompanionFallback: isCompanionEnabled)
-    }
-
-    static func refreshQueueCard(cardId: String) async {
-        _ = await WidgetAPI.performAction("refresh_live_card:\(cardId)")
-        _ = await syncFromServer(startIfMissing: true, allowCompanionFallback: isCompanionEnabled)
     }
 
     static func endAllActivities(disableCompanion: Bool = true) async {
@@ -166,7 +188,7 @@ enum LiveActivityManager {
                     await extra.end(nil, dismissalPolicy: .immediate)
                 }
             }
-            await primary.update(ActivityContent(state: state, staleDate: staleHorizon()))
+            await primary.update(ActivityContent(state: state, staleDate: nextStaleDate(for: state)))
             return true
         }
 
@@ -176,13 +198,23 @@ enum LiveActivityManager {
             // Free Apple ID + Sideloadly compatible: pushType MUST stay nil (no APNs entitlement).
             _ = try Activity<AtomicLiveActivityAttributes>.request(
                 attributes: attributes,
-                content: ActivityContent(state: state, staleDate: staleHorizon()),
+                content: ActivityContent(state: state, staleDate: nextStaleDate(for: state)),
                 pushType: nil
             )
             return true
         } catch {
             return false
         }
+    }
+
+    private static func nextStaleDate(for state: AtomicLiveActivityAttributes.ContentState) -> Date {
+        let now = Date()
+        if let nextAt = state.currentSlide.nextPhaseAtDate,
+           nextAt.timeIntervalSince(now) > 15,
+           nextAt.timeIntervalSince(now) < 12 * 3600 {
+            return nextAt
+        }
+        return staleHorizon()
     }
 
     private static func staleHorizon() -> Date {

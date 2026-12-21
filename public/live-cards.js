@@ -2,14 +2,24 @@
   'use strict';
 
   const KIND_INFO = {
-    parcel: { label: '快递取件', emoji: '📦' },
-    food: { label: '餐饮取餐', emoji: '🧋' },
-    queue: { label: '餐厅排队', emoji: '🍽️' },
-    train: { label: '火车高铁', emoji: '🚄' },
-    flight: { label: '航班出行', emoji: '✈️' },
-    ticket: { label: '电影演出', emoji: '🎬' },
-    medicine: { label: '用药提醒', emoji: '💊' }
+    parcel: { label: '快递取件', emoji: '📦', accent: '#FBBF24' },
+    food: { label: '餐饮取餐', emoji: '🧋', accent: '#FB923C' },
+    train: { label: '火车高铁', emoji: '🚄', accent: '#38BDF8' },
+    flight: { label: '航班动态', emoji: '✈️', accent: '#60A5FA' },
+    ticket: { label: '电影演出', emoji: '🎬', accent: '#A78BFA' },
+    medicine: { label: '用药提醒', emoji: '💊', accent: '#34D399' }
   };
+
+  const VOUCHER_INFO = { label: '团购核销', emoji: '🎫', accent: '#2DD4BF' };
+  const URGENT_HEX = '#FB7185';
+
+  function resolveKindMeta(item) {
+    if (!item) return { label: '实时提醒', emoji: '⚡', accent: '#38BDF8' };
+    const isVoucher = item.kind === 'ticket' && item.details?.subtype === 'voucher';
+    const base = isVoucher ? VOUCHER_INFO : (KIND_INFO[item.kind] || { label: '实时提醒', emoji: '⚡', accent: '#94A3B8' });
+    const customHex = (typeof item.accent_hex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(item.accent_hex)) ? item.accent_hex : base.accent;
+    return { ...base, accent: customHex };
+  }
 
   const SAMPLES = [
     {
@@ -22,11 +32,7 @@
     },
     {
       label: '🧋 霸王茶姬',
-      text: '霸王茶姬(万达店) 订单制作中，取茶码 A086，商品：伯牙绝弦(少冰)，前方还有3杯，请前往自取台'
-    },
-    {
-      label: '🍽️ 大众点评排队',
-      text: '【大众点评排队】海底捞火锅(万象天地店) 排号 A128，小桌，前方还有3桌，预计等待12分钟。'
+      text: '霸王茶姬(万达店) 订单制作中，取茶码 A086，商品：伯牙绝弦(少冰)，预计 15:20 可取，请前往自取台'
     },
     {
       label: '🚄 G1234高铁',
@@ -59,11 +65,13 @@
     deck: [],
     lockSummary: [],
     history: [],
+    pendingLinks: [],
     medicinePlans: [],
     brandLinks: [],
     financeHints: [],
     stats: { active_count: 0, deck_count: 0, urgent_count: 0, by_kind: {} },
     deckIndex: 0,
+    focusedParcelId: '',
     islandExpanded: true,
     activeTab: 'cards',
     kindFilter: 'all',
@@ -80,21 +88,23 @@
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-  function formatCountdown(isoStr) {
+  function formatCountdown(isoStr, compact = false) {
     if (!isoStr) return '';
     const diff = Date.parse(isoStr) - Date.now();
     if (!Number.isFinite(diff)) return '';
     if (diff <= 0) {
       const over = Math.abs(Math.floor(diff / 60000));
+      if (compact) return over > 0 ? '已到点' : '现在';
       return over > 0 ? `已到点 ${over}m` : '现在';
     }
-    const totalSec = Math.floor(diff / 1000);
-    const hrs = Math.floor(totalSec / 3600);
-    const mins = Math.floor((totalSec % 3600) / 60);
-    const secs = totalSec % 60;
+    const totalMins = Math.max(1, Math.ceil(diff / 60000));
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
     if (hrs >= 24) return `${Math.floor(hrs / 24)}天后`;
-    if (hrs > 0) return `剩 ${hrs}h ${String(mins).padStart(2, '0')}m`;
-    return `剩 ${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    if (hrs > 0) {
+      return compact ? `${hrs}h${mins > 0 ? `${mins}m` : ''}` : `剩 ${hrs}h ${String(mins).padStart(2, '0')}m`;
+    }
+    return compact ? `${mins}m` : `剩 ${mins} 分钟`;
   }
 
   function currentDeckItem() {
@@ -118,7 +128,7 @@
     const isWxHash = rawLink.startsWith('#小程序://');
     const href = isWxHash ? 'weixin://' : safeHref(rawLink);
     const navHref = safeHref(item.nav_link);
-    const jumpLabel = item.deep_link_label || (item.kind === 'queue' ? '打开排队页' : '打开原App');
+    const jumpLabel = item.deep_link_label || '打开原App';
     const copyCode = (item.primary_code && !/^(?:待核销|1次|待取件)$/.test(item.primary_code)) ? item.primary_code : '';
     const styleAttr = extraStyle ? ` style="${extraStyle}"` : '';
     const jumpBtn = href
@@ -166,15 +176,20 @@
     state.loading = true;
     try {
       const data = await api('/api/live-cards');
-      state.cards = data.cards || [];
-      state.deck = data.deck || [];
+      state.cards = (data.cards || []).filter(c => c.kind !== 'queue');
+      state.deck = (data.deck || []).filter(d => d.kind !== 'queue');
       state.lockSummary = data.lock_screen_summary || [];
-      state.history = data.history || [];
+      state.history = (data.history || []).filter(h => h.kind !== 'queue');
+      state.pendingLinks = (data.pending_links || []).filter(p => p.kind !== 'queue');
       state.medicinePlans = data.medicine_plans || [];
       state.brandLinks = data.brand_links || [];
       state.financeHints = data.recent_finance_hints || [];
       state.stats = data.stats || { active_count: state.cards.length, deck_count: state.deck.length, urgent_count: 0, by_kind: {} };
       if (state.deckIndex >= state.deck.length) state.deckIndex = 0;
+      const activeDeck = currentDeckItem();
+      if (!activeDeck || !activeDeck.is_bundle || !activeDeck.items?.some(p => p.id === state.focusedParcelId)) {
+        state.focusedParcelId = '';
+      }
       updateBadge();
       renderAll();
     } catch (err) {
@@ -191,7 +206,6 @@
         <select class="lc-input" name="kind">
           <option value="parcel">📦 快递取件</option>
           <option value="food">🧋 餐饮取餐</option>
-          <option value="queue">🍽️ 餐厅排队</option>
           <option value="train">🚄 火车高铁</option>
           <option value="flight">✈️ 航班信息</option>
           <option value="ticket">🎬 电影演出</option>
@@ -225,7 +239,7 @@
         <div class="panel-head">
           <div>
             <p class="eyebrow">实时动态录入</p>
-            <h2>粘贴解析 &amp; 7 场景试跑</h2>
+            <h2>粘贴解析 &amp; 6 类场景试跑</h2>
           </div>
           <span class="lc-subchip">零假进度 · 自动去重</span>
         </div>
@@ -233,9 +247,9 @@
           ${SAMPLES.map((s, i) => `<button type="button" class="lc-sample-btn" data-lc-action="fill-sample" data-idx="${i}">${esc(s.label)}</button>`).join('')}
         </div>
         <form id="lcIngestForm">
-          <textarea class="lc-textarea" id="lcRawInput" name="text" rows="4" placeholder="任意 App 通用：粘贴快递短信（取件码/驿站/地点/柜号）、奶茶取餐、排队、高铁/航班、电影票、美团/抖音/小红书团购券或用药文本…"></textarea>
+          <textarea class="lc-textarea" id="lcRawInput" name="text" rows="4" placeholder="任意 App 通用：粘贴快递短信（取件码/驿站/地点/柜号）、奶茶取餐码、高铁/航班、电影票、美团/抖音/小红书团购券或用药文本…"></textarea>
           <div class="lc-input-row">
-            <input class="lc-input" id="lcUrlInput" name="url" placeholder="可选：公开 H5 排队/订单链接（支持后续刷新真实桌数）">
+            <input class="lc-input" id="lcUrlInput" name="url" placeholder="可选：原订单 / 核销详情网页链接">
             <button type="submit" class="btn primary" style="min-height:42px;padding:0 16px;white-space:nowrap;">⚡ 识别并上卡</button>
           </div>
         </form>
@@ -291,7 +305,7 @@
     if (!host) return;
     const isGuest = !window.ATOM_AUTH?.authenticated || window.ATOM_AUTH.isGuest;
     if (isGuest) {
-      host.innerHTML = `<div class="live-dash-head"><h2 class="live-dash-title">⚡ 实时动态 · 锁屏与灵动岛中心</h2><button type="button" class="text-btn" data-nav="live">查看模块 →</button></div><div class="live-dash-row"><span style="font-size:12.5px;color:var(--atom-ink-sub);">登录后可集中管理快递、取餐码、排队、高铁、航班、电影票与每日用药计划，并联动日程与记账。</span></div>`;
+      host.innerHTML = `<div class="live-dash-head"><h2 class="live-dash-title">⚡ 实时动态 · 锁屏与灵动岛中心</h2><button type="button" class="text-btn" data-nav="live">查看模块 →</button></div><div class="live-dash-row"><span style="font-size:12.5px;color:var(--atom-ink-sub);">登录后可集中管理快递、取餐码、高铁、航班、电影演出票与每日用药计划，并联动日程与记账。</span></div>`;
       return;
     }
 
@@ -304,7 +318,7 @@
       host.innerHTML = `
         <div class="live-dash-head">
           <h2 class="live-dash-title">⚡ 实时动态 <span class="live-dash-pill">暂无待办卡片</span></h2>
-          <button type="button" class="text-btn" data-nav="live">粘贴/测试 7 大场景 →</button>
+          <button type="button" class="text-btn" data-nav="live">粘贴/测试 6 类场景 →</button>
         </div>
         <div class="live-dash-row">
           <span style="font-size:12.5px;color:var(--atom-ink-sub);">${hint ? `💳 检测到刚有一笔「${esc(hint.merchant)}」消费 · ${esc(hint.hint)}` : '短信、iOS 通知或双击截屏写入的快递/取餐/行程会按优先级自动置顶到这里。'}</span>
@@ -323,6 +337,7 @@
         <h2 class="live-dash-title">
           ⚡ 实时动态
           <span class="live-dash-pill ${urgentCls}">${esc(top.page_label || `1/${total}`)} · ${esc(top.state_label || top.badge_text)}</span>
+          ${state.pendingLinks.length ? `<button type="button" class="live-dash-pill urgent" data-nav="live" style="border:none;cursor:pointer;">🔎 ${state.pendingLinks.length}条待确认关联</button>` : ''}
         </h2>
         <div style="display:flex;align-items:center;gap:8px;">
           ${total > 1 ? `<button type="button" class="btn ghost compact" data-lc-action="prev-deck" style="min-height:28px;padding:0 9px;font-size:11px;">▲</button><button type="button" class="btn ghost compact" data-lc-action="next-deck" style="min-height:28px;padding:0 9px;font-size:11px;">▼</button>` : ''}
@@ -346,44 +361,92 @@
       </div>`;
   }
 
-  function renderLockCardContent(item) {
-    const emoji = item.meta?.emoji || KIND_INFO[item.kind]?.emoji || '⚡';
+  function resolveFocusedParcel(item) {
+    if (!item || item.kind !== 'parcel' || !item.is_bundle || !Array.isArray(item.items) || !state.focusedParcelId) {
+      return null;
+    }
+    const sub = item.items.find(p => p.id === state.focusedParcelId);
+    if (!sub) return null;
+    const d = sub.details || {};
+    const title = sub.title || d.station_name || '快递驿站';
+    const subParts = [
+      d.location,
+      d.cabinet_info,
+      d.courier ? `${d.courier}${d.tracking_tail ? `(${d.tracking_tail})` : ''}` : ''
+    ].filter(v => v && v !== title);
+    return {
+      ...item,
+      id: sub.id,
+      representative_id: sub.id,
+      is_bundle: false,
+      _focusedFromBundle: true,
+      _bundleTotal: item.items.length,
+      count: 1,
+      title,
+      subtitle: subParts.join(' · ') || sub.subtitle || d.station_name || '',
+      primary_code: sub.primary_code,
+      badge_text: sub.badge_text || '待取件',
+      state_label: sub.badge_text || '待取件',
+      compact_trailing_text: sub.primary_code,
+      deep_link: sub.deep_link || item.deep_link || '',
+      deep_link_label: sub.deep_link_label || item.deep_link_label || '',
+      nav_link: sub.nav_link || item.nav_link || '',
+      nav_label: sub.nav_label || item.nav_label || '',
+      details: d,
+      items: undefined
+    };
+  }
+
+  function renderLockCardContent(rawItem) {
+    const focused = resolveFocusedParcel(rawItem);
+    const item = focused || rawItem;
+    const meta = resolveKindMeta(item);
+    const emoji = item.meta?.emoji || meta.emoji || '⚡';
+    const iconCls = (item.kind === 'ticket' && item.details?.subtype === 'voucher') ? 'voucher' : item.kind;
     const statusCls = item.urgent ? 'urgent' : '';
     const href = safeHref(item.deep_link);
     const countdown = item.countdown_target ? formatCountdown(item.countdown_target) : '';
     const details = item.details || {};
     const targetId = item.representative_id || item.id;
 
-    if (item.kind === 'parcel' && Array.isArray(item.items)) {
-      const visible = item.items.slice(0, 4);
+    if (item.kind === 'parcel' && Array.isArray(item.items) && item.items.length > 1) {
+      const total = item.items.length;
+      const visible = total > 4 ? item.items.slice(0, 3) : item.items.slice(0, 4);
       return `
         <div class="lc-lock-head">
           <div class="lc-lock-brand">
             <span class="lc-kind-ico parcel">${emoji}</span>
-            <strong>快递待取 · ${item.items.length} 件</strong>
+            <strong>快递待取 · ${total} 件</strong>
           </div>
-          <span class="lc-lock-status ${statusCls}">锁屏主页聚合</span>
+          <span class="lc-lock-status ${statusCls}">${esc(item.state_label || `共 ${total} 件待取`)}</span>
         </div>
-        <div class="lc-parcel-list">
+        <div class="lc-parcel-grid">
           ${visible.map(p => {
             const d = p.details || {};
-            const sub = [d.location, d.cabinet_info, d.courier ? `${d.courier}${d.tracking_tail ? `(${d.tracking_tail})` : ''}` : ''].filter(Boolean).join(' · ') || p.subtitle;
+            const placeText = [d.station_name || p.title, d.cabinet_info || d.courier].filter(Boolean).join(' · ') || p.subtitle || '快递驿站';
             return `
-              <div class="lc-parcel-row">
-                <div class="lc-parcel-left">
-                  <div class="lc-parcel-top">
-                    <span class="lc-parcel-code">${esc(p.primary_code)}</span>
-                    <span class="lc-parcel-station">${esc(d.station_name || p.title)}</span>
-                  </div>
-                  <div class="lc-parcel-sub">${esc(sub || '暂无地点说明')}</div>
-                </div>
-                <button type="button" class="lc-lock-btn primary" data-lc-action="complete" data-id="${esc(p.id)}" title="标记此件已取">✓</button>
+              <div class="lc-parcel-cell">
+                <button type="button" class="lc-parcel-cell-main" data-lc-action="focus-parcel" data-id="${esc(p.id)}" title="点此放大查看 ${esc(p.primary_code)}">
+                  <span class="lc-parcel-cell-code-row">
+                    <span class="lc-parcel-cell-code">${esc(p.primary_code)}</span>
+                    <span class="lc-parcel-cell-chev">›</span>
+                  </span>
+                  <span class="lc-parcel-cell-station">${esc(placeText)}</span>
+                </button>
+                <button type="button" class="lc-parcel-cell-check" data-lc-action="complete" data-id="${esc(p.id)}" title="标记此件已取">✓</button>
               </div>`;
           }).join('')}
+          ${total > 4 ? `
+            <div class="lc-parcel-cell lc-parcel-cell-more">
+              <strong>+${total - 3} 件</strong>
+              <span>在下方卡片查看</span>
+            </div>` : ''}
         </div>
         <div class="lc-lock-foot">
-          <span style="font-size:11px;color:rgba(246,247,251,0.55);">${item.items.length > 4 ? `还有 ${item.items.length - 4} 件在下方列表` : '已摘出码 / 驿站 / 地点 / 柜号'}</span>
-          ${href ? `<a class="lc-lock-btn" href="${esc(href)}" target="_blank" rel="noopener">↗ 打开菜鸟/快递</a>` : ''}
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${renderJumpButtons(item, 'lc-lock-btn')}
+          </div>
+          <span style="font-size:11px;color:rgba(246,247,251,0.56);">点取件码可放大单件</span>
         </div>`;
     }
 
@@ -397,7 +460,7 @@
 
       const metrics = [];
       const INVALID_METRIC_RE = /^(待公布|待定|待分配|暂未公布|暂未分配|暂无|无|未知|未选座|未分配|n\/a|tbd|none|null)$/i;
-      const NON_CLOCK_LABELS = new Set(['登机口', '值机柜台', '座位', '检票口', '柜台']);
+      const NON_CLOCK_LABELS = new Set(['登机口', '值机柜台', '座位', '检票口', '柜台', '站台', '候车室', '行李转盘']);
       const pushM = (l, v) => {
         const clean = String(v || '').trim();
         if (!clean || clean === '—' || clean === '-' || INVALID_METRIC_RE.test(clean)) return;
@@ -405,25 +468,39 @@
         metrics.push({ l, v: clean });
       };
       if (item.kind === 'train') {
-        pushM('检票口', details.check_in_gate);
-        pushM('车厢座位', [details.carriage, details.seat].filter(Boolean).join(' '));
-        pushM(details.platform_track ? '上车点' : '候车室', details.platform_track || details.waiting_room);
+        const seatJoined = [details.carriage, details.seat].filter(Boolean).join(' ');
+        if (item.phase === 'boarding' || item.phase === 'in_transit') {
+          pushM('席位', seatJoined);
+          pushM(details.platform_track ? '站台' : '候车室', details.platform_track || details.waiting_room);
+          pushM('检票口', details.check_in_gate);
+        } else {
+          pushM('检票口', details.check_in_gate);
+          pushM('席位', seatJoined);
+          pushM(details.platform_track ? '站台' : '候车室', details.platform_track || details.waiting_room);
+        }
         pushM('席别', details.seat_class);
-        pushM('乘车人', details.passenger);
-        pushM('取票号', details.booking_ref);
       } else {
+        const checkedIn = ['已值机', '正在登机', '登机中', '即将登机', '催促登机'].includes(details.ticket_status || '');
         const nearFlight = item.minutes_to_event !== null && item.minutes_to_event !== undefined && item.minutes_to_event <= 180 && item.minutes_to_event >= -30;
-        pushM('登机口', details.boarding_gate);
-        pushM('登机时间', details.boarding_time);
-        if (nearFlight) {
+        const isLanded = item.phase === 'landed' || (item.minutes_to_event !== null && item.minutes_to_event !== undefined && item.minutes_to_event < -30);
+        if (isLanded) {
+          pushM('行李转盘', details.baggage_carousel);
+          pushM('到达航站楼', details.to_terminal);
+          pushM('座位', details.seat);
+        } else if (item.phase === 'boarding_seat') {
+          pushM('座位', details.seat);
+          pushM('登机口', details.boarding_gate);
+          pushM('登机时间', details.boarding_time);
+        } else if (item.phase === 'boarding_gate' || checkedIn || nearFlight) {
+          pushM('登机口', details.boarding_gate);
+          pushM('登机时间', details.boarding_time);
           pushM('座位', details.seat);
           pushM('值机柜台', details.checkin_counter);
-          pushM('行李转盘', details.baggage_carousel);
         } else {
           pushM('值机柜台', details.checkin_counter);
+          pushM('登机口', details.boarding_gate);
+          pushM('舱位', details.cabin_class);
           pushM('座位', details.seat);
-          pushM('预订号', details.booking_ref);
-          pushM('出行人', details.passenger);
         }
       }
 
@@ -438,22 +515,20 @@
       let metaHtml = '';
       if (metrics.length >= 4) {
         metaHtml = `<div class="lc-metric-quad">${metrics.slice(0, 4).map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
-      } else if (metrics.length === 3) {
-        metaHtml = `<div class="lc-metric-trio">${metrics.map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
+      } else if (metrics.length > 0) {
+        metaHtml = `<div class="lc-metric-trio" style="grid-template-columns:repeat(${metrics.length},minmax(0,1fr));">${metrics.map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
       } else if (details.passenger || details.booking_ref) {
         metaHtml = `
           <div class="lc-boarding-strip">
             ${details.passenger ? `<span><small>${item.kind === 'train' ? '乘车人' : '出行人'}</small><b>${esc(details.passenger)}</b></span>` : '<span></span>'}
             ${details.booking_ref ? `<span><small>${item.kind === 'train' ? '取票号' : '预订号'}</small><b class="mono">${esc(details.booking_ref)}</b></span>` : ''}
           </div>`;
-      } else if (metrics.length > 0) {
-        metaHtml = `<div class="lc-metric-trio">${metrics.map(m => `<div class="lc-trio-cell"><small>${esc(m.l)}</small><strong>${esc(m.v)}</strong></div>`).join('')}</div>`;
       }
 
       return `
         <div class="lc-lock-head">
           <div class="lc-lock-brand">
-            <span class="lc-kind-ico ${esc(item.kind)}">${emoji}</span>
+            <span class="lc-kind-ico ${esc(iconCls)}">${emoji}</span>
             <strong>${esc(brandLabel)}</strong>
           </div>
           <span class="lc-lock-status ${statusCls}">${esc(rightStatus)}</span>
@@ -491,36 +566,33 @@
         list.push({ l, v: clean });
       };
       if (item.kind === 'food') {
-        addChip('预计取餐', d.estimated_pickup_time);
-        addChip('门店', d.store_name);
-        addChip('饮品', d.items);
         addChip('取餐点', d.pickup_spot);
-      } else if (item.kind === 'queue') {
-        addChip('当前叫号', d.current_calling_no);
-        addChip('桌型', d.table_type);
-        if (d.wait_minutes > 0) addChip('预计', `约${d.wait_minutes}分`);
-        addChip('门店位置', d.location);
+        addChip('餐品', d.items);
+        if (item.state_label !== '请取餐' && d.food_status !== 'ready') {
+          addChip('预计可取', d.estimated_pickup_time);
+        }
+        addChip('门店', d.store_name);
       } else if (item.kind === 'parcel') {
-        addChip('柜号/架', d.cabinet_info);
-        addChip('地点', d.location);
+        addChip('柜号', d.cabinet_info);
         addChip('快递', d.courier);
+        addChip('地点', d.location);
         addChip('状态', d.pickup_status);
       } else if (item.kind === 'ticket') {
         if (d.subtype === 'voucher') {
+          if (d.remaining_count > 0) addChip('可用张数', `余 ${d.remaining_count} 张`);
           addChip('有效期', d.valid_until);
-          addChip('平台', d.platform);
           addChip('门店', d.venue);
-          addChip('须知', d.usage_rules);
+          addChip('平台', d.platform);
         } else {
+          addChip('开场', d.start_time);
           addChip('影厅', d.hall);
           addChip('座位', d.seat);
-          addChip('开场', d.start_time);
           addChip('影院', d.venue);
         }
       } else if (item.kind === 'medicine') {
         addChip('剂量', d.dosage);
         addChip('时机', d.timing_note);
-        addChip('时间', d.schedule_time);
+        addChip('定时', d.schedule_time);
       }
       return list.slice(0, 3);
     })();
@@ -528,22 +600,23 @@
     return `
       <div class="lc-lock-head">
         <div class="lc-lock-brand">
-          <span class="lc-kind-ico ${esc(item.kind)}">${emoji}</span>
-          <strong>${esc(item.title)}</strong>
+          <span class="lc-kind-ico ${esc(iconCls)}">${emoji}</span>
+          ${item._focusedFromBundle
+            ? `<button type="button" class="lc-lock-back-btn" data-lc-action="unfocus-parcel">← 全部${item._bundleTotal}件</button>`
+            : `<strong>${esc(meta.label)}</strong>`}
         </div>
-        <span class="lc-lock-status ${statusCls}">${esc(item.state_label || item.badge_text)}</span>
+        <span class="lc-lock-status ${statusCls}">${esc(item.state_label || item.badge_text || meta.label)}</span>
       </div>
-      <div class="lc-big-code-row">
-        <span class="lc-big-code">${esc(item.primary_code)}</span>
-        ${countdown ? `<span class="lc-countdown-val" data-lc-countdown="${esc(item.countdown_target)}">${esc(countdown)}</span>` : ''}
+      <div class="lc-lock-voucher-row">
+        <div class="lc-lock-voucher-left">
+          <div class="lc-lock-voucher-title">${esc(item.title)}</div>
+          <div class="lc-lock-voucher-sub">${esc(item.subtitle || '点击下方直达或完成后打勾消卡')}</div>
+        </div>
+        ${item.primary_code ? `<span class="lc-lock-code-pill ${statusCls}">${esc(item.primary_code)}</span>` : ''}
       </div>
-      <div style="font-size:12.5px;color:rgba(246,247,251,0.78);line-height:1.5;">
-        ${esc(item.subtitle || '点击右侧直达或完成后打勾消卡')}
-      </div>
-      ${nonRouteSpecs.length ? `<div class="lc-lock-chips">${nonRouteSpecs.map(c => `<span class="lc-lock-chip"><small>${esc(c.l)}</small><b>${esc(c.v)}</b></span>`).join('')}</div>` : ''}
+      ${nonRouteSpecs.length ? `<div class="lc-metric-trio" style="grid-template-columns:repeat(${nonRouteSpecs.length},minmax(0,1fr));">${nonRouteSpecs.map(c => `<div class="lc-trio-cell"><small>${esc(c.l)}</small><strong>${esc(c.v)}</strong></div>`).join('')}</div>` : ''}
       <div class="lc-lock-foot">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${item.kind === 'queue' && item.track_url ? `<button type="button" class="lc-lock-btn" data-lc-action="refresh" data-id="${esc(targetId)}">↻ 刷新桌数</button>` : ''}
           ${renderJumpButtons(item, 'lc-lock-btn')}
         </div>
         <button type="button" class="lc-lock-btn primary" data-lc-action="complete" data-id="${esc(targetId)}">✓ ${item.kind === 'medicine' ? '已服药' : '已完成'}</button>
@@ -553,13 +626,13 @@
   function astroAvatarSrc(item) {
     if (!item) return '/assets/astro-daozai-happy.png';
     if (item.urgent) return '/assets/astro-daozai-focused.png';
-    if (item.kind === 'food' || item.kind === 'queue') return '/assets/astro-daozai-wink.png';
+    if (item.kind === 'food') return '/assets/astro-daozai-wink.png';
     return '/assets/astro-daozai.png';
   }
 
-  function renderDynamicIslandAndLock(item) {
-    const astroSrc = astroAvatarSrc(item);
-    if (!item) {
+  function renderDynamicIslandAndLock(rawItem) {
+    const astroSrc = astroAvatarSrc(rawItem);
+    if (!rawItem) {
       return `
         <div class="lc-island-stage">
           <div class="lc-island-pill">
@@ -569,18 +642,21 @@
               <span class="lc-island-trailing" style="color:rgba(255,255,255,0.55);">空闲中</span>
             </div>
           </div>
-          <span style="font-size:11.5px;color:var(--atom-ink-sub);text-align:center;">点上方「＋ 粘贴 / 录入实时卡片」试跑 7 大场景，这里会实时呈现阿童木灵动岛 &amp; 锁屏卡片</span>
+          <span style="font-size:11.5px;color:var(--atom-ink-sub);text-align:center;">点上方「＋ 粘贴 / 录入实时卡片」试跑 6 类场景，这里会实时呈现阿童木灵动岛 &amp; 锁屏卡片</span>
         </div>`;
     }
 
+    const item = resolveFocusedParcel(rawItem) || rawItem;
+    const meta = resolveKindMeta(item);
     const total = state.deck.length;
-    const emoji = item.meta?.emoji || KIND_INFO[item.kind]?.emoji || '⚡';
-    const countdown = item.countdown_target ? formatCountdown(item.countdown_target) : '';
+    const emoji = item.meta?.emoji || meta.emoji || '⚡';
+    const showDynamicHm = item.countdown_mode === 'hm_no_seconds' && item.countdown_target;
+    const countdownCompact = showDynamicHm ? formatCountdown(item.countdown_target, true) : '';
     const d = item.details || {};
     const isRouteItem = (item.kind === 'flight' || item.kind === 'train') && (d.from_airport || d.from_station || d.to_airport || d.to_station);
     const routeCode = item.kind === 'flight' ? (d.flight_no || item.primary_code) : (d.train_no || item.primary_code);
     const leadingText = isRouteItem ? `${d.airline || (item.kind === 'train' ? '高铁' : '航班')} ${routeCode}`.trim() : `${emoji} ${item.title}`;
-    const trailing = countdown || (isRouteItem ? routeCode : (item.badge_text || item.primary_code));
+    const trailing = countdownCompact || item.compact_trailing_text || (isRouteItem ? routeCode : (item.badge_text || item.primary_code));
     const targetId = item.representative_id || item.id;
     const fromPlace = item.kind === 'flight'
       ? `${d.from_airport || '出发'}${d.from_terminal && !String(d.from_airport || '').endsWith(d.from_terminal) ? ' ' + d.from_terminal : ''}`
@@ -588,14 +664,15 @@
     const toPlace = item.kind === 'flight'
       ? `${d.to_airport || '到达'}${d.to_terminal && !String(d.to_airport || '').endsWith(d.to_terminal) ? ' ' + d.to_terminal : ''}`
       : (d.to_station || '到达站');
+    const isBundleOverview = item.kind === 'parcel' && Array.isArray(item.items) && item.items.length > 1;
 
     return `
       <div class="lc-island-stage">
-        <div class="lc-island-pill ${state.islandExpanded ? 'expanded' : ''}" data-lc-action="toggle-island" title="点击切换收起/展开灵动岛">
+        <div class="lc-island-pill ${state.islandExpanded ? 'expanded' : ''}" style="--lc-accent:${esc(meta.accent)};" data-lc-action="toggle-island" title="点击切换收起/展开灵动岛">
           <div class="lc-island-compact-row">
             <span class="lc-island-leading"><img class="lc-island-astro" src="${astroSrc}" alt="阿童木">${esc(leadingText)}</span>
             <span class="lc-island-camera" aria-hidden="true"></span>
-            <span class="lc-island-trailing ${item.urgent ? 'urgent' : ''}" ${item.countdown_target ? `data-lc-countdown="${esc(item.countdown_target)}"` : ''}>${esc(trailing)}</span>
+            <span class="lc-island-trailing ${item.urgent ? 'urgent' : ''}" ${showDynamicHm ? `data-lc-countdown="${esc(item.countdown_target)}" data-lc-countdown-compact="1"` : ''}>${esc(trailing)}</span>
           </div>
           ${state.islandExpanded ? `
             <div class="lc-island-expanded-body">
@@ -615,24 +692,40 @@
                   </div>
                 </div>
                 <div class="lc-island-exp-foot">
-                  <span style="font-size:11px;color:rgba(248,249,251,0.78);">${d.boarding_gate ? `登机口 <b>${esc(d.boarding_gate)}</b>` : (d.booking_ref ? `预订号 <b>${esc(d.booking_ref)}</b>` : esc(d.event_date_label || ''))}${d.passenger ? ` · ${esc(d.passenger)}` : ''}</span>
+                  <span style="font-size:11px;color:rgba(248,249,251,0.78);">${d.boarding_gate ? `登机口 <b>${esc(d.boarding_gate)}</b>` : (d.check_in_gate ? `检票口 <b>${esc(d.check_in_gate)}</b>` : (d.booking_ref ? `预订号 <b>${esc(d.booking_ref)}</b>` : esc(d.event_date_label || '')))}${d.passenger ? ` · ${esc(d.passenger)}` : ''}</span>
                   <div style="display:flex;gap:6px;align-items:center;" onclick="event.stopPropagation()">
                     ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck">▲</button><button type="button" class="lc-island-btn" data-lc-action="next-deck">▼</button>` : ''}
                     ${renderJumpButtons(item, 'lc-island-btn')}
                     <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}">✓</button>
                   </div>
                 </div>
+              ` : isBundleOverview ? `
+                <div style="font-size:13px;font-weight:700;color:#fff;">共 ${item.items.length} 件待取 · 点码看单件</div>
+                <div class="lc-island-bundle-pills" onclick="event.stopPropagation()">
+                  ${item.items.slice(0, 3).map(p => `<button type="button" class="lc-island-bundle-pill" data-lc-action="focus-parcel" data-id="${esc(p.id)}">${esc(p.primary_code)}</button>`).join('')}
+                  ${item.items.length > 3 ? `<span class="lc-island-bundle-more">+${item.items.length - 3}件</span>` : ''}
+                </div>
+                <div class="lc-island-exp-foot" onclick="event.stopPropagation()">
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    ${renderJumpButtons(item, 'lc-island-btn')}
+                    ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck">▲ 上一张</button><button type="button" class="lc-island-btn" data-lc-action="next-deck">▼ 下一张</button>` : ''}
+                  </div>
+                </div>
               ` : `
                 <div class="lc-island-exp-top">
-                  <span class="lc-island-exp-code">${esc(item.primary_code)}</span>
-                  <span class="lc-lock-status ${item.urgent ? 'urgent' : ''}">${esc(item.page_label || `1/${total}`)} · ${esc(item.state_label || item.badge_text)}</span>
-                </div>
-                <div class="lc-island-exp-sub">${esc(item.subtitle || '')}</div>
-                <div class="lc-island-exp-foot">
-                  <div style="display:flex;gap:6px;">
-                    ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck" onclick="event.stopPropagation()">▲ 上一张</button><button type="button" class="lc-island-btn" data-lc-action="next-deck" onclick="event.stopPropagation()">▼ 下一张</button>` : ''}
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:13.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(item.title)}</div>
+                    <div class="lc-island-exp-sub">${esc(item.subtitle || '')}</div>
                   </div>
-                  <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}" onclick="event.stopPropagation()">✓ 已完成</button>
+                  <span class="lc-island-exp-code">${esc(item.primary_code)}</span>
+                </div>
+                <div class="lc-island-exp-foot" onclick="event.stopPropagation()">
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    ${item._focusedFromBundle ? `<button type="button" class="lc-lock-back-btn" data-lc-action="unfocus-parcel">← 全部${item._bundleTotal}件</button>` : ''}
+                    ${renderJumpButtons(item, 'lc-island-btn')}
+                    ${total > 1 ? `<button type="button" class="lc-island-btn" data-lc-action="prev-deck">▲</button><button type="button" class="lc-island-btn" data-lc-action="next-deck">▼</button>` : ''}
+                  </div>
+                  <button type="button" class="lc-island-btn done" data-lc-action="complete" data-id="${esc(targetId)}">✓ ${item.kind === 'medicine' ? '已服药' : '已完成'}</button>
                 </div>
               `}
             </div>
@@ -642,7 +735,7 @@
       </div>
 
       <div class="lc-lock-wrapper">
-        <div class="lc-lock-card">${renderLockCardContent(item)}</div>
+        <div class="lc-lock-card" style="--lc-accent:${esc(meta.accent)};">${renderLockCardContent(rawItem)}</div>
         <div class="lc-pager-rail" aria-label="竖向切换卡片">
           <button type="button" class="lc-pager-btn" data-lc-action="prev-deck" ${total <= 1 ? 'disabled' : ''} title="上一张">▲</button>
           <div class="lc-pager-dots">
@@ -684,6 +777,9 @@
       addField('车厢座位', [d.carriage, d.seat].filter(Boolean).join(' '));
       addField('席别', d.seat_class);
       addField('乘车人', d.passenger);
+      if (Array.isArray(d.passengers) && d.passengers.length > 1) {
+        addField('全部同行座位', d.passengers.map(p => [p.name || '乘车人', [p.carriage, p.seat].filter(Boolean).join('')].filter(Boolean).join(' ')).join('；'));
+      }
       addField('取票号', d.booking_ref);
       addField('状态', d.ticket_status);
     } else if (card.kind === 'flight') {
@@ -699,6 +795,9 @@
       addField('值机柜台', d.checkin_counter);
       addField('行李转盘', d.baggage_carousel);
       addField('座位', d.seat);
+      if (Array.isArray(d.passengers) && d.passengers.length > 1) {
+        addField('全部同行座位', d.passengers.map(p => [p.name || '出行人', p.seat].filter(Boolean).join(' ')).join('；'));
+      }
       addField('舱位', d.cabin_class);
       addField('预订号', d.booking_ref);
       addField('出行人', d.passenger);
@@ -711,21 +810,11 @@
       addField('门店', d.store_name);
       addField('餐品/饮品', d.items);
       if (d.item_count > 0) addField('数量', `${d.item_count}份`);
-      if (d.cups_ahead !== null && d.cups_ahead !== undefined) addField('前方等待', `${d.cups_ahead}杯`);
       addField('取餐位置', d.pickup_spot);
       addField('订单号', d.order_no);
-    } else if (card.kind === 'queue') {
-      addField('我的排号', d.queue_no);
-      addField('当前叫号', d.current_calling_no);
-      addField('排队状态', card.state_label || card.badge_text);
-      addField('桌型', d.table_type);
-      if (d.tables_ahead !== null && d.tables_ahead !== undefined) addField('前方桌数', `${d.tables_ahead}桌`);
-      if (d.wait_minutes > 0) addField('预计等待', `约${d.wait_minutes}分钟`);
-      addField('门店', d.restaurant);
-      addField('地址/楼层', d.location);
-      addField('平台', d.platform);
     } else if (card.kind === 'parcel') {
       addField('取件码', d.pickup_code);
+      addField('运单号', d.waybill_no);
       addField('取件状态', d.pickup_status);
       addField('驿站名称', d.station_name);
       addField('柜号/货架', d.cabinet_info);
@@ -762,6 +851,32 @@
     return `<div class="lc-detail-kv-grid">${pairs.map(p => `<div class="lc-detail-kv-item"><small>${esc(p.label)}</small><span>${esc(p.val)}</span></div>`).join('')}</div>`;
   }
 
+  function renderPendingLinksHtml() {
+    if (!state.pendingLinks.length) return '';
+    return state.pendingLinks.map(pl => {
+      const emoji = KIND_INFO[pl.kind]?.emoji || '🔎';
+      const cands = Array.isArray(pl.candidates) ? pl.candidates : [];
+      return `
+        <form class="lc-pending-link-form" data-pending-id="${esc(pl.id)}" style="margin-bottom:12px;padding:12px 14px;border-radius:16px;border:1px solid rgba(59,130,246,0.28);background:rgba(59,130,246,0.06);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <strong style="font-size:13px;">${emoji} 识别到新补充信息：${esc(pl.summary || '待确认关联')}</strong>
+            <button type="button" class="btn ghost compact" data-lc-action="dismiss-pending-link" data-id="${esc(pl.id)}" style="min-height:26px;padding:0 8px;font-size:11px;">忽略</button>
+          </div>
+          <div style="font-size:12px;color:var(--atom-ink-sub);margin-bottom:8px;">请选择要补充的订单或乘客。待确认信息保留 24 小时。</div>
+          <div style="display:grid;gap:6px;margin-bottom:10px;">
+            ${cands.map((c, idx) => `
+              <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--atom-card-bg,#fff);border:1px solid rgba(15,23,42,0.08);cursor:pointer;font-size:12.5px;">
+                <input type="radio" name="card_id" value="${esc(c.card_id)}" data-passenger="${esc(c.passenger || '')}" required>
+                <span style="font-weight:700;">${esc(c.title)}</span>
+                <span style="color:var(--atom-ink-sub);">${esc(c.subtitle || c.primary_code || '')}</span>
+              </label>
+            `).join('')}
+          </div>
+          <button type="submit" class="btn primary compact" style="min-height:32px;padding:0 14px;font-size:12px;">确认关联</button>
+        </form>`;
+    }).join('');
+  }
+
   function renderCardsTab() {
     const filtered = state.kindFilter === 'all'
       ? state.cards
@@ -777,8 +892,8 @@
 
     const listHtml = filtered.length
       ? `<div class="lc-card-grid">${filtered.map(card => {
-          const emoji = KIND_INFO[card.kind]?.emoji || '⚡';
-          const href = safeHref(card.deep_link);
+          const meta = resolveKindMeta(card);
+          const emoji = meta.emoji || '⚡';
           const countdown = card.event_time ? formatCountdown(card.event_time) : '';
           const cd = card.details || {};
           const hasRouteMini = (card.kind === 'flight' || card.kind === 'train') && (cd.from_airport || cd.from_station);
@@ -789,28 +904,25 @@
             ? `${cd.to_airport || ''}${cd.to_terminal && !String(cd.to_airport || '').endsWith(cd.to_terminal) ? ' ' + cd.to_terminal : ''}`
             : (cd.to_station || '');
           return `
-            <article class="lc-item-card ${card.urgent ? 'urgent' : ''}">
+            <article class="lc-item-card ${card.urgent ? 'urgent' : ''}" style="--lc-accent:${esc(meta.accent)};">
               <div class="lc-item-top">
                 <strong style="font-size:14px;">${emoji} ${esc(card.title)}</strong>
-                <span class="live-dash-pill ${card.urgent ? 'urgent' : ''}">${esc(card.state_label || card.badge_text)}</span>
+                <span class="live-dash-pill ${card.urgent ? 'urgent' : ''}" style="${card.urgent ? '' : `background:${esc(meta.accent)}22;color:${esc(meta.accent)};`}">${esc(card.state_label || card.badge_text)}</span>
               </div>
               <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
-                <span class="lc-item-code">${esc(card.primary_code)}</span>
-                ${countdown ? `<span style="font-size:12px;font-weight:700;color:var(--atom-accent);" data-lc-countdown="${esc(card.event_time)}">${esc(countdown)}</span>` : ''}
+                <span class="lc-item-code" style="color:${esc(card.urgent ? URGENT_HEX : meta.accent)};">${esc(card.primary_code)}</span>
+                ${countdown ? `<span style="font-size:12px;font-weight:700;color:${esc(meta.accent)};" data-lc-countdown="${esc(card.event_time)}">${esc(countdown)}</span>` : ''}
               </div>
               ${hasRouteMini ? `
                 <div class="lc-item-route">
                   <span><b>${esc(cd.depart_time || '--:--')}</b> ${esc(fromMini)}</span>
-                  <span class="lc-item-route-dur">${esc(cd.duration || emoji)}</span>
+                  <span class="lc-item-route-dur" style="color:${esc(meta.accent)};">${esc(cd.duration || emoji)}</span>
                   <span style="text-align:right;"><b>${esc(cd.arrive_time || '--:--')}</b> ${esc(toMini)}</span>
                 </div>
               ` : ''}
               <div class="lc-item-sub">${esc(card.subtitle || '暂无补充说明')}</div>
               ${renderFullCardFields(card)}
               <div class="lc-item-tags">
-                ${cd.location && card.kind === 'queue' ? `<span class="lc-mini-tag">📍 ${esc(cd.location)}</span>` : ''}
-                ${cd.booking_ref ? `<span class="lc-mini-tag">预订号 ${esc(cd.booking_ref)}</span>` : ''}
-                ${cd.passenger ? `<span class="lc-mini-tag">出行人 ${esc(cd.passenger)}</span>` : ''}
                 <span class="lc-mini-tag">优先级 ${esc(card.tier || 'P2')}</span>
                 <span class="lc-mini-tag">${card.parse_method === 'ai' ? 'AI结构化' : card.parse_method === 'plan' ? '周期计划' : card.parse_method === 'manual' ? '手动创建' : '本地秒解析'}</span>
                 ${card.planner_task_id ? `<span class="lc-mini-tag">📅 已联动日程</span>` : ''}
@@ -819,7 +931,6 @@
               <div class="lc-item-actions">
                 <button type="button" class="btn primary compact" data-lc-action="complete" data-id="${esc(card.id)}" style="min-height:30px;padding:0 11px;font-size:11.5px;">✓ 完成</button>
                 ${(card.kind === 'ticket' || card.details?.subtype === 'voucher') ? `<button type="button" class="btn ghost compact" data-lc-action="toggle-schedule" data-id="${esc(card.id)}" style="min-height:30px;padding:0 10px;font-size:11.5px;">📅 排进日程</button>` : ''}
-                ${card.kind === 'queue' && card.track_url ? `<button type="button" class="btn ghost compact" data-lc-action="refresh" data-id="${esc(card.id)}" style="min-height:30px;padding:0 10px;font-size:11.5px;">↻ 刷新</button>` : ''}
                 ${renderJumpButtons(card, 'btn ghost compact', 'min-height:30px;padding:0 10px;font-size:11.5px;text-decoration:none;')}
                 <button type="button" class="btn ghost compact" data-lc-action="delete-card" data-id="${esc(card.id)}" style="min-height:30px;padding:0 9px;font-size:11.5px;margin-left:auto;color:var(--red);">删除</button>
               </div>
@@ -853,6 +964,7 @@
       : '';
 
     return `
+      ${renderPendingLinksHtml()}
       <div class="lc-sample-pills" style="margin-bottom:12px;">
         ${filterButtons.map(b => `<button type="button" class="lc-sample-btn ${state.kindFilter === b.key ? 'active' : ''}" style="${state.kindFilter === b.key ? 'background:var(--atom-accent);color:var(--atom-accent-ink);border-color:transparent;' : ''}" data-lc-action="filter-kind" data-kind="${esc(b.key)}">${esc(b.label)}</button>`).join('')}
       </div>
@@ -928,7 +1040,7 @@
       <div class="lc-shell">
         <div class="atom-view-actionbar">
           <button type="button" class="atom-drawer-trigger" data-lc-action="open-drawer">＋ 粘贴 / 录入实时卡片</button>
-          <span class="mini-note">全宽灵动岛视野 · 点此展开录卡与 7 场景试跑</span>
+          <span class="mini-note">全宽灵动岛视野 · 点此展开录卡与 6 类场景试跑</span>
         </div>
 
         <div class="lc-top-stats">
@@ -971,7 +1083,8 @@
     document.querySelectorAll('[data-lc-countdown]').forEach(el => {
       const target = el.getAttribute('data-lc-countdown');
       if (!target) return;
-      const text = formatCountdown(target);
+      const compact = el.getAttribute('data-lc-countdown-compact') === '1';
+      const text = formatCountdown(target, compact);
       if (text) el.textContent = text;
     });
   }
@@ -983,14 +1096,23 @@
       state.islandExpanded = !state.islandExpanded;
       renderWorkbench();
     } else if (action === 'next-deck') {
+      state.focusedParcelId = '';
       if (state.deck.length) state.deckIndex = (state.deckIndex + 1) % state.deck.length;
       renderAll();
     } else if (action === 'prev-deck') {
+      state.focusedParcelId = '';
       if (state.deck.length) state.deckIndex = (state.deckIndex - 1 + state.deck.length) % state.deck.length;
       renderAll();
     } else if (action === 'set-deck') {
+      state.focusedParcelId = '';
       state.deckIndex = Number(btn.dataset.index) || 0;
       renderAll();
+    } else if (action === 'focus-parcel') {
+      state.focusedParcelId = btn.dataset.id || '';
+      renderWorkbench();
+    } else if (action === 'unfocus-parcel') {
+      state.focusedParcelId = '';
+      renderWorkbench();
     } else if (action === 'open-drawer') {
       openLiveDrawer();
     } else if (action === 'close-drawer') {
@@ -1026,17 +1148,6 @@
       } catch (err) {
         notifyToast(err.message);
       } finally { btn.disabled = false; }
-    } else if (action === 'refresh') {
-      const id = btn.dataset.id;
-      if (!id) return;
-      btn.disabled = true;
-      try {
-        const res = await api(`/api/live-cards/${encodeURIComponent(id)}/refresh`, { method: 'POST' });
-        notifyToast(res.message || res.reason || '已检查最新排队页');
-        await refresh();
-      } catch (err) {
-        notifyToast(err.message);
-      } finally { btn.disabled = false; }
     } else if (action === 'toggle-schedule') {
       const id = btn.dataset.id;
       state.schedulingCardId = state.schedulingCardId === id ? '' : id;
@@ -1063,6 +1174,12 @@
       await refresh();
     } else if (action === 'delete-brand') {
       await api(`/api/live-brand-links/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+      await refresh();
+    } else if (action === 'dismiss-pending-link') {
+      const id = btn.dataset.id;
+      if (!id) return;
+      await api(`/api/live-cards/pending-links/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      notifyToast('已忽略该待关联补充信息');
       await refresh();
     }
   }
@@ -1186,6 +1303,22 @@
       } catch (err) {
         notifyToast(err.message);
       }
+    } else if (e.target.classList?.contains('lc-pending-link-form')) {
+      e.preventDefault();
+      const pendingId = e.target.dataset.pendingId;
+      const fd = new FormData(e.target);
+      const cardId = String(fd.get('card_id') || '').trim();
+      if (!pendingId || !cardId) return;
+      try {
+        const res = await api(`/api/live-cards/pending-links/${encodeURIComponent(pendingId)}/confirm`, {
+          method: 'POST',
+          body: JSON.stringify({ card_id: cardId, passenger: e.target.querySelector('input[name=card_id]:checked')?.dataset.passenger || '' })
+        });
+        notifyToast(res.message || '✓ 已确认关联并融合卡片');
+        await refresh();
+      } catch (err) {
+        notifyToast(err.message);
+      }
     } else if (e.target.id === 'lcBrandForm') {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1211,6 +1344,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     renderAll();
     setTimeout(refresh, 120);
-    setInterval(tickCountdowns, 1000);
+    setInterval(tickCountdowns, 15000);
   });
 })();

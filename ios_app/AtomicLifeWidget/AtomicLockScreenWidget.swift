@@ -24,7 +24,8 @@ private struct AtomicLockScreenEntryView: View {
     let entry: AtomicLifeEntry
 
     var body: some View {
-        let summaries = entry.snapshot.lockScreenSummary
+        let summaries = entry.snapshot.lockScreenSummary.filter { !$0.contains("🍽️") }
+        let activeIslandItems = entry.snapshot.liveDeck.filter { $0.kind != "queue" && !($0.hideOnIsland ?? false) }
         let pendingTasks = entry.snapshot.tasks.filter { !$0.done }
         let totalTasks = entry.snapshot.tasks.count
         let doneTasks = totalTasks - pendingTasks.count
@@ -32,38 +33,41 @@ private struct AtomicLockScreenEntryView: View {
 
         switch family {
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3.5) {
                 if !summaries.isEmpty {
                     ForEach(Array(summaries.prefix(2).enumerated()), id: \.offset) { _, line in
                         Text(line)
                             .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                             .widgetAccentable()
                     }
                     if summaries.count == 1, let firstTask = pendingTasks.first {
-                        Text("⏳ \(firstTask.displayTime) \(firstTask.title)")
-                            .font(.system(size: 11))
+                        Label("\(firstTask.displayTime) \(firstTask.title)", systemImage: "clock")
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                     }
                 } else if let firstTask = pendingTasks.first {
-                    Text("日常集 · 今日待办 \(pendingTasks.count) 项")
+                    Label("待办 \(pendingTasks.count) 项", systemImage: "checklist")
                         .font(.system(size: 11, weight: .bold))
                         .widgetAccentable()
-                    Text("⏳ \(firstTask.displayTime) \(firstTask.title)")
+                    Label("\(firstTask.displayTime) \(firstTask.title)", systemImage: "clock")
                         .font(.system(size: 12, weight: .semibold))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.82)
                     if let water {
-                        Text("💧 喝水 \(water.formattedValue)/\(water.formattedTarget)\(water.unit ?? "杯")")
-                            .font(.system(size: 10))
+                        Label("喝水 \(water.formattedValue)/\(water.formattedTarget)\(water.unit ?? "杯")", systemImage: "drop.fill")
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 } else {
-                    Text("日常集 · 今日任务已清零")
+                    Label("今日任务已清零", systemImage: "checkmark.seal.fill")
                         .font(.system(size: 12, weight: .bold))
                         .widgetAccentable()
-                    Text("👣 步数 \(entry.snapshot.fitness.stepsLabel) · 保持节奏")
+                    Label("步数 \(entry.snapshot.fitness.stepsLabel)", systemImage: "figure.walk")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -75,9 +79,9 @@ private struct AtomicLockScreenEntryView: View {
             if let first = summaries.first {
                 Text(first)
             } else if let firstTask = pendingTasks.first {
-                Text("⏳ \(firstTask.title)")
+                Label(firstTask.title, systemImage: "clock")
             } else {
-                Text("日常集 · 已完成 \(doneTasks)/\(max(1, totalTasks))")
+                Label("已完成 \(doneTasks)/\(max(1, totalTasks))", systemImage: "checkmark.circle")
             }
 
         case .accessoryCircular:
@@ -89,9 +93,13 @@ private struct AtomicLockScreenEntryView: View {
                 Text("日常")
                     .font(.system(size: 9, weight: .bold))
             } currentValueLabel: {
-                if !entry.snapshot.liveDeck.isEmpty {
-                    Text("\(entry.snapshot.liveDeck.count)岛")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                if !activeIslandItems.isEmpty {
+                    VStack(spacing: 0) {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 8, weight: .bold))
+                        Text("\(activeIslandItems.count)")
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                    }
                 } else {
                     Text("\(doneTasks + doneHabits)/\(denom)")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))

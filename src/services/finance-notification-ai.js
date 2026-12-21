@@ -33,13 +33,13 @@ function verifyInterpretation(context, ai) {
     const amountText = quoted(text, ai.amount_text, 200);
     if (!amountText || text.indexOf(amountText) !== text.lastIndexOf(amountText)) return unresolved('AI 金额缺少唯一的原文依据');
     const preceding = text.slice(Math.max(0, text.indexOf(amountText) - 35), text.indexOf(amountText));
-    if (/balance|available|credit limit|余额|可用额度|积分/i.test(preceding + amountText)) return unresolved('AI 金额可能对应余额或额度，请核对');
+    if (/balance|available|credit limit|余额|可用额度|积分|里程/i.test(preceding + amountText)) return unresolved('AI 金额可能对应余额或额度，请核对');
     const evidence = parseBillText(amountText, { currency });
     if (evidence.currency && evidence.currency !== currency) return unresolved('AI 币种与金额原文不一致');
     let evidenceMinor = null;
     try { if (evidence.amount && !evidence.warnings.some(warning => warning.includes('多个交易金额') || warning.includes('数字分组'))) evidenceMinor = toMinor(evidence.amount, currency); } catch {}
     if (evidenceMinor == null) {
-        const literal = amountText.match(/(?:debit|charge|deducted|金额|实付|扣款)\s*[:：-]?\s*(\d+(?:\.\d{1,2})?)(?![\d.])/i);
+        const literal = amountText.match(/(?:debit|charge|deducted|金额|实付|扣款)\s*[:：-]?\s*(\d+(?:\.\d{1,2})?)(?![\d.折%积分里程])/i);
         try { if (literal) evidenceMinor = toMinor(literal[1], currency); } catch {}
     }
     if (evidenceMinor !== amount) return unresolved('AI 金额与通知原文对不上，请核对');
