@@ -481,3 +481,22 @@ test('Real Ctrip HO1601 order + seat/check-in screenshot with "上海一新加�
   const active = await svc.listCards({ status: 'active' });
   assert.equal(active.length, 1);
 });
+
+test('Same flight_no with garbled airports and mismatched partial check-in date still merges into the single active flight', async t => {
+  const svc = await createSvc(t);
+  const first = await svc.ingestInput({
+    text: '2027-01-04 吉祥航空 HO1601 已出票\n09:30 15:10\n上海浦东T2 5小时40分 新加坡樟宜T4\n出行人 XUE/HAO 预订号 PHNYJX'
+  }, { no_ai: true });
+
+  const noisySeat = await svc.ingestInput({
+    text: '2027-01-03 开放值机\n吉祥航空 HO1601\n北京 → 广州\n座位：40G (已选座)'
+  }, { no_ai: true });
+
+  assert.equal(noisySeat.action, 'updated');
+  assert.equal(noisySeat.card.id, first.card.id);
+  assert.equal(noisySeat.card.details.seat, '40G');
+  assert.equal(noisySeat.card.details.from_airport, '上海浦东');
+  assert.equal(noisySeat.card.details.to_airport, '新加坡樟宜');
+  assert.equal(noisySeat.card.details.event_date, '2027-01-04');
+  assert.equal((await svc.listCards({ status: 'active' })).length, 1);
+});

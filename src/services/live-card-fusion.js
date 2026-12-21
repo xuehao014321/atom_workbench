@@ -612,11 +612,33 @@ function compatible(incoming, card) {
   const a = incoming.details || {}, b = card.details || {};
   const differs = (x,y) => Boolean(x && y && String(x).toUpperCase().replace(/\s/g,'')!==String(y).toUpperCase().replace(/\s/g,''));
   const kind = card.kind;
-  if (kind === 'flight' || kind === 'train') {
-    if (differs(a.flight_no,b.flight_no) || differs(a.train_no,b.train_no)) return false;
+  if (kind === 'flight') {
+    if (differs(a.flight_no, b.flight_no)) return false;
+    if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p => p?.booking_ref === a.booking_ref))) {
+      return false;
+    }
+    const cardDate = getCardDate(card);
+    const sameFlightNo = Boolean(a.flight_no && !differs(a.flight_no, b.flight_no));
+    if (incoming.has_explicit_date !== false && differs(a.event_date, cardDate)) {
+      if (!sameFlightNo) return false;
+      const bothFullAndDifferentDay = Boolean(
+        !isPartialTrip(incoming)
+        && cardDate
+        && a.event_date
+        && a.event_date.slice(5) !== cardDate.slice(5)
+      );
+      if (bothFullAndDifferentDay) return false;
+    }
+    if (!sameFlightNo && routeConflicts(a.from_airport, a.to_airport, b.from_airport, b.to_airport)) {
+      return false;
+    }
+    return true;
+  }
+  if (kind === 'train') {
+    if (differs(a.train_no, b.train_no)) return false;
     const cardDate = getCardDate(card);
     if (incoming.has_explicit_date !== false && differs(a.event_date, cardDate)) {
-      const sameServiceNo = Boolean((a.flight_no && !differs(a.flight_no, b.flight_no)) || (a.train_no && !differs(a.train_no, b.train_no)));
+      const sameServiceNo = Boolean(a.train_no && !differs(a.train_no, b.train_no));
       const partialSeatTodayForFutureTrip = Boolean(
         isPartialTrip(incoming)
         && sameServiceNo
@@ -626,16 +648,15 @@ function compatible(incoming, card) {
       );
       if (!partialSeatTodayForFutureTrip) return false;
     }
-    const sameServiceNo = Boolean((a.flight_no && !differs(a.flight_no, b.flight_no)) || (a.train_no && !differs(a.train_no, b.train_no)));
+    const sameServiceNo = Boolean(a.train_no && !differs(a.train_no, b.train_no));
     const sameExplicitDate = Boolean(a.event_date && cardDate && a.event_date === cardDate);
     const sameExactLeg = Boolean(
       sameServiceNo
       && sameExplicitDate
       && (isPartialTrip(incoming) || (a.depart_time && b.depart_time && a.depart_time === b.depart_time))
     );
-    if (!sameExactLeg && routeConflicts(a.from_station || a.from_airport,a.to_station || a.to_airport,
-                       b.from_station || b.from_airport,b.to_station || b.to_airport)) return false;
-    if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p=>p?.booking_ref===a.booking_ref))) return false;
+    if (!sameExactLeg && routeConflicts(a.from_station, a.to_station, b.from_station, b.to_station)) return false;
+    if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p => p?.booking_ref === a.booking_ref))) return false;
     return true;
   }
   if (differs(a.order_no,b.order_no) || differs(a.waybill_no,b.waybill_no)) return false;
@@ -768,14 +789,7 @@ function rankCandidates(incoming, activeCards = []) {
     if (inNo) {
       let noMatches = flights.filter(c => {
         const d = c.details || {};
-        if (String(d.flight_no || '').toUpperCase() !== inNo) return false;
-        const cd = getCardDate(c);
-        const sameExactLeg = Boolean(
-          inDate && cd && cd === inDate
-          && (isPartialTrip(incoming) || (inDetails.depart_time && d.depart_time && inDetails.depart_time === d.depart_time))
-        );
-        if (!sameExactLeg && routeConflicts(inDetails.from_airport, inDetails.to_airport, d.from_airport, d.to_airport)) return false;
-        return true;
+        return String(d.flight_no || '').toUpperCase() === inNo;
       });
       const noMatchesBeforeDate = noMatches;
       let usedPartialFallback = false;
@@ -784,9 +798,17 @@ function rankCandidates(incoming, activeCards = []) {
           const cd = getCardDate(c);
           return !cd || cd === inDate;
         });
-        if (noMatches.length === 0 && isPartialTrip(incoming) && noMatchesBeforeDate.length === 1) {
+        if (noMatches.length === 0 && isPartialTrip(incoming) && noMatchesBeforeDate.length >= 1) {
           noMatches = noMatchesBeforeDate;
           usedPartialFallback = true;
+        } else if (noMatches.length === 0 && !isPartialTrip(incoming)) {
+          const sameMonthDay = noMatchesBeforeDate.filter(c => {
+            const cd = getCardDate(c);
+            return Boolean(cd && cd.slice(5) === inDate.slice(5));
+          });
+          if (sameMonthDay.length === 1) {
+            noMatches = sameMonthDay;
+          }
         }
       }
       if (noMatches.length === 1) {
