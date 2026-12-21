@@ -293,6 +293,7 @@ function computeCardPriority(card, now = new Date()) {
   const isVoucher = card.kind === 'ticket' && details.subtype === 'voucher';
   const meta = isVoucher ? VOUCHER_META : (KIND_META[card.kind] || KIND_META.parcel);
   const nowMs = now.getTime();
+  const todayStr = getZonedToday(now);
   const eventMs = card.event_time ? Date.parse(card.event_time) : NaN;
   const endMs = card.end_time ? Date.parse(card.end_time) : NaN;
   const minutesToEvent = Number.isFinite(eventMs) ? Math.round((eventMs - nowMs) / 60000) : null;
@@ -327,6 +328,7 @@ function computeCardPriority(card, now = new Date()) {
       compactTrailingText = minutesToEvent < 0 ? formatCompactCode(`超${Math.abs(minutesToEvent)}m`) : doseCompact;
       nextPhaseAt = minutesToEvent >= 0 ? card.event_time : null;
       staleTrailingText = minutesToEvent >= 0 ? '已超时' : '';
+      hideOnIsland = nowMs < eventMs;
     } else if (minutesToEvent === null) {
       tier = 'P0';
       priorityScore = 960;
@@ -344,6 +346,7 @@ function computeCardPriority(card, now = new Date()) {
       compactTrailingText = formatCompactCode(details.schedule_time || card.primary_code || '用药');
       nextPhaseAt = minutesToEvent > 30 ? shiftIsoMinutes(card.event_time, -30) : null;
       staleTrailingText = doseCompact;
+      hideOnIsland = true;
     }
   } else if (card.kind === 'queue') {
     // 餐厅排队模块已下线，兼容历史库记录但不进入灵动岛
@@ -378,6 +381,9 @@ function computeCardPriority(card, now = new Date()) {
     }
   } else if (isVoucher) {
     countdownMode = 'date_only';
+    const voucherExpMs = details.valid_until ? Date.parse(`${details.valid_until}T23:59:59+08:00`) : NaN;
+    const voucherDaysLeft = Number.isFinite(voucherExpMs) ? Math.ceil((voucherExpMs - nowMs) / 86400000) : null;
+    const isVoucherExpiringSoon = voucherDaysLeft !== null && voucherDaysLeft >= 0 && voucherDaysLeft <= 3;
     if (minutesToEvent !== null && minutesToEvent <= 90 && minutesToEvent >= -30) {
       tier = 'P0';
       priorityScore = 945 - Math.max(0, minutesToEvent);
@@ -385,15 +391,17 @@ function computeCardPriority(card, now = new Date()) {
       stateLabel = '即将去核销';
       phase = 'expiring_today';
       compactTrailingText = formatCompactCode(details.pickup_code || card.primary_code || '核销');
+      hideOnIsland = false;
     } else if (minutesToEvent !== null && minutesToEvent > 90) {
       tier = 'P3';
       priorityScore = 440 - Math.min(200, Math.floor(minutesToEvent / 60));
       stateLabel = details.planned_date ? `已排 ${details.planned_date.slice(5)}` : (card.badge_text || '待核销');
       phase = 'valid';
       compactTrailingText = formatCompactCode(details.planned_date ? details.planned_date.slice(5) : (card.primary_code || '待核销'));
+      hideOnIsland = !isVoucherExpiringSoon;
     } else if (details.valid_until) {
-      const expMs = Date.parse(`${details.valid_until}T23:59:59+08:00`);
-      const daysLeft = Number.isFinite(expMs) ? Math.ceil((expMs - nowMs) / 86400000) : 99;
+      const expMs = voucherExpMs;
+      const daysLeft = voucherDaysLeft !== null ? voucherDaysLeft : 99;
       if (daysLeft < 0) {
         tier = 'P3';
         priorityScore = 260;
@@ -401,6 +409,7 @@ function computeCardPriority(card, now = new Date()) {
         stateLabel = '已过期';
         phase = 'expired';
         compactTrailingText = '已过期';
+        hideOnIsland = true;
       } else if (daysLeft <= 1) {
         tier = 'P0';
         priorityScore = 935;
@@ -408,6 +417,7 @@ function computeCardPriority(card, now = new Date()) {
         stateLabel = daysLeft <= 0 ? '今日到期' : '明天到期';
         phase = 'expiring_today';
         compactTrailingText = daysLeft <= 0 ? '今到期' : '明到期';
+        hideOnIsland = false;
       } else if (daysLeft <= 3) {
         tier = 'P1';
         priorityScore = 820;
@@ -415,12 +425,14 @@ function computeCardPriority(card, now = new Date()) {
         stateLabel = `剩 ${daysLeft} 天到期`;
         phase = 'expiring_soon';
         compactTrailingText = `剩${daysLeft}天`;
+        hideOnIsland = false;
       } else {
         tier = 'P3';
         priorityScore = 360;
         stateLabel = `至 ${details.valid_until.slice(5)}`;
         phase = 'valid';
         compactTrailingText = `剩${daysLeft}天`;
+        hideOnIsland = true;
       }
     } else {
       tier = 'P3';
@@ -428,11 +440,18 @@ function computeCardPriority(card, now = new Date()) {
       stateLabel = card.badge_text || '待核销';
       phase = 'valid';
       compactTrailingText = formatCompactCode(card.primary_code || '待核销');
+      hideOnIsland = true;
     }
   } else if (card.kind === 'train') {
     const gate = details.check_in_gate || '';
     const compactSeat = formatCompactSeat(details.carriage, details.seat);
     const compactGate = formatCompactGate('检', gate);
+    const trainDateStr = Number.isFinite(eventMs)
+      ? getZonedToday(new Date(eventMs))
+      : (/^\d{4}-\d{2}-\d{2}$/.test(String(details.depart_date || '').trim()) ? String(details.depart_date).trim() : '');
+    if (trainDateStr && trainDateStr > todayStr && (minutesToEvent === null || minutesToEvent > 90)) {
+      hideOnIsland = true;
+    }
     if (minutesToEvent !== null && minutesToEvent > 90) {
       tier = minutesToEvent <= 24 * 60 ? 'P3' : 'P3';
       priorityScore = minutesToEvent <= 24 * 60 ? 440 - Math.min(200, Math.floor(minutesToEvent / 10)) : 340;
@@ -502,6 +521,14 @@ function computeCardPriority(card, now = new Date()) {
     const compactGate = formatCompactGate('登', gate);
     const compactSeat = formatCompactCode(details.seat);
     const carousel = formatCompactCode(details.baggage_carousel ? `转盘${details.baggage_carousel}` : '', 6);
+    if (minutesToEvent !== null && minutesToEvent > 24 * 60) {
+      hideOnIsland = true;
+    } else if (minutesToEvent === null && /^\d{4}-\d{2}-\d{2}$/.test(String(details.depart_date || '').trim())) {
+      const depDayMs = Date.parse(`${String(details.depart_date).trim()}T00:00:00+08:00`);
+      if (Number.isFinite(depDayMs) && (depDayMs - nowMs) > 24 * 3600 * 1000) {
+        hideOnIsland = true;
+      }
+    }
     if (minutesToEvent !== null && minutesToEvent > 120) {
       tier = 'P3';
       priorityScore = minutesToEvent <= 24 * 60 ? 440 - Math.min(200, Math.floor(minutesToEvent / 10)) : 340;
@@ -568,6 +595,11 @@ function computeCardPriority(card, now = new Date()) {
     }
   } else if (card.kind === 'ticket') {
     const showHallSeat = formatCompactCode(`${String(details.hall || '').replace(/号?厅/g, '厅')}${String(details.seat || '').replace(/排/g, '-').replace(/座/g, '')}`, 6);
+    if (minutesToEvent !== null && minutesToEvent > 3 * 60) {
+      hideOnIsland = true;
+    } else if (minutesToEvent === null && /^\d{4}-\d{2}-\d{2}$/.test(String(details.event_date || '').trim()) && String(details.event_date).trim() > todayStr) {
+      hideOnIsland = true;
+    }
     if (minutesToEvent !== null && minutesToEvent > 60) {
       tier = minutesToEvent <= 90 ? 'P0' : 'P3';
       priorityScore = minutesToEvent <= 90 ? 945 - Math.max(0, minutesToEvent) : (minutesToEvent <= 24 * 60 ? 440 - Math.min(200, Math.floor(minutesToEvent / 10)) : 340);
@@ -761,7 +793,7 @@ function buildLiveDeck(cards = [], now = new Date()) {
     page_label: `${idx + 1}/${total}`
   }));
 
-  const lock_screen_summary = deck.slice(0, 3).map(item => {
+  const lock_screen_summary = deck.filter(item => !item.hide_on_island).slice(0, 3).map(item => {
     const emoji = item.meta?.emoji || '⚡';
     if (item.kind === 'parcel' && item.items?.length) {
       const top = item.items[0];

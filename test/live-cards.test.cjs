@@ -2312,3 +2312,162 @@ test('Flight/train cutoff calculation (50m intl, 40m domestic, 5m rail) and Aero
   assert.equal(liveRes.card.details.from_airport, '上海浦东');
   assert.equal(liveRes.card.details.to_airport, '新加坡樟宜');
 });
+
+test('Island visibility windows: flight 24h, train departure day, show 3h, voucher expiring soon, medicine overdue, parcel & food', () => {
+  // 1) Flight: hidden > 24h away, visible within 24h and in-flight
+  const nowFlight = new Date('2026-12-21T10:00:00+08:00');
+  const flight25h = computeCardPriority({
+    id: 'fl-25h', kind: 'flight', status: 'active',
+    title: 'HO1601', primary_code: 'HO1601',
+    event_time: '2026-12-22T11:00:00+08:00',
+    end_time: '2026-12-22T16:40:00+08:00',
+    details: { flight_no: 'HO1601', depart_time: '11:00', arrive_time: '16:40' }
+  }, nowFlight);
+  assert.equal(flight25h.hide_on_island, true);
+
+  const flight23h50m = computeCardPriority({
+    id: 'fl-23h', kind: 'flight', status: 'active',
+    title: 'HO1601', primary_code: 'HO1601',
+    event_time: '2026-12-22T09:50:00+08:00',
+    end_time: '2026-12-22T15:30:00+08:00',
+    details: { flight_no: 'HO1601', depart_time: '09:50', arrive_time: '15:30' }
+  }, nowFlight);
+  assert.equal(flight23h50m.hide_on_island, false);
+
+  const flightInFlight = computeCardPriority({
+    id: 'fl-air', kind: 'flight', status: 'active',
+    title: 'HO1601', primary_code: 'HO1601',
+    event_time: '2026-12-21T08:00:00+08:00',
+    end_time: '2026-12-21T13:40:00+08:00',
+    details: { flight_no: 'HO1601', depart_time: '08:00', arrive_time: '13:40' }
+  }, nowFlight);
+  assert.equal(flightInFlight.phase, 'in_flight');
+  assert.equal(flightInFlight.hide_on_island, false);
+
+  // 2) Train: hidden before departure day, visible on departure day and within 90m red-eye post-midnight
+  const trainNextDay = computeCardPriority({
+    id: 'tr-next', kind: 'train', status: 'active',
+    title: 'K5385', primary_code: 'K5385',
+    event_time: '2026-12-22T08:00:00+08:00',
+    end_time: '2026-12-22T10:15:00+08:00',
+    details: { train_no: 'K5385', depart_time: '08:00', arrive_time: '10:15' }
+  }, new Date('2026-12-21T20:00:00+08:00'));
+  assert.equal(trainNextDay.hide_on_island, true);
+
+  const trainSameDay = computeCardPriority({
+    id: 'tr-same', kind: 'train', status: 'active',
+    title: 'K5385', primary_code: 'K5385',
+    event_time: '2026-12-21T22:00:00+08:00',
+    end_time: '2026-12-21T23:55:00+08:00',
+    details: { train_no: 'K5385', depart_time: '22:00', arrive_time: '23:55' }
+  }, new Date('2026-12-21T07:00:00+08:00'));
+  assert.equal(trainSameDay.hide_on_island, false);
+
+  const trainRedEye = computeCardPriority({
+    id: 'tr-redeye', kind: 'train', status: 'active',
+    title: 'K5385', primary_code: 'K5385',
+    event_time: '2026-12-22T00:30:00+08:00',
+    end_time: '2026-12-22T02:45:00+08:00',
+    details: { train_no: 'K5385', depart_time: '00:30', arrive_time: '02:45' }
+  }, new Date('2026-12-21T23:20:00+08:00'));
+  assert.equal(trainRedEye.hide_on_island, false);
+
+  // 3) Ticket show: hidden > 3h away, visible within 3h
+  const nowShow = new Date('2026-12-21T10:00:00+08:00');
+  const show3h30m = computeCardPriority({
+    id: 'sh-far', kind: 'ticket', status: 'active',
+    title: '阿凡达', primary_code: '8812',
+    event_time: '2026-12-21T13:30:00+08:00',
+    details: { subtype: 'show', start_time: '13:30' }
+  }, nowShow);
+  assert.equal(show3h30m.hide_on_island, true);
+
+  const show2h50m = computeCardPriority({
+    id: 'sh-near', kind: 'ticket', status: 'active',
+    title: '阿凡达', primary_code: '8812',
+    event_time: '2026-12-21T12:50:00+08:00',
+    details: { subtype: 'show', start_time: '12:50' }
+  }, nowShow);
+  assert.equal(show2h50m.hide_on_island, false);
+
+  // 4) Ticket voucher: hidden when valid >3d, no valid_until, or expired; visible when <=3d or scheduled within 90m
+  const nowVoucher = new Date('2026-12-21T12:00:00+08:00');
+  assert.equal(computeCardPriority({
+    id: 'vc-10d', kind: 'ticket', status: 'active', title: '喜茶券', primary_code: '1122',
+    details: { subtype: 'voucher', valid_until: '2026-12-31' }
+  }, nowVoucher).hide_on_island, true);
+
+  assert.equal(computeCardPriority({
+    id: 'vc-none', kind: 'ticket', status: 'active', title: '喜茶券', primary_code: '1122',
+    details: { subtype: 'voucher' }
+  }, nowVoucher).hide_on_island, true);
+
+  assert.equal(computeCardPriority({
+    id: 'vc-exp', kind: 'ticket', status: 'active', title: '喜茶券', primary_code: '1122',
+    details: { subtype: 'voucher', valid_until: '2026-12-19' }
+  }, nowVoucher).hide_on_island, true);
+
+  assert.equal(computeCardPriority({
+    id: 'vc-2d', kind: 'ticket', status: 'active', title: '喜茶券', primary_code: '1122',
+    details: { subtype: 'voucher', valid_until: '2026-12-23' }
+  }, nowVoucher).hide_on_island, false);
+
+  assert.equal(computeCardPriority({
+    id: 'vc-0d', kind: 'ticket', status: 'active', title: '喜茶券', primary_code: '1122',
+    details: { subtype: 'voucher', valid_until: '2026-12-21' }
+  }, nowVoucher).hide_on_island, false);
+
+  assert.equal(computeCardPriority({
+    id: 'vc-60m', kind: 'ticket', status: 'active', title: '喜茶券', primary_code: '1122',
+    event_time: '2026-12-21T13:00:00+08:00',
+    details: { subtype: 'voucher', valid_until: '2026-12-31' }
+  }, nowVoucher).hide_on_island, false);
+
+  // 5) Medicine: hidden before scheduled time (even 15m prior), visible once overdue
+  const medBase = {
+    id: 'med-1', kind: 'medicine', status: 'active',
+    title: '维生素D3', primary_code: '1粒',
+    event_time: '2026-12-21T12:00:00+08:00',
+    details: { schedule_time: '12:00', dosage: '1粒' }
+  };
+  assert.equal(computeCardPriority(medBase, new Date('2026-12-21T10:00:00+08:00')).hide_on_island, true);
+  assert.equal(computeCardPriority(medBase, new Date('2026-12-21T11:45:00+08:00')).hide_on_island, true);
+  const medOverdue = computeCardPriority(medBase, new Date('2026-12-21T12:05:00+08:00'));
+  assert.equal(medOverdue.phase, 'overdue');
+  assert.equal(medOverdue.hide_on_island, false);
+
+  // 6) Parcel & food: transit_only hidden, parcel with code visible, food immediate
+  assert.equal(computeCardPriority({
+    id: 'pc-tr', kind: 'parcel', status: 'active', title: '顺丰速运',
+    details: { pickup_status: '运输中' }
+  }, nowVoucher).hide_on_island, true);
+  assert.equal(computeCardPriority({
+    id: 'pc-ok', kind: 'parcel', status: 'active', title: '菜鸟驿站', primary_code: '3-1-205',
+    details: { pickup_code: '3-1-205', pickup_status: '待取件' }
+  }, nowVoucher).hide_on_island, false);
+  assert.equal(computeCardPriority({
+    id: 'fd-ok', kind: 'food', status: 'active', title: '瑞幸咖啡', primary_code: 'A12',
+    details: { pickup_code: 'A12', cups_ahead: 3 }
+  }, nowVoucher).hide_on_island, false);
+
+  // 7) buildLiveDeck preserves future cards in deck for App/Web, while lock_screen_summary excludes hide_on_island items
+  const built = buildLiveDeck([
+    {
+      id: 'fl-far', kind: 'flight', status: 'active',
+      title: 'MU5101', primary_code: 'MU5101',
+      event_time: '2026-12-25T10:00:00+08:00',
+      details: { flight_no: 'MU5101', depart_time: '10:00' }
+    },
+    {
+      id: 'fd-now', kind: 'food', status: 'active',
+      title: '霸王茶姬', primary_code: '819',
+      badge_text: '制作中',
+      details: { pickup_code: '819', cups_ahead: 2 }
+    }
+  ], nowFlight);
+  assert.equal(built.deck.length, 2);
+  assert.equal(built.deck.find(d => d.id === 'fl-far').hide_on_island, true);
+  assert.equal(built.deck.find(d => d.id === 'fd-now').hide_on_island, false);
+  assert.equal(built.lock_screen_summary.length, 1);
+  assert.ok(built.lock_screen_summary[0].includes('霸王茶姬'));
+});
