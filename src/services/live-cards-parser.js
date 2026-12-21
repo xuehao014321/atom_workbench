@@ -245,14 +245,27 @@ function formatShortDateCn(isoDate) {
   return `${Number(m[2])}月${Number(m[3])}日${wLabel}`;
 }
 
+function shiftIsoDays(isoDate, deltaDays) {
+  const ms = Date.parse(`${isoDate}T12:00:00+08:00`);
+  if (!Number.isFinite(ms)) return isoDate;
+  return new Date(ms + deltaDays * 86400000).toISOString().slice(0, 10);
+}
+
 function stripOrderDateClauses(text) {
-  return String(text || '').replace(
-    /(?:下单|预订|预定|购票|出票|支付|付款|交易|创建|订单)(?:时间|日期)[：:\s]*(?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?<![\d-])\d{1,2}[-/]\d{1,2}(?![\d-]))(?:\s*[0-2]?\d:\d{2}(?::\d{2})?)?/g,
-    ' '
-  );
+  return String(text || '')
+    .replace(
+      /(?:下单|预订|预定|购票|出票|支付|付款|交易|创建|订单)(?:时间|日期)[：:\s]*(?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?<![\d-])\d{1,2}[-/]\d{1,2}(?![\d-]))(?:\s*[0-2]?\d:\d{2}(?::\d{2})?)?/g,
+      ' '
+    )
+    .replace(
+      /(?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日)(?:\s*[0-2]?\d:\d{2}(?::\d{2})?)?\s*(?:下单|预订|预定|购票|出票|支付|付款|交易|创建)/g,
+      ' '
+    );
 }
 
 function normalizeDateFromText(text, fallbackDate = null) {
+  const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
+  const baseYear = Number(baseDate.slice(0, 4));
   const s = String(text || '');
   let m = s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/);
   if (m) {
@@ -260,8 +273,6 @@ function normalizeDateFromText(text, fallbackDate = null) {
   }
   m = s.match(/(\d{1,2})月(\d{1,2})日/);
   if (m) {
-    const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
-    const baseYear = Number(baseDate.slice(0, 4));
     const mm = m[1].padStart(2, '0');
     const dd = m[2].padStart(2, '0');
     const candThis = `${baseYear}-${mm}-${dd}`;
@@ -280,10 +291,9 @@ function normalizeDateFromText(text, fallbackDate = null) {
     if (daysAgo > 30) return candNext;
     return candThis;
   }
-  m = s.match(/(?<![\d:-])(0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])(?![\d:-])/);
+  m = s.match(/(?<![\d:-])(0[1-9]|1[0-2])[-/](0[1-9]|[12]\d|3[01])(?![\d:-]|张|人|份|页|位|个|件|杯|桌|元|折)/)
+    || s.match(/(?<![\d:-])(0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])(?=\s*[\(（]?\s*(?:周|星期)[日天一二三四五六])/);
   if (m) {
-    const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
-    const baseYear = Number(baseDate.slice(0, 4));
     const mm = m[1].padStart(2, '0');
     const dd = m[2].padStart(2, '0');
     const candThis = `${baseYear}-${mm}-${dd}`;
@@ -300,7 +310,10 @@ function normalizeDateFromText(text, fallbackDate = null) {
     if (daysAgo > 30) return candNext;
     return candThis;
   }
-  return fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate) ? fallbackDate : getTodayDateStr();
+  if (/(?:^|[\s，,(（])后天(?=$|[\s，,)）\d]|发|开|起|至|到)/.test(s)) return shiftIsoDays(baseDate, 2);
+  if (/(?:^|[\s，,(（])(?:明天|明日)(?=$|[\s，,)）\d]|发|开|起|至|到)/.test(s)) return shiftIsoDays(baseDate, 1);
+  if (/(?:^|[\s，,(（])(?:今天|今日)(?=$|[\s，,)）\d]|发|开|起|至|到)/.test(s)) return baseDate;
+  return baseDate;
 }
 
 function buildIsoDateTime(dateStr, hhmm, offset = '+08:00') {
@@ -1032,8 +1045,10 @@ function parseTrainText(text, options = {}) {
   if (!trainNoMatch || !railTrigger) return null;
 
   const trainNo = trainNoMatch[1].replace(/\s+/g, '').toUpperCase();
-  const travelDate = text.match(/(?:乘车日期|发车时间|出发日期)[：:\s]*(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日)/);
-  const eventDate = normalizeDateFromText(travelDate?.[1] || stripOrderDateClauses(text), options.fallback_date);
+  const strippedTrainText = stripOrderDateClauses(text);
+  const travelDate = strippedTrainText.match(/(?:乘车日期|发车时间|出发日期)[：:\s]*(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])|今天|今日|明天|明日|后天)/);
+  let eventDate = normalizeDateFromText(travelDate?.[1] || strippedTrainText, options.fallback_date);
+  const hasExplicitDate = hasExplicitDateInText(strippedTrainText);
   const cardBlock = extractTrainCardBlock(text, trainNo);
 
   let fromStation = '';
@@ -1120,12 +1135,21 @@ function parseTrainText(text, options = {}) {
   const paxMatch = text.match(/(?:乘车人|出行人|旅客|乘客)[：:\s]*([\u4e00-\u9fa5·]{2,8}|[A-Z][A-Z/\s-]{1,20})/);
   if (paxMatch) passenger = paxMatch[1].trim();
 
-  const eventTime = buildIsoDateTime(eventDate, departTime);
+  let eventTime = buildIsoDateTime(eventDate, departTime);
   let endTime = buildIsoDateTime(eventDate, arriveTime);
   if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
     endTime = addHoursIso(endTime, 24);
   }
-  const expiresAt = endTime ? addHoursIso(endTime, 2) : (eventTime ? addHoursIso(eventTime, 6) : addHoursIso(new Date().toISOString(), 24));
+  let expiresAt = endTime ? addHoursIso(endTime, 2) : (eventTime ? addHoursIso(eventTime, 6) : addHoursIso(new Date().toISOString(), 24));
+  if (!hasExplicitDate && eventTime && (!options.fallback_date || options.fallback_date === getTodayDateStr()) && expiresAt && Date.parse(expiresAt) < Date.now()) {
+    eventDate = shiftIsoDays(eventDate, 1);
+    eventTime = buildIsoDateTime(eventDate, departTime);
+    endTime = buildIsoDateTime(eventDate, arriveTime);
+    if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
+      endTime = addHoursIso(endTime, 24);
+    }
+    expiresAt = endTime ? addHoursIso(endTime, 2) : (eventTime ? addHoursIso(eventTime, 6) : addHoursIso(new Date().toISOString(), 24));
+  }
 
   const urls = extractUrls(text);
   const platformMatch = text.match(/(携程|飞猪|去哪儿|同程|铁路12306|12306)/i);
@@ -1192,7 +1216,7 @@ function parseTrainText(text, options = {}) {
       train_no: trainNo,
       event_date: eventDate,
       event_date_label: eventDateLabel,
-      has_explicit_date: hasExplicitDateInText(text),
+      has_explicit_date: hasExplicitDate,
       from_station: fromStation,
       to_station: toStation,
       depart_time: departTime,
@@ -1211,7 +1235,7 @@ function parseTrainText(text, options = {}) {
       ...(ticketPrice ? { ticket_price: ticketPrice } : {}),
       ...(discountLabel ? { discount_label: discountLabel } : {})
     },
-    has_explicit_date: hasExplicitDateInText(text),
+    has_explicit_date: hasExplicitDate,
     track_url: urls[0] || '',
     deep_link: '',
     dedupe_key: `train:${trainNo}:${eventDate}`,
@@ -1411,8 +1435,10 @@ function parseFlightText(text, options = {}) {
   if (!airline) {
     airline = AIRLINE_BY_IATA[flightNo.slice(0, 2)] || '';
   }
-  const explicitFlightDate = cleanedFullText.match(/(?:出发日期|起飞日期|航班日期|乘机日期|出发时间)[：:\s]*(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日)/);
-  const eventDate = normalizeDateFromText(explicitFlightDate?.[1] || stripOrderDateClauses(cleanedFullText), options.fallback_date);
+  const strippedFlightText = stripOrderDateClauses(cleanedFullText);
+  const explicitFlightDate = strippedFlightText.match(/(?:出发日期|起飞日期|航班日期|乘机日期|出发时间)[：:\s]*(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])|今天|今日|明天|明日|后天)/);
+  let eventDate = normalizeDateFromText(explicitFlightDate?.[1] || strippedFlightText, options.fallback_date);
+  const hasExplicitDate = hasExplicitDateInText(strippedFlightText);
   const cardBlock = extractFlightCardBlock(cleanedFullText, rawFlightToken, airline);
 
   let fromAirport = '';
@@ -1604,14 +1630,22 @@ function parseFlightText(text, options = {}) {
   const seatMatch = cleanedFullText.match(/(?:座位号?|Seat)(?:[：:\s为是]*|\s*\n+\s*)(\d{1,2}[A-Za-z])/i);
   const seat = seatMatch ? seatMatch[1].toUpperCase() : '';
 
-  const eventTime = buildIsoDateTime(eventDate, departTime);
+  let eventTime = buildIsoDateTime(eventDate, departTime);
   let endTime = buildIsoDateTime(eventDate, arriveTime);
   if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
     endTime = addHoursIso(endTime, 24);
   }
-  const expiresAt = endTime ? addHoursIso(endTime, 3) : (eventTime ? addHoursIso(eventTime, 10) : addHoursIso(new Date().toISOString(), 36));
+  let expiresAt = endTime ? addHoursIso(endTime, 3) : (eventTime ? addHoursIso(eventTime, 10) : addHoursIso(new Date().toISOString(), 36));
+  if (!hasExplicitDate && eventTime && (!options.fallback_date || options.fallback_date === getTodayDateStr()) && expiresAt && Date.parse(expiresAt) < Date.now()) {
+    eventDate = shiftIsoDays(eventDate, 1);
+    eventTime = buildIsoDateTime(eventDate, departTime);
+    endTime = buildIsoDateTime(eventDate, arriveTime);
+    if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
+      endTime = addHoursIso(endTime, 24);
+    }
+    expiresAt = endTime ? addHoursIso(endTime, 3) : (eventTime ? addHoursIso(eventTime, 10) : addHoursIso(new Date().toISOString(), 36));
+  }
 
-  const hasExplicitDate = hasExplicitDateInText(cleanedFullText);
   const details = sanitizeCardDetails('flight', {
     flight_no: flightNo,
     airline,
@@ -2281,6 +2315,11 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   const cfg = getLiveCardAIConfig();
   if (!cfg.apiKey && !options.callAI) return null;
 
+  const baseDate = (options.fallback_date && /^\d{4}-\d{2}-\d{2}$/.test(options.fallback_date))
+    ? options.fallback_date
+    : getTodayDateStr();
+  const baseYear = baseDate.slice(0, 4);
+
   const systemPrompt = `你是手机生活通知、截图OCR文本与订单卡片结构化专家。把输入的文字归类为以下 6 种之一，并返回严格纯 JSON（不要 markdown）：
 - parcel（快递）：pickup_code（取件码）、station_name（驿站全称，绝不填“取件通知”）、pickup_status（待取件/已入柜/滞留等）、cabinet_info（仅填柜号/货架/格口，绝不把取件码填进 cabinet_info）、location（具体地点/楼栋）、courier（快递公司）、package_count（包裹数量整数或null）、platform
 - food（餐饮取餐）：pickup_code、food_status("preparing"|"near"|"ready")、status_text（如已出餐/制作中）、estimated_pickup_time（HH:MM或""）、brand、store_name（具体分店名，绝不填“自提门店/取餐门店”）、items、item_count（整数或null）、pickup_spot（自取台/外卖柜）、order_no、code_type("code"|"qrcode")
@@ -2293,6 +2332,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
 1. 尽可能完整提取原文中真实出现的所有重要字段；原文没有的字段必须填 null 或 ""，严禁臆造或补写不存在的信息！
 2. 严禁填写“待公布”、“无”、“暂无”、“未知”、“待定”、“未选座”，也严禁把起飞/到达时间（如 09:30）填进 seat、boarding_gate、checkin_counter 或 check_in_gate！
 3. 若不属于这6类（包括餐厅排队等位）请返回 {"kind":null}。
+4. 当前参考日期为 ${baseDate}（年份 ${baseYear}）：当文本日期省略年份（如 12月22日、1/4 或 明天）时，按 ${baseDate} 就近推算正确年份（跨年取 ${Number(baseYear) + 1}），严禁编造 2023/2024/2025 等过去年份；严禁把下单时间/购票日期/出票日期当成 event_date。
 输出格式：{"kind":"parcel|food|train|flight|ticket|medicine|null","title":"","subtitle":"","primary_code":"","badge_text":"","source_app":"","event_date":"YYYY-MM-DD或null","event_time":"HH:MM或null","end_time":"HH:MM或null","details":{}}`;
 
   if (options.callAI) {
@@ -2300,7 +2340,7 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   }
 
   const cacheKey = createHash('sha256')
-    .update(`${String(options.app || '')}\n${String(rawText || '').trim()}`)
+    .update(`${baseDate}\n${String(options.app || '')}\n${String(rawText || '').trim()}`)
     .digest('hex');
   const cached = LIVE_CARD_AI_CACHE.get(cacheKey);
   if (cached && (Date.now() - cached.ts) < LIVE_CARD_AI_CACHE_TTL_MS) {
@@ -2368,9 +2408,33 @@ async function callDeepSeekLiveCard(rawText, options = {}) {
   }
 }
 
+function resolveSafeAiEventDate(aiDateRaw, rawText, fallbackDate = null) {
+  const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
+  const cleanedRaw = stripOrderDateClauses(rawText);
+  const aiDateStr = String(aiDateRaw || '').trim();
+  const ymd = aiDateStr.match(/\b(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})\b/);
+  if (ymd) {
+    const aiYear = ymd[1];
+    const mmNum = Number(ymd[2]);
+    const ddNum = Number(ymd[3]);
+    const aiIso = `${aiYear}-${String(mmNum).padStart(2, '0')}-${String(ddNum).padStart(2, '0')}`;
+    if (!cleanedRaw.includes(aiYear) && aiIso < baseDate) {
+      const mdRe = new RegExp(`(?:^|[^\\d])${mmNum}\\s*月\\s*${ddNum}\\s*日(?:\\s*[\\(（]?\\s*(?:周|星期)[日天一二三四五六])?`);
+      const rawSnippet = cleanedRaw.match(mdRe)?.[0] || `${mmNum}月${ddNum}日`;
+      return normalizeDateFromText(rawSnippet, baseDate);
+    }
+    return aiIso;
+  }
+  if (aiDateStr) {
+    return normalizeDateFromText(aiDateStr, baseDate);
+  }
+  return normalizeDateFromText(cleanedRaw, baseDate);
+}
+
 function normalizeAiCard(ai, rawText, options = {}) {
   if (disposition(rawText)) return null;
   if (!ai || typeof ai !== 'object' || !CARD_KINDS.includes(ai.kind)) return null;
+  const cleanedRaw = stripOrderDateClauses(rawText);
   const details = sanitizeCardDetails(ai.kind, ai.details);
   if (ai.kind === 'flight') {
     const printedName = String(rawText || '').match(/(?:出行人|乘机人|Passenger)[：:\s]*([A-Z-]+\/[A-Z-]+)(?=\s|$|预订号)/i);
@@ -2378,11 +2442,9 @@ function normalizeAiCard(ai, rawText, options = {}) {
     if (details.flight_no) details.flight_no = normalizeFlightNoToken(details.flight_no);
     if (details.from_airport) details.from_airport = cleanAirportToken(details.from_airport);
     if (details.to_airport) details.to_airport = cleanAirportToken(details.to_airport);
-    if (!details.event_date_label && ai.event_date) {
-      details.event_date_label = formatShortDateCn(normalizeDateFromText(ai.event_date, options.fallback_date));
-    }
   }
-  const eventDate = normalizeDateFromText(ai.event_date || details.event_date || rawText, options.fallback_date);
+  let eventDate = resolveSafeAiEventDate(ai.event_date || details.event_date, rawText, options.fallback_date);
+  const hasExplicitDate = Boolean(ai.event_date || details.event_date || hasExplicitDateInText(cleanedRaw));
   const startHm = typeof (ai.event_time || details.depart_time || details.start_time) === 'string'
     && /^\d{1,2}:\d{2}$/.test(ai.event_time || details.depart_time || details.start_time)
     ? (ai.event_time || details.depart_time || details.start_time)
@@ -2391,14 +2453,33 @@ function normalizeAiCard(ai, rawText, options = {}) {
     && /^\d{1,2}:\d{2}$/.test(ai.end_time || details.arrive_time)
     ? (ai.end_time || details.arrive_time)
     : '';
-  const eventTime = buildIsoDateTime(eventDate, startHm);
+  let eventTime = buildIsoDateTime(eventDate, startHm);
   let endTime = buildIsoDateTime(eventDate, endHm);
   if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
     endTime = addHoursIso(endTime, 24);
   }
+  let expiresAt = addHoursIso(endTime || eventTime || new Date().toISOString(), ai.kind === 'parcel' ? 72 : 12);
+  if (!hasExplicitDate && ['train', 'flight', 'ticket'].includes(ai.kind) && eventTime && (!options.fallback_date || options.fallback_date === getTodayDateStr()) && expiresAt && Date.parse(expiresAt) < Date.now()) {
+    eventDate = shiftIsoDays(eventDate, 1);
+    eventTime = buildIsoDateTime(eventDate, startHm);
+    endTime = buildIsoDateTime(eventDate, endHm);
+    if (eventTime && endTime && Date.parse(endTime) < Date.parse(eventTime)) {
+      endTime = addHoursIso(endTime, 24);
+    }
+    expiresAt = addHoursIso(endTime || eventTime || new Date().toISOString(), 12);
+  }
+  if (ai.kind === 'train' || ai.kind === 'flight' || (ai.kind === 'ticket' && details.subtype !== 'voucher')) {
+    details.event_date = eventDate;
+    details.event_date_label = formatShortDateCn(eventDate);
+  }
   const urls = extractUrls(rawText);
   const code = cleanStr(ai.primary_code || details.pickup_code || details.queue_no || details.check_in_gate || details.boarding_gate || details.flight_no || details.train_no || KIND_META[ai.kind].short, 24);
   const title = cleanStr(ai.title || KIND_META[ai.kind].label, 64);
+  const dedupeKey = ai.kind === 'flight'
+    ? `flight:${details.flight_no || code}:${eventDate}`
+    : ai.kind === 'train'
+      ? `train:${details.train_no || code}:${eventDate}`
+      : `${ai.kind}:${title}:${code}:${eventDate}`;
 
   return {
     kind: ai.kind,
@@ -2409,13 +2490,14 @@ function normalizeAiCard(ai, rawText, options = {}) {
     urgent: Boolean(ai.urgent),
     event_time: eventTime,
     end_time: endTime,
-    expires_at: addHoursIso(endTime || eventTime || new Date().toISOString(), ai.kind === 'parcel' ? 72 : 12),
+    expires_at: expiresAt,
+    has_explicit_date: hasExplicitDate,
     source_app: cleanStr(ai.source_app || details.platform || options.app || '', 40),
     parse_method: 'ai',
     details,
     track_url: urls[0] || '',
     deep_link: '',
-    dedupe_key: `${ai.kind}:${ai.kind === 'flight' ? (details.flight_no || code) : title}:${ai.kind === 'flight' ? eventDate : `${code}:${eventDate}`}`,
+    dedupe_key: dedupeKey,
     confidence: 0.72
   };
 }
@@ -2556,6 +2638,17 @@ function mergeLocalAndAiCard(local, normalized) {
     dedupeKey = `queue:${finalDetails.restaurant || resolvedTitle}:${finalDetails.queue_no || 'active'}`;
   }
 
+  const preferLocalTiming = Boolean(local.has_explicit_date !== false && local.event_time);
+  const resolvedEventTime = preferLocalTiming
+    ? local.event_time
+    : (normalized.event_time || local.event_time || null);
+  const resolvedEndTime = preferLocalTiming
+    ? (local.end_time || normalized.end_time || null)
+    : (normalized.end_time || local.end_time || null);
+  const resolvedExpiresAt = preferLocalTiming
+    ? (local.expires_at || normalized.expires_at || null)
+    : (normalized.expires_at || local.expires_at || null);
+
   return {
     ...local,
     ...normalized,
@@ -2563,8 +2656,10 @@ function mergeLocalAndAiCard(local, normalized) {
     subtitle: resolvedSubtitle,
     primary_code: cleanStr(resolvedCode, 32),
     badge_text: cleanStr(resolvedBadge, 32),
-    event_time: local.event_time || normalized.event_time,
-    end_time: local.end_time || normalized.end_time,
+    event_time: resolvedEventTime,
+    end_time: resolvedEndTime,
+    expires_at: resolvedExpiresAt,
+    has_explicit_date: Boolean(local.has_explicit_date || normalized.has_explicit_date),
     details: finalDetails,
     source_app: cleanStr(resolvedSourceApp, 40),
     dedupe_key: dedupeKey,
@@ -2730,6 +2825,7 @@ module.exports = {
   STATUS_COLOR_TOKENS,
   splitGluedDiscountToken,
   extractUrls,
+  stripOrderDateClauses,
   normalizeDateFromText,
   formatShortDateCn,
   stripLeadingStatusBarLines,

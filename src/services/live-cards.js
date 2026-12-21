@@ -1606,6 +1606,17 @@ function createLiveCardsService(db) {
       const financeMap = await getLinkedFinanceMap([finalRow.finance_tx_id]);
       saved = computeCardPriority(decorateRow(finalRow, financeMap.get(finalRow.finance_tx_id) || null));
 
+      const alreadyExpired = Boolean(saved.expires_at && Date.parse(saved.expires_at) < Date.now());
+      if (alreadyExpired && !isTestEnv()) {
+        console.warn('[live-cards] Ingested card already past expires_at:', {
+          id: saved.id,
+          kind: saved.kind,
+          title: saved.title,
+          event_time: saved.event_time,
+          expires_at: saved.expires_at
+        });
+      }
+
       const allActive = await listCards({ status: 'active' });
       const { deck } = buildLiveDeck(allActive);
       const { reminders_title, reminders_notes } = formatRemindersOutput(saved);
@@ -1618,6 +1629,7 @@ function createLiveCardsService(db) {
         success: true,
         action,
         merged: action === 'updated',
+        already_expired: alreadyExpired,
         match_reason: matchReason,
         card: saved,
         deck,

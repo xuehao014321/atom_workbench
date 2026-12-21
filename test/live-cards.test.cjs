@@ -14,15 +14,19 @@ const {
   KIND_META,
   VOUCHER_META,
   STATUS_COLOR_TOKENS,
+  stripOrderDateClauses,
+  normalizeDateFromText,
   parseLiveCardText,
   parseLiveCardSmart,
+  normalizeAiCard,
+  mergeLocalAndAiCard,
   parseQueueHtmlSnapshot,
   sanitizeCardDetails,
   computeFieldCompleteness,
   isZeroYuanPayment,
   hasPaymentEvidence
 } = require('../src/services/live-cards-parser');
-const { parseBillText } = require('../src/services/finance-parser');
+const { parseBillText, parseBillImage } = require('../src/services/finance-parser');
 const {
   createLiveCardsService,
   computeCardPriority,
@@ -1932,4 +1936,160 @@ test('Phase 1 contract: authoritative KIND_META colors, train 4-phase timeline, 
   ].join('\n'), { fallback_date: '2026-12-21' });
   assert.ok(trainWithOrderDate);
   assert.equal(trainWithOrderDate.details.event_date, '2026-12-28');
+});
+
+test('Regression: Vision/AI past-year hallucination guard, local expires_at preservation, relative dates & OCR capture logs', async () => {
+  // 1. normalizeAiCard re-anchors AI-hallucinated past year (2024/2025) on yearless date & cross-year date
+  const aiHallucinatedTrain = normalizeAiCard({
+    kind: 'train',
+    title: 'G1234 · 盐城→上海虹桥',
+    event_date: '2024-12-22',
+    event_time: '13:29',
+    end_time: '15:45',
+    details: {
+      train_no: 'G1234',
+      from_station: '盐城',
+      to_station: '上海虹桥',
+      depart_time: '13:29',
+      arrive_time: '15:45'
+    }
+  }, '铁路12306\n12月22日 周二\nG1234\n13:29 盐城 - 15:45 上海虹桥', { fallback_date: '2026-12-21' });
+  assert.ok(aiHallucinatedTrain);
+  assert.equal(aiHallucinatedTrain.details.event_date, '2026-12-22');
+  assert.equal(aiHallucinatedTrain.event_time, '2026-12-22T13:29:00+08:00');
+  assert.equal(aiHallucinatedTrain.dedupe_key, 'train:G1234:2026-12-22');
+
+  const aiCrossYearFlight = normalizeAiCard({
+    kind: 'flight',
+    title: 'HO1601',
+    event_date: '2024-01-04',
+    event_time: '09:30',
+    end_time: '15:10',
+    details: { flight_no: 'HO1601', depart_time: '09:30', arrive_time: '15:10' }
+  }, '吉祥航空 HO1601\n1月4日 周一 09:30 上海浦东T2 → 15:10 新加坡樟宜T4', { fallback_date: '2026-12-21' });
+  assert.ok(aiCrossYearFlight);
+  assert.equal(aiCrossYearFlight.details.event_date, '2027-01-04');
+
+  // 2. normalizeAiCard preserves explicit past year when that 4-digit year literally appears in rawText
+  const aiExplicitPast = normalizeAiCard({
+    kind: 'train',
+    title: 'G1234',
+    event_date: '2025-12-22',
+    event_time: '13:29',
+    details: { train_no: 'G1234', depart_time: '13:29' }
+  }, '铁路12306\n2025-12-22 G1234 13:29开', { fallback_date: '2026-12-21' });
+  assert.equal(aiExplicitPast.details.event_date, '2025-12-22');
+
+  // 3. mergeLocalAndAiCard preserves local.expires_at instead of letting stale AI expires_at overwrite it
+  const localTrain = parseLiveCardText('铁路12306\n12月28日 G1234次 盐城 13:29开 - 上海虹桥 15:45到', { fallback_date: '2026-12-21' });
+  const staleAiTrain = {
+    ...aiHallucinatedTrain,
+    event_time: '2024-12-22T13:29:00+08:00',
+    end_time: '2024-12-22T15:45:00+08:00',
+    expires_at: '2024-12-23T03:45:00.000Z',
+    details: { ...aiHallucinatedTrain.details, check_in_gate: 'A6' }
+  };
+  const merged = mergeLocalAndAiCard(localTrain, staleAiTrain);
+  assert.equal(merged.expires_at, localTrain.expires_at);
+  assert.equal(merged.event_time, localTrain.event_time);
+  assert.equal(merged.details.check_in_gate, 'A6');
+
+  // 4. normalizeDateFromText handles 今天/明天/后天, ignores ratios like 1/2张 & 12/1页, and stripOrderDateClauses strips reversed phrasing
+  assert.equal(normalizeDateFromText('今天 G1234', '2026-12-21'), '2026-12-21');
+  assert.equal(normalizeDateFromText('明天 G1234', '2026-12-21'), '2026-12-22');
+  assert.equal(normalizeDateFromText('后天 G1234', '2026-12-21'), '2026-12-23');
+  assert.equal(normalizeDateFromText('1/2张 成人票 12/1页', '2026-12-21'), '2026-12-21');
+  assert.ok(!stripOrderDateClauses('2026-03-01 下单 G1234').includes('2026-03-01'));
+
+  // 5. End-to-end POST /api/shortcut/capture with imageBase64 + mocked Vision returning 2024 past year on upcoming tomorrow trip
+  const tomorrow = new Date(Date.now() + 86400000);
+  const tParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(tomorrow);
+  const [tYear, tMonth, tDay] = tParts.split('-');
+  const tMonthDayCn = `${Number(tMonth)}月${Number(tDay)}日`;
+  const hallucinatedYear = `${Number(tYear) - 2}-${tMonth}-${tDay}`;
+
+  const testDb = new sqlite3.Database(':memory:');
+  initDb(testDb);
+  const fin = createFinanceService(testDb);
+  await fin.ready;
+  const svc = createLiveCardsService(testDb);
+  await svc.ready;
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/shortcut', shortcutModule.createShortcutRouter(fin, {
+    widgetDb: testDb,
+    liveCards: svc,
+    requestAI: async () => ({
+      page_type: 'live_card',
+      is_transaction: false,
+      raw_text: `铁路12306\n${tMonthDayCn}\nK5385\n13:29 盐城 - 15:45 上海虹桥\n08车 06A 二等座\n检票口 B12`,
+      live_card: {
+        kind: 'train',
+        title: 'K5385 · 盐城→上海虹桥',
+        event_date: hallucinatedYear,
+        event_time: '13:29',
+        end_time: '15:45',
+        details: {
+          train_no: 'K5385',
+          from_station: '盐城',
+          to_station: '上海虹桥',
+          depart_time: '13:29',
+          arrive_time: '15:45',
+          carriage: '08车',
+          seat: '06A',
+          seat_class: '二等座',
+          check_in_gate: 'B12'
+        }
+      }
+    })
+  }));
+  const srv = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const authHdr = { Authorization: 'Bearer local-test-only-token', 'Content-Type': 'application/json' };
+
+  try {
+    const capRes = await fetch(`${base}/api/shortcut/capture`, {
+      method: 'POST',
+      headers: authHdr,
+      body: JSON.stringify({
+        source: 'ocr',
+        imageBase64: 'data:image/jpeg;base64,ZmFrZQ=='
+      })
+    }).then(r => r.json());
+
+    assert.equal(capRes.success, true);
+    assert.equal(capRes.mode, 'live_card');
+    assert.equal(capRes.card.details.event_date, tParts);
+    assert.ok(Date.parse(capRes.card.expires_at) > Date.now());
+
+    const boot = await svc.bootstrap();
+    assert.equal(boot.cards.some(c => c.id === capRes.card.id), true);
+    assert.equal(boot.deck.some(c => c.id === capRes.card.id), true);
+    assert.equal(boot.history.some(c => c.id === capRes.card.id), false);
+
+    const logs = await new Promise((resolve, reject) => {
+      testDb.all('SELECT source, outcome, record_id, extracted_json FROM finance_notification_logs ORDER BY rowid DESC', [], (err, rows) => {
+        if (err) reject(err);
+        else resolve(rows || []);
+      });
+    });
+    assert.ok(logs.some(l => l.source === 'ocr' && l.outcome === 'live_card' && l.record_id === capRes.card.id));
+
+    // 6. parseBillImage systemPrompt injects today's reference date/year and drops queue
+    let capturedPrompt = '';
+    await parseBillImage('data:image/jpeg;base64,ZmFrZQ==', {
+      fallback_date: '2026-12-21',
+      requestAI: async (_hint, opts) => {
+        capturedPrompt = opts?.systemPrompt || '';
+        return { page_type: 'ignore', is_transaction: false, raw_text: 'test' };
+      }
+    });
+    assert.ok(capturedPrompt.includes('2026-12-21'));
+    assert.ok(capturedPrompt.includes('年份 2026'));
+    assert.ok(!capturedPrompt.includes('|queue|'));
+  } finally {
+    await new Promise(resolve => srv.close(resolve));
+    await new Promise(resolve => testDb.close(resolve));
+  }
 });
