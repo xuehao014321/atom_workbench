@@ -78,7 +78,8 @@ enum WidgetAPI {
         } else if action == "complete_live_card" {
             nextLiveCards = current.liveCards.filter { $0.id != targetId }
             nextLiveDeck = current.liveDeck.compactMap { item -> WidgetLiveDeckItem? in
-                if item.id == targetId || item.representativeId == targetId {
+                let matchesBundleSub = item.items?.contains(where: { $0.id == targetId }) ?? false
+                if item.id == targetId || item.representativeId == targetId || matchesBundleSub {
                     if let sub = item.items, sub.count > 1 {
                         let remaining = sub.filter { $0.id != targetId }
                         guard let first = remaining.first else { return nil }
@@ -89,7 +90,7 @@ enum WidgetAPI {
                             isBundle: remaining.count > 1,
                             count: remaining.count,
                             title: remaining.count > 1 ? "快递待取 · \(remaining.count) 件" : first.title,
-                            subtitle: remaining.count > 1 ? first.subtitle : first.subtitle,
+                            subtitle: first.subtitle,
                             primaryCode: first.primaryCode,
                             badgeText: remaining.count > 1 ? "\(remaining.count) 件待取" : first.badgeText,
                             stateLabel: remaining.count > 1 ? "\(remaining.count) 件待取" : first.badgeText,
@@ -102,6 +103,17 @@ enum WidgetAPI {
                             navLink: first.navLink,
                             navLabel: item.navLabel,
                             trackUrl: item.trackUrl,
+                            accentHex: item.accentHex,
+                            dataMode: item.dataMode,
+                            phase: item.phase,
+                            countdownMode: item.countdownMode,
+                            compactTrailingText: remaining.count > 1 ? "\(remaining.count)件待取" : first.primaryCode,
+                            nextPhaseAt: item.nextPhaseAt,
+                            staleTrailingText: item.staleTrailingText,
+                            refreshable: item.refreshable,
+                            capturedAtLabel: item.capturedAtLabel,
+                            hideOnIsland: item.hideOnIsland,
+                            endTime: item.endTime,
                             details: first.details,
                             items: remaining
                         )

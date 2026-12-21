@@ -108,7 +108,7 @@ private struct AtomicLockScreenEntryView: View {
             .gaugeStyle(.accessoryCircular)
             .widgetAccentable()
 
-        @unknown default:
+        default:
             EmptyView()
         }
     }

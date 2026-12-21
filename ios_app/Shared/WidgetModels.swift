@@ -130,6 +130,17 @@ struct WidgetSnapshot: Codable, Equatable {
                 navLink: "",
                 navLabel: "",
                 trackUrl: "",
+                accentHex: "#FB923C",
+                dataMode: "snapshot",
+                phase: "active_code",
+                countdownMode: "none",
+                compactTrailingText: "A086",
+                nextPhaseAt: nil,
+                staleTrailingText: nil,
+                refreshable: false,
+                capturedAtLabel: nil,
+                hideOnIsland: false,
+                endTime: nil,
                 details: nil,
                 items: nil
             )
@@ -395,6 +406,74 @@ struct WidgetLiveDeckItem: Codable, Equatable, Hashable, Identifiable, Sendable 
     let endTime: String?
     let details: WidgetLiveCardDetails?
     let items: [WidgetLiveBundleSubItem]?
+
+    init(
+        id: String,
+        representativeId: String?,
+        kind: String,
+        isBundle: Bool?,
+        count: Int?,
+        title: String,
+        subtitle: String?,
+        primaryCode: String,
+        badgeText: String?,
+        stateLabel: String?,
+        urgent: Bool?,
+        tier: String?,
+        eventTime: String?,
+        countdownTarget: String?,
+        deepLink: String?,
+        deepLinkLabel: String?,
+        navLink: String?,
+        navLabel: String?,
+        trackUrl: String?,
+        accentHex: String? = nil,
+        dataMode: String? = nil,
+        phase: String? = nil,
+        countdownMode: String? = nil,
+        compactTrailingText: String? = nil,
+        nextPhaseAt: String? = nil,
+        staleTrailingText: String? = nil,
+        refreshable: Bool? = nil,
+        capturedAtLabel: String? = nil,
+        hideOnIsland: Bool? = nil,
+        endTime: String? = nil,
+        details: WidgetLiveCardDetails?,
+        items: [WidgetLiveBundleSubItem]?
+    ) {
+        self.id = id
+        self.representativeId = representativeId
+        self.kind = kind
+        self.isBundle = isBundle
+        self.count = count
+        self.title = title
+        self.subtitle = subtitle
+        self.primaryCode = primaryCode
+        self.badgeText = badgeText
+        self.stateLabel = stateLabel
+        self.urgent = urgent
+        self.tier = tier
+        self.eventTime = eventTime
+        self.countdownTarget = countdownTarget
+        self.deepLink = deepLink
+        self.deepLinkLabel = deepLinkLabel
+        self.navLink = navLink
+        self.navLabel = navLabel
+        self.trackUrl = trackUrl
+        self.accentHex = accentHex
+        self.dataMode = dataMode
+        self.phase = phase
+        self.countdownMode = countdownMode
+        self.compactTrailingText = compactTrailingText
+        self.nextPhaseAt = nextPhaseAt
+        self.staleTrailingText = staleTrailingText
+        self.refreshable = refreshable
+        self.capturedAtLabel = capturedAtLabel
+        self.hideOnIsland = hideOnIsland
+        self.endTime = endTime
+        self.details = details
+        self.items = items
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, count, title, subtitle, urgent, tier, phase, refreshable, details, items
