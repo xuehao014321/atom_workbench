@@ -28,7 +28,8 @@ function credible(key, value) {
   if (typeof value !== 'string') return true;
   if (/^(?:[<＜]\s*)?(?:订单详情|本人票信息|已使用|自提门店|取餐门店|待到店|数量\s*\d+|驿站电话[:：]?)$/.test(value.trim())) return false;
   if (/^(?:from|to)_(?:station|airport)$/.test(key))
-    return !/^(?:已|变更到|改签|退票|截止登机|登机口|起飞时间|实际起飞|实际到达|预计到达|订单|检票口)/.test(value);
+    return !/^(?:已|变更到|改签|退票|截止登机|登机口|起飞时间|实际起飞|实际到达|预计到达|订单|检票口)/.test(value)
+      && !/(?:您可|可以|尝试|提前|航司|官网|在线|值机|柜台|选座|退订|详情|查看|问题|办理|获取|保证|区别|需自行|开放|截止|列表|暂未|错过|如何|网上)/.test(value);
   return true;
 }
 

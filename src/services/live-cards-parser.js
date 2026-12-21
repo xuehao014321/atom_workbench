@@ -67,7 +67,7 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
   if (kind === 'flight') {
     const cleanAirport = v => {
       const s = cleanDetailToken(v, 32);
-      if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发地|目的地|始发|终到)$/.test(s)) return '';
+      if (!s || CLOCK_TIME_RE.test(s) || /^(?:出发|到达|出发地|目的地|始发|终到)$/.test(s) || AIRPORT_PROSE_NOISE_RE.test(s)) return '';
       return s;
     };
     src.from_airport = cleanAirport(src.from_airport);
@@ -1490,11 +1490,14 @@ function normalizeFlightNoToken(rawToken) {
   return /^H0\d{3,4}$/.test(tok) ? `HO${tok.slice(2)}` : tok;
 }
 
+const AIRPORT_PROSE_NOISE_RE = /(?:您可|可以|请|尝试|提前|航司|官网|在线|值机|柜台|选座|退订|详情|查看|问题|办理|获取|保证|区别|需自行|开放|截止|列表|暂未|错过|如何|点击|立即|推荐|预订|送机|接机|立减|政策|规定|规划|行程|线路|全部|订单|常见|网上)/;
+
 function cleanAirportToken(rawName) {
   const cleaned = String(rawName || '')
     .replace(/^(?:前往|飞往|出发地?|起飞机场|始发地?|到达地?|到达机场|目的地?|起飞|降落|落地|至|到)\s*/, '')
     .replace(/(?:国际)?机场$/, '')
     .trim();
+  if (!cleaned || AIRPORT_PROSE_NOISE_RE.test(cleaned)) return '';
   if (/^[A-Z]{3}$/i.test(cleaned) && IATA_TO_AIRPORT[cleaned.toUpperCase()]) {
     return IATA_TO_AIRPORT[cleaned.toUpperCase()];
   }
@@ -1521,7 +1524,8 @@ function extractFlightCardBlock(text, rawFlightToken, airline) {
   for (let b = startIdx - 1; b >= Math.max(0, startIdx - 2); b--) {
     const prev = lines[b];
     if (/外币兑换|WIFI|电话卡|旅游险|免税购物|添加行程|我的线路|AI行程规划|根据您的订单/.test(prev)) break;
-    if (/(?:→|->|➔|✈|\b(?:PVG|SHA|SIN|KUL|PEK|PKX|CAN|SZX|HKG|YNZ|WUX)\b|机场|T\d[A-Za-z]?)/i.test(prev)) {
+    if (/(?:→|->|➔|✈|\b(?:PVG|SHA|SIN|KUL|PEK|PKX|CAN|SZX|HKG|YNZ|WUX)\b|机场|T\d[A-Za-z]?)/i.test(prev)
+      || (!AIRPORT_PROSE_NOISE_RE.test(prev) && /^[\u4e00-\u9fa5A-Za-z]{2,10}\s*[—–\-一→>]\s*[\u4e00-\u9fa5A-Za-z]{2,10}$/.test(prev))) {
       blockStart = b;
     }
   }
@@ -1572,11 +1576,11 @@ function collectStopsFromBlock(blockText) {
 
 function parseFlightStopToken(rawToken) {
   const s = String(rawToken || '').trim().replace(/^[\s\-–—→>✈]+|[\s\-–—→>✈]+$/g, '');
-  if (!s) return { name: '', term: '' };
+  if (!s || AIRPORT_PROSE_NOISE_RE.test(s)) return { name: '', term: '' };
   const tm = s.match(/^([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼|S[12])?$/i);
   if (!tm) return { name: '', term: '' };
   const name = cleanAirportToken(tm[1]);
-  if (!name || name.length < 2 || /^(?:吉祥|航空|航班|行程|已出票|预订号|出行人|飞行|小时|分钟|订单|详情)$/.test(name)) {
+  if (!name || name.length < 2 || AIRPORT_PROSE_NOISE_RE.test(name) || /^(?:吉祥|航空|航班|行程|已出票|预订号|出行人|飞行|小时|分钟|订单|详情)$/.test(name)) {
     return { name: '', term: '' };
   }
   return { name, term: (tm[2] || '').toUpperCase() };
@@ -1668,9 +1672,9 @@ function parseFlightText(text, options = {}) {
     arriveTime = routeMatch[6] || '';
   }
 
-  // 路径 A2：不带时间的箭头航线（例如 "上海浦东T2 → 盐城南洋" 或 "PVG → SIN"）
+  // 路径 A2：不带时间的箭头/横杠航线（例如 "上海浦东T2 → 盐城南洋"、"PVG → SIN" 或 OCR 识别成一字的 "上海一新加坡"）
   if (!fromAirport || !toAirport) {
-    const arrowRoute = cardBlock.match(/([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?\s*(?:→|->|➔|✈|至|飞往)\s*([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?(?:\s|$|\n)/);
+    const arrowRoute = cardBlock.match(/([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?\s*(?:→|->|➔|✈|—|–)\s*([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?(?:\s|$|\n)/);
     if (arrowRoute) {
       const f = parseFlightStopToken(`${arrowRoute[1]} ${arrowRoute[2] || ''}`);
       const t = parseFlightStopToken(`${arrowRoute[3]} ${arrowRoute[4] || ''}`);
@@ -1681,6 +1685,33 @@ function parseFlightText(text, options = {}) {
       if (!toAirport && t.name && t.name !== fromAirport) {
         toAirport = t.name;
         toTerminal = toTerminal || t.term;
+      }
+    }
+  }
+  if (!fromAirport || !toAirport) {
+    const dashLineRoute = cardBlock.match(/^([\u4e00-\u9fa5]{2,8})\s*[—–\-一]\s*([\u4e00-\u9fa5]{2,8})$/m);
+    if (dashLineRoute) {
+      const f = parseFlightStopToken(dashLineRoute[1]);
+      const t = parseFlightStopToken(dashLineRoute[2]);
+      if (!fromAirport && f.name) fromAirport = f.name;
+      if (!toAirport && t.name && t.name !== fromAirport) toAirport = t.name;
+    }
+  }
+  if (!fromAirport || !toAirport) {
+    const proseZhiRoute = cardBlock.match(/([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?\s*(?:至|飞往)\s*([\u4e00-\u9fa5A-Za-z]{2,14}?)(?:国际)?(?:机场)?\s*(T\d[A-Za-z]?|KLIA\d?|[1-4]号航站楼)?(?:\s|$|\n)/);
+    if (proseZhiRoute) {
+      const f = parseFlightStopToken(`${proseZhiRoute[1]} ${proseZhiRoute[2] || ''}`);
+      const t = parseFlightStopToken(`${proseZhiRoute[3]} ${proseZhiRoute[4] || ''}`);
+      const hasKnownAnchor = Boolean(f.term || t.term || /机场/.test(proseZhiRoute[0]) || KNOWN_AIRPORT_RE.test(f.name) || KNOWN_AIRPORT_RE.test(t.name));
+      if (f.name && t.name && f.name !== t.name && hasKnownAnchor) {
+        if (!fromAirport) {
+          fromAirport = f.name;
+          fromTerminal = fromTerminal || f.term;
+        }
+        if (!toAirport) {
+          toAirport = t.name;
+          toTerminal = toTerminal || t.term;
+        }
       }
     }
   }

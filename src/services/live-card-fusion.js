@@ -578,10 +578,10 @@ function isPartialTrip(incoming) {
   if (incoming.is_fragment) return true;
   const d = incoming.details || {};
   if (incoming.kind === 'flight') {
-    return !(d.from_airport && d.to_airport) || !d.depart_time;
+    return !(d.from_airport && d.to_airport) || !d.depart_time || !d.arrive_time;
   }
   if (incoming.kind === 'train') {
-    return !(d.from_station && d.to_station) || !d.depart_time;
+    return !(d.from_station && d.to_station) || !d.depart_time || !d.arrive_time;
   }
   return false;
 }
@@ -626,7 +626,14 @@ function compatible(incoming, card) {
       );
       if (!partialSeatTodayForFutureTrip) return false;
     }
-    if (routeConflicts(a.from_station || a.from_airport,a.to_station || a.to_airport,
+    const sameServiceNo = Boolean((a.flight_no && !differs(a.flight_no, b.flight_no)) || (a.train_no && !differs(a.train_no, b.train_no)));
+    const sameExplicitDate = Boolean(a.event_date && cardDate && a.event_date === cardDate);
+    const sameExactLeg = Boolean(
+      sameServiceNo
+      && sameExplicitDate
+      && (isPartialTrip(incoming) || (a.depart_time && b.depart_time && a.depart_time === b.depart_time))
+    );
+    if (!sameExactLeg && routeConflicts(a.from_station || a.from_airport,a.to_station || a.to_airport,
                        b.from_station || b.from_airport,b.to_station || b.to_airport)) return false;
     if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p=>p?.booking_ref===a.booking_ref))) return false;
     return true;
@@ -762,7 +769,12 @@ function rankCandidates(incoming, activeCards = []) {
       let noMatches = flights.filter(c => {
         const d = c.details || {};
         if (String(d.flight_no || '').toUpperCase() !== inNo) return false;
-        if (routeConflicts(inDetails.from_airport, inDetails.to_airport, d.from_airport, d.to_airport)) return false;
+        const cd = getCardDate(c);
+        const sameExactLeg = Boolean(
+          inDate && cd && cd === inDate
+          && (isPartialTrip(incoming) || (inDetails.depart_time && d.depart_time && inDetails.depart_time === d.depart_time))
+        );
+        if (!sameExactLeg && routeConflicts(inDetails.from_airport, inDetails.to_airport, d.from_airport, d.to_airport)) return false;
         return true;
       });
       const noMatchesBeforeDate = noMatches;
@@ -861,7 +873,12 @@ function rankCandidates(incoming, activeCards = []) {
       let noMatches = trains.filter(c => {
         const d = c.details || {};
         if (String(d.train_no || '').toUpperCase() !== inNo) return false;
-        if (routeConflicts(inDetails.from_station, inDetails.to_station, d.from_station, d.to_station)) return false;
+        const cd = getCardDate(c);
+        const sameExactLeg = Boolean(
+          inDate && cd && cd === inDate
+          && (isPartialTrip(incoming) || (inDetails.depart_time && d.depart_time && inDetails.depart_time === d.depart_time))
+        );
+        if (!sameExactLeg && routeConflicts(inDetails.from_station, inDetails.to_station, d.from_station, d.to_station)) return false;
         return true;
       });
       const noMatchesBeforeDate = noMatches;
@@ -1393,6 +1410,14 @@ function mergeCardState(existing, incoming, options = {}) {
     if (manualFields.has(k)) continue;
     if (protectExistingItinerary && protectedCoreKeys.has(k) && merged[k] !== undefined && merged[k] !== null && merged[k] !== '') {
       continue;
+    }
+    // Preserve more specific airport/station names (e.g. keep "上海浦东" over shorthand "上海")
+    if (['from_airport', 'to_airport', 'from_station', 'to_station'].includes(k) && typeof merged[k] === 'string' && merged[k] && typeof v === 'string') {
+      const curStr = merged[k].trim();
+      const newStr = v.trim();
+      if (curStr.includes(newStr) || (canonicalAirportCity(curStr) && canonicalAirportCity(curStr) === canonicalAirportCity(newStr) && curStr.length > newStr.length)) {
+        continue;
+      }
     }
     if (kind==='ticket' && k==='seat' && oldDetails.seats?.length && newClean.seats?.length) continue;
 

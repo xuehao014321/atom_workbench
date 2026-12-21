@@ -420,3 +420,64 @@ test('mergeLocalAndAiCard with preferAiFields lets Vision/AI override wrong rege
   assert.equal(merged.details.booking_ref, 'PHNYJX');
   assert.ok(merged.title.includes('上海浦东 T2→新加坡樟宜 T4'));
 });
+
+test('Real Ctrip HO1601 order + seat/check-in screenshot with "上海一新加坡" and "您可至航司官网在线值机" merges 40G into single card cleanly', async t => {
+  const svc = await createSvc(t);
+  const first = await svc.ingestInput({
+    text: [
+      '12:14',
+      'HO1601',
+      '新加坡',
+      '1月4日 周一 前往 新加坡',
+      '吉祥航空 HO1601 已出票',
+      '09:30 15:10',
+      '上海浦东T2 5小时40分 新加坡樟宜T4',
+      '出行人 XUE/HAO 预订号 PHNYJX',
+      '订单详情 在线选座 行李规定 退改政策',
+      '前往上海浦东 T2 预订送机'
+    ].join('\n')
+  }, { no_ai: true });
+  assert.equal(first.action, 'created');
+
+  const seatOcrText = [
+    '16:30',
+    '13:29',
+    '选座/值机',
+    '上海一新加坡',
+    '1月4日09:30 | HO1601',
+    'XUE HAO',
+    '座位：40G (已选座)',
+    '退订/详情',
+    '值机：未值机 (需自行值机)',
+    '您可至航司官网在线值机',
+    '暂未获取到航司在线值机开放/截止时间，您可尝试至航司官网值机',
+    '若错过在线值机，可提前至机场柜台值机',
+    '常见问题',
+    '如何办理网上值机 值机和选座的区别',
+    '网上选座能保证吗',
+    '查看详情',
+    '值机选座订单列表'
+  ].join('\n');
+
+  const parsedSeat = parseLiveCardText(seatOcrText);
+  assert.ok(parsedSeat);
+  assert.equal(parsedSeat.details.from_airport, '上海');
+  assert.equal(parsedSeat.details.to_airport, '新加坡');
+  assert.equal(parsedSeat.details.seat, '40G');
+
+  const mergedRes = await svc.ingestInput({ text: seatOcrText }, { no_ai: true });
+  assert.equal(mergedRes.action, 'updated');
+  assert.equal(mergedRes.card.id, first.card.id);
+  assert.equal(mergedRes.card.details.seat, '40G');
+  assert.equal(mergedRes.card.details.from_airport, '上海浦东');
+  assert.equal(mergedRes.card.details.from_terminal, 'T2');
+  assert.equal(mergedRes.card.details.to_airport, '新加坡樟宜');
+  assert.equal(mergedRes.card.details.to_terminal, 'T4');
+  assert.equal(mergedRes.card.details.depart_time, '09:30');
+  assert.equal(mergedRes.card.details.arrive_time, '15:10');
+  assert.equal(mergedRes.card.details.event_date, first.card.details.event_date);
+  assert.ok(mergedRes.card.title.includes('上海浦东 T2→新加坡樟宜 T4'));
+
+  const active = await svc.listCards({ status: 'active' });
+  assert.equal(active.length, 1);
+});
