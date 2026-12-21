@@ -80,7 +80,12 @@ function sanitizeCardDetails(kind, rawDetails = {}) {
     const counter = cleanDetailToken(src.checkin_counter, 16).toUpperCase();
     src.checkin_counter = (counter && !CLOCK_TIME_RE.test(counter) && /^[A-Z0-9一二三四][A-Z0-9区,\s/-]{0,14}$/.test(counter)) ? counter : '';
     if (src.passenger) src.passenger = cleanFlightPassenger(src.passenger);
-    const seat = cleanDetailToken(src.seat, 10).toUpperCase();
+    let seat = cleanDetailToken(src.seat, 20).toUpperCase()
+      .replace(/[\(（]\s*(?:靠窗|过道|中间|窗边|走廊)\s*[\)）]?/g, '')
+      .replace(/(?:靠窗|过道|中间|窗边|走廊)$/g, '')
+      .trim();
+    const rowSeatM = seat.match(/^第?(\d{1,2})\s*排\s*([A-Z])\s*座?$/);
+    if (rowSeatM) seat = `${rowSeatM[1]}${rowSeatM[2]}`;
     src.seat = (seat && !CLOCK_TIME_RE.test(seat) && /^\d{1,2}[A-Z]$/.test(seat)) ? seat : '';
     const ref = cleanDetailToken(src.booking_ref, 20).toUpperCase();
     src.booking_ref = (ref && !CLOCK_TIME_RE.test(ref) && /^[A-Z0-9-]{4,18}$/.test(ref)) ? ref : '';
@@ -1577,6 +1582,34 @@ function parseFlightStopToken(rawToken) {
   return { name, term: (tm[2] || '').toUpperCase() };
 }
 
+function extractFlightSeatFromText(text, flightNo = '') {
+  const s = String(text || '');
+  const fNo = String(flightNo || '').trim().toUpperCase();
+  const pickIfValid = raw => {
+    const token = String(raw || '').trim().toUpperCase();
+    if (!token || !/^\d{1,2}[A-HJ-K]$/.test(token)) return '';
+    if (fNo && token === fNo) return '';
+    if (/^T\d+$/.test(token) || CLOCK_TIME_RE.test(token)) return '';
+    return token;
+  };
+  const labelRe = /(?:已选座位|您的座位|座位号?|选座成功|选座|已选|Seat)(?:[：:\s为是]*|\s*\n+\s*(?:(?:经济舱|公务舱|商务舱|头等舱|超级经济舱|靠窗|过道|中间|已选)[\s\n]*){0,2})(\d{1,2}[A-HJ-K])\b/gi;
+  for (const m of s.matchAll(labelRe)) {
+    const v = pickIfValid(m[1]);
+    if (v) return v;
+  }
+  const rowRe = /第?(\d{1,2})\s*排\s*([A-HJ-K])\s*座/gi;
+  for (const m of s.matchAll(rowRe)) {
+    const v = pickIfValid(`${m[1]}${m[2]}`);
+    if (v) return v;
+  }
+  const posRe = /(?<![A-Z0-9])(\d{1,2}[A-HJ-K])\s*[\(（]?\s*(?:靠窗|过道|中间|窗边|走廊)/gi;
+  for (const m of s.matchAll(posRe)) {
+    const v = pickIfValid(m[1]);
+    if (v) return v;
+  }
+  return '';
+}
+
 function parseFlightText(text, options = {}) {
   const avTrigger = /(航班|登机口|航站楼|起飞|航空|机场|航旅纵横|已出票|预订号|出行人|在线选座|行李规定|退改政策|中国联航|中联航|国航|东航|南航|海航|厦航|川航|深航|山航|上航|亚航|马航|新航|酷航|Boarding|Gate|Terminal|Flight|AirAsia|Malaysia Airlines|Singapore Airlines|Scoot|Air China|China Southern|China Eastern|Juneyao)/i;
   if (!avTrigger.test(text)) return null;
@@ -1803,8 +1836,7 @@ function parseFlightText(text, options = {}) {
   const baggageCarousel = cleanDetailToken(baggageM ? baggageM[1].toUpperCase() : '', 12);
   const cabinM = cleanedFullText.match(/(头等舱|公务舱|商务舱|超级经济舱|明珠经济舱|高端经济舱|经济舱|Economy|Business|First(?:\s*Class)?)/i);
   const cabinClass = cabinM ? cabinM[1].trim() : '';
-  const seatMatch = cleanedFullText.match(/(?:座位号?|Seat)(?:[：:\s为是]*|\s*\n+\s*)(\d{1,2}[A-Za-z])/i);
-  const seat = seatMatch ? seatMatch[1].toUpperCase() : '';
+  const seat = extractFlightSeatFromText(cleanedFullText, flightNo);
 
   let eventTime = buildIsoDateTime(eventDate, departTime);
   let endTime = buildIsoDateTime(eventDate, arriveTime);
@@ -2380,6 +2412,8 @@ function computeFieldCompleteness(card, rawText = '') {
     if (/(?:候车室|候车厅|候车区)/.test(text) && !d.waiting_room) { totalChecks++; missingHinted.push('waiting_room'); }
     if (/(?:历时|\d+\s*(?:小时|h)\s*\d*|\d+\s*分钟)/.test(text) && !d.duration) { totalChecks++; missingHinted.push('duration'); }
     if (/(?:取票号|订单号)/.test(text) && !d.booking_ref) { totalChecks++; missingHinted.push('booking_ref'); }
+    if (d.from_station && d.to_station && d.from_station === d.to_station) { totalChecks++; missingHinted.push('route_anomaly'); }
+    if (d.depart_time && d.arrive_time && d.depart_time === d.arrive_time) { totalChecks++; missingHinted.push('time_anomaly'); }
   } else if (kind === 'flight') {
     const core = [
       ['flight_no', d.flight_no],
@@ -2393,9 +2427,12 @@ function computeFieldCompleteness(card, rawText = '') {
     if (/(?:登机口|Gate)/i.test(text) && !d.boarding_gate) { totalChecks++; missingHinted.push('boarding_gate'); }
     if (/(?:登机时间|预计登机|开始登机|Boarding\s*Time)/i.test(text) && !d.boarding_time) { totalChecks++; missingHinted.push('boarding_time'); }
     if (/(?:值机柜台|Counter)/i.test(text) && !d.checkin_counter) { totalChecks++; missingHinted.push('checkin_counter'); }
-    if (/(?:座位|Seat)/i.test(text) && !d.seat) { totalChecks++; missingHinted.push('seat'); }
+    if (/(?:座位|Seat|选座|已选\s*\d{1,2}[A-Za-z]|靠窗|过道|\d{1,2}\s*排\s*[A-Za-z]\s*座)/i.test(text) && !d.seat) { totalChecks++; missingHinted.push('seat'); }
     if (/(?:预订号|预定号|PNR|Booking\s*Ref)/i.test(text) && !d.booking_ref) { totalChecks++; missingHinted.push('booking_ref'); }
     if (/(?:行李转盘|行李提取|Baggage)/i.test(text) && !d.baggage_carousel) { totalChecks++; missingHinted.push('baggage_carousel'); }
+    if (d.from_airport && d.to_airport && d.from_airport === d.to_airport) { totalChecks++; missingHinted.push('route_anomaly'); }
+    if (d.depart_time && d.arrive_time && d.depart_time === d.arrive_time) { totalChecks++; missingHinted.push('time_anomaly'); }
+    if ((d.from_airport && d.from_airport.length > 14) || (d.to_airport && d.to_airport.length > 14)) { totalChecks++; missingHinted.push('airport_length_anomaly'); }
   } else if (kind === 'food') {
     const hasCode = Boolean(d.pickup_code || d.code_type === 'qrcode');
     const hasBrand = Boolean(d.brand && d.brand !== '餐饮取餐');
@@ -2698,14 +2735,34 @@ function isMeaningfulField(val) {
   return true;
 }
 
+const AI_OVERRIDE_FIELDS = new Set([
+  'from_airport', 'to_airport', 'from_terminal', 'to_terminal',
+  'from_station', 'to_station', 'depart_time', 'arrive_time', 'duration',
+  'boarding_gate', 'checkin_counter', 'boarding_time', 'baggage_carousel',
+  'check_in_gate', 'platform_track', 'waiting_room', 'carriage',
+  'seat', 'seat_class', 'cabin_class', 'booking_ref', 'passenger',
+  'event_name', 'venue', 'hall', 'valid_until', 'pickup_code',
+  'station_name', 'brand'
+]);
+
 function mergeLocalAndAiCard(local, normalized, options = {}) {
   const localClean = sanitizeCardDetails(local.kind, local.details);
   const aiClean = sanitizeCardDetails(local.kind, normalized.details);
+  const preferAiFields = Boolean(options.preferAiFields);
+  const hasCorruptedRoute = Boolean(
+    (localClean.from_airport && localClean.to_airport && localClean.from_airport === localClean.to_airport)
+    || (localClean.from_station && localClean.to_station && localClean.from_station === localClean.to_station)
+  );
+  const hasCorruptedTimes = Boolean(localClean.depart_time && localClean.arrive_time && localClean.depart_time === localClean.arrive_time);
   const mergedDetails = { ...localClean };
   for (const [k, v] of Object.entries(aiClean)) {
     if (v === '' || v === null || v === undefined) continue;
     const cur = mergedDetails[k];
-    if (!isMeaningfulField(cur) || (typeof cur === 'string' && !cur.trim())) {
+    const shouldOverrideAnomalous = (
+      (hasCorruptedRoute && ['from_airport', 'to_airport', 'from_station', 'to_station'].includes(k))
+      || (hasCorruptedTimes && ['depart_time', 'arrive_time'].includes(k))
+    );
+    if (!isMeaningfulField(cur) || (typeof cur === 'string' && !cur.trim()) || (preferAiFields && AI_OVERRIDE_FIELDS.has(k)) || shouldOverrideAnomalous) {
       mergedDetails[k] = v;
     }
   }

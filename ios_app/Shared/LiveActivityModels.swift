@@ -350,6 +350,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 appendMetric("登机时间", d?.boardingTime)
                 appendMetric("座位", d?.seat)
             } else {
+                appendMetric("座位", d?.seat)
                 appendMetric("值机", d?.checkinCounter)
                 appendMetric("登机口", d?.boardingGate)
                 appendMetric("舱位", d?.cabinClass)

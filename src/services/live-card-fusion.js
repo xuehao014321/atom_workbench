@@ -52,9 +52,14 @@ function cleanHmToken(v) {
 
 function extractSeatListFlight(text) {
   const s = String(text || '');
-  if (/^\d{1,2}[A-FH-K]$/i.test(s.trim())) return s.trim().toUpperCase();
-  const m = s.match(/(?:座位号?|Seat|选座成功|选座)[：:\s为是]*(\d{1,2}[A-Za-z])\b/i);
-  if (m) return m[1].toUpperCase();
+  const trimmed = s.trim();
+  if (/^\d{1,2}[A-HJ-K]$/i.test(trimmed)) return trimmed.toUpperCase();
+  const m = s.match(/(?:已选座位|您的座位|座位号?|选座成功|选座|已选|Seat)(?:[：:\s为是]*|\s*\n+\s*(?:(?:经济舱|公务舱|商务舱|头等舱|超级经济舱|靠窗|过道|中间|已选)[\s\n]*){0,2})(\d{1,2}[A-HJ-K])\b/i)
+    || s.match(/第?(\d{1,2})\s*排\s*([A-HJ-K])\s*座/i)
+    || s.match(/(?<![A-Z0-9])(\d{1,2}[A-HJ-K])\s*[\(（]?\s*(?:靠窗|过道|中间|窗边|走廊)/i);
+  if (m) {
+    return (m[2] ? `${m[1]}${m[2]}` : m[1]).toUpperCase();
+  }
   return '';
 }
 
@@ -496,14 +501,110 @@ function getCardDate(card) {
   return '';
 }
 
-function routeConflicts(aFrom, aTo, bFrom, bTo) {
-  if (aFrom && bFrom && normalizeTitleKey(aFrom) !== normalizeTitleKey(bFrom) && !normalizeTitleKey(aFrom).includes(normalizeTitleKey(bFrom)) && !normalizeTitleKey(bFrom).includes(normalizeTitleKey(aFrom))) {
-    return true;
+const AIRPORT_CITY_MAP = [
+  [/^(?:上海|浦东|虹桥|PVG|SHA)$/i, '上海'],
+  [/^(?:北京|首都|大兴|PEK|PKX)$/i, '北京'],
+  [/^(?:广州|白云|CAN)$/i, '广州'],
+  [/^(?:深圳|宝安|SZX)$/i, '深圳'],
+  [/^(?:成都|双流|天府|CTU|TFU)$/i, '成都'],
+  [/^(?:重庆|江北|CKG)$/i, '重庆'],
+  [/^(?:杭州|萧山|HGH)$/i, '杭州'],
+  [/^(?:南京|禄口|NKG)$/i, '南京'],
+  [/^(?:西安|咸阳|XIY)$/i, '西安'],
+  [/^(?:武汉|天河|WUH)$/i, '武汉'],
+  [/^(?:长沙|黄花|CSX)$/i, '长沙'],
+  [/^(?:昆明|长水|KMG)$/i, '昆明'],
+  [/^(?:厦门|高崎|XMN)$/i, '厦门'],
+  [/^(?:青岛|胶东|TAO)$/i, '青岛'],
+  [/^(?:盐城|南洋|YNZ)$/i, '盐城'],
+  [/^(?:新加坡|樟宜|SIN)$/i, '新加坡'],
+  [/^(?:吉隆坡|KLIA|KUL)$/i, '吉隆坡'],
+  [/^(?:香港|赤鱲角|HKG)$/i, '香港'],
+  [/^(?:槟城|PEN)$/i, '槟城']
+];
+
+function canonicalAirportCity(raw) {
+  let s = String(raw || '').trim()
+    .replace(/\s*(?:T\d[A-Z]?|KLIA\d?|[1-4]号航站楼)\s*$/i, '')
+    .replace(/(?:国际机场|机场|站)$/i, '')
+    .trim();
+  if (!s) return '';
+  for (const [re, city] of AIRPORT_CITY_MAP) {
+    if (re.test(s)) return city;
   }
-  if (aTo && bTo && normalizeTitleKey(aTo) !== normalizeTitleKey(bTo) && !normalizeTitleKey(aTo).includes(normalizeTitleKey(bTo)) && !normalizeTitleKey(bTo).includes(normalizeTitleKey(aTo))) {
-    return true;
+  for (const [re, city] of AIRPORT_CITY_MAP) {
+    const cityToken = city;
+    if (s.includes(cityToken)) return city;
+    if (re.source.includes('浦东') && /浦东|虹桥|PVG|SHA/i.test(s)) return '上海';
+    if (re.source.includes('首都') && /首都|大兴|PEK|PKX/i.test(s)) return '北京';
+    if (re.source.includes('白云') && /白云|CAN/i.test(s)) return '广州';
+    if (re.source.includes('宝安') && /宝安|SZX/i.test(s)) return '深圳';
+    if (re.source.includes('双流') && /双流|天府|CTU|TFU/i.test(s)) return '成都';
+    if (re.source.includes('江北') && /江北|CKG/i.test(s)) return '重庆';
+    if (re.source.includes('萧山') && /萧山|HGH/i.test(s)) return '杭州';
+    if (re.source.includes('禄口') && /禄口|NKG/i.test(s)) return '南京';
+    if (re.source.includes('咸阳') && /咸阳|XIY/i.test(s)) return '西安';
+    if (re.source.includes('天河') && /天河|WUH/i.test(s)) return '武汉';
+    if (re.source.includes('黄花') && /黄花|CSX/i.test(s)) return '长沙';
+    if (re.source.includes('长水') && /长水|KMG/i.test(s)) return '昆明';
+    if (re.source.includes('高崎') && /高崎|XMN/i.test(s)) return '厦门';
+    if (re.source.includes('胶东') && /胶东|TAO/i.test(s)) return '青岛';
+    if (re.source.includes('南洋') && /南洋|YNZ/i.test(s)) return '盐城';
+    if (re.source.includes('樟宜') && /樟宜|SIN/i.test(s)) return '新加坡';
+    if (re.source.includes('KLIA') && /KLIA|KUL/i.test(s)) return '吉隆坡';
+    if (re.source.includes('赤鱲角') && /赤鱲角|HKG/i.test(s)) return '香港';
+  }
+  return normalizeTitleKey(s);
+}
+
+function endpointsMatch(a, b) {
+  if (!a || !b) return true;
+  const na = normalizeTitleKey(a);
+  const nb = normalizeTitleKey(b);
+  if (na === nb || na.includes(nb) || nb.includes(na)) return true;
+  const ca = canonicalAirportCity(a);
+  const cb = canonicalAirportCity(b);
+  return Boolean(ca && cb && (ca === cb || ca.includes(cb) || cb.includes(ca)));
+}
+
+function routeConflicts(aFrom, aTo, bFrom, bTo) {
+  if (!endpointsMatch(aFrom, bFrom)) return true;
+  if (!endpointsMatch(aTo, bTo)) return true;
+  return false;
+}
+
+function isPartialTrip(incoming) {
+  if (!incoming || typeof incoming !== 'object') return false;
+  if (incoming.is_fragment) return true;
+  const d = incoming.details || {};
+  if (incoming.kind === 'flight') {
+    return !(d.from_airport && d.to_airport) || !d.depart_time;
+  }
+  if (incoming.kind === 'train') {
+    return !(d.from_station && d.to_station) || !d.depart_time;
   }
   return false;
+}
+
+function bookingRefsConflict(aRef, bRef) {
+  const na = String(aRef || '').toUpperCase().replace(/\s/g, '');
+  const nb = String(bRef || '').toUpperCase().replace(/\s/g, '');
+  if (!na || !nb || na === nb) return false;
+  const isPnr = s => /^(?=.*[A-Z])[A-Z0-9]{5,8}$/.test(s);
+  const isOtaOrderNo = s => /^[A-Z]{0,2}\d{9,24}$/.test(s);
+  if ((isPnr(na) && isOtaOrderNo(nb)) || (isPnr(nb) && isOtaOrderNo(na))) {
+    return false;
+  }
+  return true;
+}
+
+function getTodayUtc8Str() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: process.env.ATOM_TIMEZONE || 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
 }
 
 // Apply explicit conflicts before any fallback, including a matching dedupe key.
@@ -513,10 +614,21 @@ function compatible(incoming, card) {
   const kind = card.kind;
   if (kind === 'flight' || kind === 'train') {
     if (differs(a.flight_no,b.flight_no) || differs(a.train_no,b.train_no)) return false;
-    if (incoming.has_explicit_date !== false && differs(a.event_date,getCardDate(card))) return false;
+    const cardDate = getCardDate(card);
+    if (incoming.has_explicit_date !== false && differs(a.event_date, cardDate)) {
+      const sameServiceNo = Boolean((a.flight_no && !differs(a.flight_no, b.flight_no)) || (a.train_no && !differs(a.train_no, b.train_no)));
+      const partialSeatTodayForFutureTrip = Boolean(
+        isPartialTrip(incoming)
+        && sameServiceNo
+        && a.event_date === getTodayUtc8Str()
+        && cardDate
+        && cardDate > a.event_date
+      );
+      if (!partialSeatTodayForFutureTrip) return false;
+    }
     if (routeConflicts(a.from_station || a.from_airport,a.to_station || a.to_airport,
                        b.from_station || b.from_airport,b.to_station || b.to_airport)) return false;
-    if (differs(a.booking_ref,b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p=>p?.booking_ref===a.booking_ref))) return false;
+    if (bookingRefsConflict(a.booking_ref, b.booking_ref) && !(Array.isArray(b.passengers) && b.passengers.some(p=>p?.booking_ref===a.booking_ref))) return false;
     return true;
   }
   if (differs(a.order_no,b.order_no) || differs(a.waybill_no,b.waybill_no)) return false;
@@ -653,11 +765,17 @@ function rankCandidates(incoming, activeCards = []) {
         if (routeConflicts(inDetails.from_airport, inDetails.to_airport, d.from_airport, d.to_airport)) return false;
         return true;
       });
+      const noMatchesBeforeDate = noMatches;
+      let usedPartialFallback = false;
       if (inDate) {
         noMatches = noMatches.filter(c => {
           const cd = getCardDate(c);
           return !cd || cd === inDate;
         });
+        if (noMatches.length === 0 && isPartialTrip(incoming) && noMatchesBeforeDate.length === 1) {
+          noMatches = noMatchesBeforeDate;
+          usedPartialFallback = true;
+        }
       }
       if (noMatches.length === 1) {
         const target = noMatches[0];
@@ -667,9 +785,11 @@ function rankCandidates(incoming, activeCards = []) {
           decision: 'auto_merge',
           target,
           candidates: [formatCandidateOption(target)],
-          match_reason: !inDate
-            ? (paxDiff ? 'undated_flight_no_different_passenger' : 'undated_flight_no_unique')
-            : (paxDiff ? 'same_flight_date_different_passenger' : 'flight_no_date_match'),
+          match_reason: usedPartialFallback
+            ? 'partial_flight_no_unique'
+            : (!inDate
+                ? (paxDiff ? 'undated_flight_no_different_passenger' : 'undated_flight_no_unique')
+                : (paxDiff ? 'same_flight_date_different_passenger' : 'flight_no_date_match')),
           multi_passenger: paxDiff
         };
       }
@@ -744,11 +864,17 @@ function rankCandidates(incoming, activeCards = []) {
         if (routeConflicts(inDetails.from_station, inDetails.to_station, d.from_station, d.to_station)) return false;
         return true;
       });
+      const noMatchesBeforeDate = noMatches;
+      let usedPartialFallback = false;
       if (inDate) {
         noMatches = noMatches.filter(c => {
           const cd = getCardDate(c);
           return !cd || cd === inDate;
         });
+        if (noMatches.length === 0 && isPartialTrip(incoming) && noMatchesBeforeDate.length === 1) {
+          noMatches = noMatchesBeforeDate;
+          usedPartialFallback = true;
+        }
       }
       if (noMatches.length === 1) {
         const target = noMatches[0];
@@ -758,9 +884,11 @@ function rankCandidates(incoming, activeCards = []) {
           decision: 'auto_merge',
           target,
           candidates: [formatCandidateOption(target)],
-          match_reason: !inDate
-            ? (paxDiff ? 'undated_train_no_different_passenger' : 'undated_train_no_unique')
-            : (paxDiff ? 'same_train_date_different_passenger' : 'train_no_date_match'),
+          match_reason: usedPartialFallback
+            ? 'partial_train_no_unique'
+            : (!inDate
+                ? (paxDiff ? 'undated_train_no_different_passenger' : 'undated_train_no_unique')
+                : (paxDiff ? 'same_train_date_different_passenger' : 'train_no_date_match')),
           multi_passenger: paxDiff
         };
       }
@@ -1244,6 +1372,16 @@ function mergeCardState(existing, incoming, options = {}) {
   const newRank = getStatusRank(kind, newClean);
   const isStale = Boolean(oldRank > 0 && newRank > 0 && newRank < oldRank);
   const isMultiPassenger = Boolean(options.multi_passenger);
+  const existingHasFullItinerary = kind === 'flight'
+    ? Boolean(oldDetails.from_airport && oldDetails.to_airport && oldDetails.depart_time)
+    : (kind === 'train' ? Boolean(oldDetails.from_station && oldDetails.to_station && oldDetails.depart_time) : false);
+  const incomingIsPartialTrip = (kind === 'flight' || kind === 'train') && isPartialTrip({ kind, is_fragment: incoming.is_fragment, details: newClean });
+  const protectExistingItinerary = existingHasFullItinerary && incomingIsPartialTrip;
+  const protectedCoreKeys = new Set([
+    'from_airport', 'to_airport', 'from_terminal', 'to_terminal',
+    'from_station', 'to_station', 'depart_time', 'arrive_time',
+    'duration', 'event_date', 'event_date_label'
+  ]);
 
   const merged = { ...oldDetails };
   const updatedFields = [];
@@ -1253,6 +1391,9 @@ function mergeCardState(existing, incoming, options = {}) {
     if (v === '' || v === null || v === undefined) continue;
     if (Array.isArray(v) && v.length === 0) continue;
     if (manualFields.has(k)) continue;
+    if (protectExistingItinerary && protectedCoreKeys.has(k) && merged[k] !== undefined && merged[k] !== null && merged[k] !== '') {
+      continue;
+    }
     if (kind==='ticket' && k==='seat' && oldDetails.seats?.length && newClean.seats?.length) continue;
 
     if (isMultiPassenger && (k === 'passenger' || k === 'seat' || k === 'carriage' || k === 'seat_class' || k === 'booking_ref')) {
@@ -1311,14 +1452,14 @@ function mergeCardState(existing, incoming, options = {}) {
   if (manualFields.size > 0) merged._manual_fields = [...manualFields];
   const finalDetails = options.sanitize ? options.sanitize(kind, merged) : merged;
 
-  const canReplaceDateTime = Boolean(kind!=='medicine' && !isStale && incoming.has_explicit_date !== false && !incoming.is_fragment);
+  const canReplaceDateTime = Boolean(kind!=='medicine' && !isStale && !protectExistingItinerary && incoming.has_explicit_date !== false && !incoming.is_fragment);
   const eventTime = existing.event_time
     ? (canReplaceDateTime && incoming.event_time ? incoming.event_time : existing.event_time)
     : (incoming.has_explicit_date !== false ? incoming.event_time : null);
   const endTime = existing.end_time
     ? (canReplaceDateTime && incoming.end_time ? incoming.end_time : existing.end_time)
     : (incoming.has_explicit_date !== false ? incoming.end_time : null);
-  const expiresAt = (kind!=='medicine' && !isStale && !incoming.is_fragment && incoming.has_explicit_date !== false && incoming.expires_at)
+  const expiresAt = (kind!=='medicine' && !isStale && !protectExistingItinerary && !incoming.is_fragment && incoming.has_explicit_date !== false && incoming.expires_at)
     ? incoming.expires_at
     : existing.expires_at;
 
@@ -1351,6 +1492,7 @@ module.exports = {
   parseSupplementalFragment,
   matchActiveCard,
   mergeCardState,
+  buildRebuiltFields,
   formatCandidateOption,
   getStatusRank
 };

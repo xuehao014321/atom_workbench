@@ -4,7 +4,8 @@ const {
   parseSupplementalFragment,
   hasExplicitDateInText,
   matchActiveCard,
-  mergeCardState
+  mergeCardState,
+  buildRebuiltFields
 } = require('./live-card-fusion');
 
 const { randomUUID, createHash } = require('node:crypto');
@@ -1413,7 +1414,9 @@ function createLiveCardsService(db) {
     }
 
     if (['flight','train','ticket'].includes(parsed.kind) && combinedText && parsed.parse_method!=='manual') {
-      parsed.has_explicit_date=hasExplicitDateInText(combinedText);
+      if (typeof parsed.has_explicit_date !== 'boolean') {
+        parsed.has_explicit_date = hasExplicitDateInText(combinedText);
+      }
       if(parsed.is_fragment && parsed.has_explicit_date && parsed.kind!=='ticket') {
         parsed.details.event_date=normalizeDateFromText(combinedText);
       }
@@ -2130,8 +2133,10 @@ function createLiveCardsService(db) {
           force_ai: true
         });
     if (!enriched || enriched.kind !== existing.kind) return decorateRow(existing);
-    // Do not let an AI pass on a partial screenshot replace a fused itinerary.
-    if (['flight','train'].includes(existing.kind) && !hasExplicitDateInText(text) && existing.event_time) return decorateRow(existing);
+    const isSupplemental = Boolean(options.isSupplementalUpdate);
+    const allowAiOverride = Boolean(options.preferAiFields && !isSupplemental);
+    // Do not let an AI pass on a partial screenshot replace a fused itinerary (unless explicitly marked as current supplemental update).
+    if (['flight','train'].includes(existing.kind) && !hasExplicitDateInText(text) && existing.event_time && !isSupplemental && !allowAiOverride) return decorateRow(existing);
 
     const oldDetails = sanitizeCardDetails(existing.kind, (() => {
       try { return JSON.parse(existing.details_json || '{}') || {}; } catch { return {}; }
@@ -2139,9 +2144,25 @@ function createLiveCardsService(db) {
     const manualLocked = new Set(Array.isArray(oldDetails._manual_fields) ? oldDetails._manual_fields : []);
     const newCleanDetails = sanitizeCardDetails(enriched.kind, enriched.details);
     if (['flight','train'].includes(existing.kind)) {
-      const match=matchActiveCard({...enriched,has_explicit_date:hasExplicitDateInText(text)},[decorateRow(existing)]);
-      if(match.decision!=='auto_merge' || match.multi_passenger) return decorateRow(existing);
+      if (allowAiOverride) {
+        const oldNo = String(oldDetails.flight_no || oldDetails.train_no || '').toUpperCase();
+        const newNo = String(newCleanDetails.flight_no || newCleanDetails.train_no || '').toUpperCase();
+        if (oldNo && newNo && oldNo !== newNo) return decorateRow(existing);
+      } else {
+        const match=matchActiveCard({...enriched,has_explicit_date:hasExplicitDateInText(text)},[decorateRow(existing)]);
+        if(match.decision!=='auto_merge' || match.multi_passenger) return decorateRow(existing);
+      }
     }
+    const aiUpdatableFields = new Set([
+      'from_airport', 'to_airport', 'from_terminal', 'to_terminal',
+      'from_station', 'to_station', 'depart_time', 'arrive_time', 'duration',
+      'boarding_gate', 'checkin_counter', 'boarding_time', 'baggage_carousel',
+      'check_in_gate', 'platform_track', 'waiting_room', 'carriage',
+      'seat', 'seat_class', 'cabin_class', 'booking_ref', 'passenger',
+      'event_date', 'event_date_label',
+      'event_name', 'venue', 'hall', 'valid_until', 'pickup_code',
+      'station_name', 'brand'
+    ]);
     const combinedDetails = { ...oldDetails };
     for (const [k, v] of Object.entries(newCleanDetails)) {
       if (k === '_manual_fields' || manualLocked.has(k)) continue;
@@ -2150,17 +2171,24 @@ function createLiveCardsService(db) {
         combinedDetails[k] = v;
         continue;
       }
-      if (combinedDetails[k] == null || combinedDetails[k] === '') combinedDetails[k] = v;
+      if (combinedDetails[k] == null || combinedDetails[k] === '' || (allowAiOverride && aiUpdatableFields.has(k))) {
+        combinedDetails[k] = v;
+      }
     }
     const mergedDetails = sanitizeCardDetails(existing.kind, combinedDetails);
+    const rebuilt = buildRebuiltFields(existing.kind, mergedDetails, existing, enriched);
+    const allowAiTiming = Boolean(allowAiOverride && enriched.has_explicit_date !== false && enriched.event_time);
+    const nextEventTime = allowAiTiming ? enriched.event_time : (existing.event_time || enriched.event_time);
+    const nextEndTime = allowAiTiming ? (enriched.end_time || existing.end_time) : (existing.end_time || enriched.end_time);
+    const nextExpiresAt = allowAiTiming ? (enriched.expires_at || existing.expires_at) : (existing.expires_at || enriched.expires_at);
     const resolvedDeepLink = manualLocked.has('deep_link')
       ? existing.deep_link
       : await resolveDeepLink({
           kind: enriched.kind,
-          title: enriched.title || existing.title,
+          title: rebuilt.title || existing.title,
           source_app: enriched.source_app || existing.source_app,
           details: mergedDetails,
-          subtitle: enriched.subtitle || existing.subtitle,
+          subtitle: rebuilt.subtitle || existing.subtitle,
           raw_text: text,
           track_url: enriched.track_url || existing.track_url,
           explicit_deep_link: enriched.deep_link || ''
@@ -2183,17 +2211,17 @@ function createLiveCardsService(db) {
              updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [
-          manualLocked.has('title') ? existing.title : (enriched.title || existing.title),
-          manualLocked.has('subtitle') ? existing.subtitle : (enriched.subtitle || existing.subtitle),
-          manualLocked.has('primary_code') ? existing.primary_code : (enriched.primary_code || existing.primary_code),
-          manualLocked.has('badge_text') ? existing.badge_text : (enriched.badge_text || existing.badge_text),
-          existing.event_time || enriched.event_time,
-          existing.end_time || enriched.end_time,
-          existing.expires_at || enriched.expires_at,
+          manualLocked.has('title') ? existing.title : (rebuilt.title || existing.title),
+          manualLocked.has('subtitle') ? existing.subtitle : (rebuilt.subtitle || existing.subtitle),
+          manualLocked.has('primary_code') ? existing.primary_code : (rebuilt.primary_code || existing.primary_code),
+          manualLocked.has('badge_text') ? existing.badge_text : (rebuilt.badge_text || existing.badge_text),
+          nextEventTime,
+          nextEndTime,
+          nextExpiresAt,
           JSON.stringify(mergedDetails),
           enriched.source_app || '',
           resolvedDeepLink,
-          existing.dedupe_key || enriched.dedupe_key || '',
+          rebuilt.dedupe_key || existing.dedupe_key || '',
           cardId
         ]
       );

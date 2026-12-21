@@ -27,7 +27,8 @@ function resolveVisionAndLocalCard(row, ocrText, { app, fallback_date } = {}) {
     : null;
   if (visionCard && localCard && visionCard.kind === localCard.kind) {
     return mergeLocalAndAiCard(localCard, visionCard, {
-      preferAiDate: Boolean(row?.live_card?.event_date || row?.live_card?.details?.event_date)
+      preferAiDate: Boolean(row?.live_card?.event_date || row?.live_card?.details?.event_date),
+      preferAiFields: true
     });
   }
   return visionCard || localCard;
@@ -59,7 +60,7 @@ function shouldBlockBillForLiveCard(row, card, rawText = '') {
   if (isCodeLikeAmount(row?.amount, card) && !hasExplicitSettlement) return true;
   return false;
 }
-const { CURRENCIES, hash, parseBillText } = require('../services/finance-parser');
+const { CURRENCIES, hash, parseBillText, isTestEnv } = require('../services/finance-parser');
 const { prepareNotification } = require('../services/finance-capture');
 const { ingestSessions, summarizePendingDates } = require('../services/ai-daily-brief');
 
@@ -708,12 +709,26 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       }
       if (wantsAsync && combinedText && localCard && !hasPayText) {
         if (localCard) {
-          const needAiEnrich = Boolean(localCard.needs_ai || Number(localCard.confidence || 0) < 0.75);
+          const ocrAiVerifyEnabled = process.env.LIVE_CARD_OCR_AI_VERIFY !== '0' && process.env.LIVE_CARD_OCR_AI_VERIFY !== 'false';
+          const isComplexOcr = inferredSource === 'ocr'
+            && combinedText.split(/\r?\n/).filter(Boolean).length >= 4
+            && ['flight', 'train', 'ticket', 'food'].includes(localCard.kind);
+          const shouldAiEnrich = Boolean(
+            localCard.needs_ai
+            || Number(localCard.confidence || 0) < 0.75
+            || hasInputImage
+            || (ocrAiVerifyEnabled && isComplexOcr && !isTestEnv())
+          );
           const cardRes = await liveSvc.ingestInput(
             { ...rawBody, source: inferredSource, text: combinedText, preparsed_card: localCard },
             { no_ai: true }
           );
-          if (needAiEnrich && cardRes.card?.id && !cardRes.cards) {
+          const willRunEnrich = Boolean(
+            cardRes.card?.id
+            && !cardRes.cards
+            && (cardRes.action === 'created' ? shouldAiEnrich : Boolean(localCard.needs_ai || hasInputImage))
+          );
+          if (willRunEnrich) {
             setImmediate(async () => {
               try {
                 const visionCard = await tryVisionCardEnrich(combinedText);
@@ -721,7 +736,9 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
                   app: appHint,
                   fallback_date: fallbackDate,
                   preparsed_ai_card: visionCard,
-                  callAI: dependencies.callLiveAI
+                  callAI: dependencies.callLiveAI,
+                  isSupplementalUpdate: cardRes.action === 'updated',
+                  preferAiFields: cardRes.action === 'created' && (hasInputImage || (ocrAiVerifyEnabled && isComplexOcr))
                 });
               } catch (err) {
                 console.warn('[Shortcut /capture async enrich]', err.message);
@@ -729,8 +746,8 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
             });
           }
           return res.json(await buildCardResponse(cardRes, {
-            ai_enriching: needAiEnrich,
-            message: needAiEnrich && !cardRes.cards ? `⚡ ${cardRes.message}（AI 补全细节中）` : cardRes.message
+            ai_enriching: willRunEnrich,
+            message: willRunEnrich ? `⚡ ${cardRes.message}（AI 复核补全中）` : cardRes.message
           }));
         }
       }
@@ -850,12 +867,16 @@ function createShortcutRouter(financeService = finance, dependencies = {}) {
       let matchedCard = null;
       if (combinedText) {
         const isLocalComplete = Boolean(localCard && Number(localCard.confidence || 0) >= 0.75 && !localCard.needs_ai);
-        if (isLocalComplete) {
+        if (isLocalComplete && !hasInputImage) {
           matchedCard = localCard;
         } else {
           const visionCard = await tryVisionCardEnrich(combinedText);
           if (visionCard && (!localCard || visionCard.kind === localCard.kind)) {
-            matchedCard = localCard ? mergeLocalAndAiCard(localCard, visionCard, { preferAiDate: true }) : visionCard;
+            matchedCard = localCard
+              ? mergeLocalAndAiCard(localCard, visionCard, { preferAiDate: true, preferAiFields: true })
+              : visionCard;
+          } else if (isLocalComplete) {
+            matchedCard = localCard;
           } else {
             matchedCard = await parseLiveCardSmart(combinedText, { app: appHint, fallback_date: fallbackDate, callAI: dependencies.callLiveAI });
           }

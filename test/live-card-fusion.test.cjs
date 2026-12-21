@@ -10,6 +10,7 @@ const { initDb } = require('../src/config/db');
 const { createLiveCardsService } = require('../src/services/live-cards');
 const { createShortcutRouter } = require('../src/routes/shortcut');
 const { hasExplicitDateInText, parseSupplementalFragment } = require('../src/services/live-card-fusion');
+const { mergeLocalAndAiCard, parseLiveCardText } = require('../src/services/live-cards-parser');
 
 async function createSvc(t) {
   const db = new sqlite3.Database(':memory:');
@@ -280,4 +281,142 @@ test('/api/shortcut/capture routes partial fragment cleanly and keeps bill clean
   assert.equal(res.data.mode, 'live_card');
   assert.equal(res.data.merged, true);
   assert.equal(res.data.card.details.seat, '36H');
+});
+
+test('Same flight seat screenshot with today date, city shorthand, OTA order ref and靠窗/排座 formats merges cleanly without overwriting itinerary', async t => {
+  const svc = await createSvc(t);
+  const first = await svc.ingestInput({
+    text: '2030-01-04 周五 前往 新加坡\n吉祥航空 HO1601 已出票\n09:30 15:10\n上海浦东T2 5小时40分 新加坡樟宜T4\n出行人 XUE/HAO 预订号 PHNYJX'
+  }, { no_ai: true });
+  assert.equal(first.action, 'created');
+
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+
+  const seatCases = [
+    { text: `${todayStr} 值机选座\n吉祥航空 HO1601\n上海 → 新加坡\n订单号 112098765432\n36A 靠窗`, expected: '36A' },
+    { text: `在线选座\nHO1601 上海\n出行人 XUE/HAO\n已选 28K\n订单号 112098765432`, expected: '28K' },
+    { text: `在线选座\nHO1601\n出行人 XUE/HAO\n第19排C座`, expected: '19C' }
+  ];
+
+  for (const sc of seatCases) {
+    const parsed = parseLiveCardText(sc.text);
+    assert.equal(parsed.details.seat, sc.expected);
+    const mergedRes = await svc.ingestInput({ text: sc.text }, { no_ai: true });
+    assert.equal(mergedRes.action, 'updated');
+    assert.equal(mergedRes.card.id, first.card.id);
+    assert.equal(mergedRes.card.details.seat, sc.expected);
+    assert.equal(mergedRes.card.details.event_date, '2030-01-04');
+    assert.equal(mergedRes.card.details.from_airport, '上海浦东');
+    assert.equal(mergedRes.card.details.to_airport, '新加坡樟宜');
+    assert.equal(mergedRes.card.details.depart_time, '09:30');
+    assert.equal(mergedRes.card.details.arrive_time, '15:10');
+    assert.ok(mergedRes.card.title.includes('上海浦东 T2→新加坡樟宜 T4'));
+  }
+
+  const active = await svc.listCards({ status: 'active' });
+  assert.equal(active.length, 1);
+});
+
+test('enrichCardInPlace with isSupplementalUpdate rebuilds title/subtitle from mergedDetails without clobbering route', async t => {
+  const svc = await createSvc(t);
+  const first = await svc.ingestInput({ text: ORDER_HO1601 }, { no_ai: true });
+  const updated = await svc.enrichCardInPlace(first.card.id, '吉祥航空 HO1601\n座位号 36H', {
+    isSupplementalUpdate: true,
+    preparsed_ai_card: {
+      kind: 'flight',
+      title: '吉祥航空 HO1601',
+      subtitle: '座位 36H',
+      primary_code: 'HO1601',
+      badge_text: '航班',
+      details: { flight_no: 'HO1601', airline: '吉祥航空', seat: '36H' }
+    }
+  });
+  assert.ok(updated.title.includes('上海浦东 T2→新加坡樟宜 T4'), `unexpected title: ${updated.title}`);
+  assert.ok(updated.subtitle.includes('09:30-15:10') && updated.subtitle.includes('座位 36H'), `unexpected subtitle: ${updated.subtitle}`);
+  assert.equal(updated.details.seat, '36H');
+  assert.equal(updated.details.from_airport, '上海浦东');
+});
+
+test('enrichCardInPlace with preferAiFields corrects wrong regex airport/time and rebuilds title/subtitle', async t => {
+  const svc = await createSvc(t);
+  const wrongFirst = await svc.ingestInput({
+    text: '2030-01-04 吉祥航空 HO1601 已出票\n08:00 15:10\n错误机场 5小时40分 新加坡樟宜T4'
+  }, { no_ai: true });
+  const corrected = await svc.enrichCardInPlace(wrongFirst.card.id, '2030-01-04 HO1601', {
+    preferAiFields: true,
+    preparsed_ai_card: {
+      kind: 'flight',
+      title: '吉祥航空 HO1601 · 上海浦东 T2→新加坡樟宜 T4',
+      primary_code: 'HO1601',
+      event_time: '2030-01-04T09:30:00+08:00',
+      end_time: '2030-01-04T15:10:00+08:00',
+      details: {
+        flight_no: 'HO1601',
+        airline: '吉祥航空',
+        event_date: '2030-01-04',
+        from_airport: '上海浦东',
+        from_terminal: 'T2',
+        to_airport: '新加坡樟宜',
+        to_terminal: 'T4',
+        depart_time: '09:30',
+        arrive_time: '15:10',
+        seat: '36A'
+      }
+    }
+  });
+  assert.equal(corrected.details.from_airport, '上海浦东');
+  assert.equal(corrected.details.depart_time, '09:30');
+  assert.equal(corrected.details.seat, '36A');
+  assert.ok(corrected.title.includes('上海浦东 T2→新加坡樟宜 T4'));
+  assert.ok(corrected.subtitle.includes('09:30-15:10'));
+});
+
+test('mergeLocalAndAiCard with preferAiFields lets Vision/AI override wrong regex fields while preserving unmentioned local fields', () => {
+  const local = {
+    kind: 'flight',
+    title: '吉祥航空 HO1601 · 浦东→浦东',
+    primary_code: 'HO1601',
+    badge_text: '08:00',
+    event_time: '2030-01-04T08:00:00+08:00',
+    has_explicit_date: true,
+    details: {
+      flight_no: 'HO1601',
+      airline: '吉祥航空',
+      event_date: '2030-01-04',
+      from_airport: '浦东',
+      to_airport: '浦东',
+      depart_time: '08:00',
+      arrive_time: '15:10',
+      booking_ref: 'PHNYJX'
+    }
+  };
+  const ai = {
+    kind: 'flight',
+    title: '吉祥航空 HO1601 · 上海浦东 T2→新加坡樟宜 T4',
+    primary_code: 'HO1601',
+    badge_text: '已值机',
+    event_time: '2030-01-04T09:30:00+08:00',
+    end_time: '2030-01-04T15:10:00+08:00',
+    has_explicit_date: true,
+    details: {
+      flight_no: 'HO1601',
+      event_date: '2030-01-04',
+      from_airport: '上海浦东',
+      from_terminal: 'T2',
+      to_airport: '新加坡樟宜',
+      to_terminal: 'T4',
+      depart_time: '09:30',
+      arrive_time: '15:10',
+      seat: '36A'
+    }
+  };
+  const merged = mergeLocalAndAiCard(local, ai, { preferAiDate: true, preferAiFields: true });
+  assert.equal(merged.details.from_airport, '上海浦东');
+  assert.equal(merged.details.to_airport, '新加坡樟宜');
+  assert.equal(merged.details.depart_time, '09:30');
+  assert.equal(merged.details.seat, '36A');
+  assert.equal(merged.details.booking_ref, 'PHNYJX');
+  assert.ok(merged.title.includes('上海浦东 T2→新加坡樟宜 T4'));
 });
