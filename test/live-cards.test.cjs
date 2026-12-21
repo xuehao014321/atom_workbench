@@ -1912,4 +1912,24 @@ test('Phase 1 contract: authoritative KIND_META colors, train 4-phase timeline, 
   const medPack = parseLiveCardText('用药提醒\n维生素C\n100片装\n每次1片\n08:00 饭后');
   assert.ok(medPack);
   assert.equal(medPack.details.dosage, '1片');
+
+  // 5. Order-date hijacking guard: earlier 下单时间/出票日期 must never override actual travel date
+  const flightWithOrderDate = parseLiveCardText([
+    '下单时间：2026-03-01 10:15',
+    '吉祥航空 HO1601 已出票',
+    '2026-12-28 09:30 上海浦东T2 → 15:10 新加坡樟宜T4',
+    '预订号 PHNYJX'
+  ].join('\n'));
+  assert.ok(flightWithOrderDate);
+  assert.equal(flightWithOrderDate.details.event_date, '2026-12-28');
+  assert.ok(Date.parse(flightWithOrderDate.expires_at) > Date.parse('2026-12-28T00:00:00+08:00'));
+
+  const trainWithOrderDate = parseLiveCardText([
+    '购票日期: 2026-02-10',
+    '铁路12306 G1234次',
+    '12月28日 上海虹桥 08:30开 - 南京南 09:42到',
+    '05车 08F'
+  ].join('\n'), { fallback_date: '2026-12-21' });
+  assert.ok(trainWithOrderDate);
+  assert.equal(trainWithOrderDate.details.event_date, '2026-12-28');
 });

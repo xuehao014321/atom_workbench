@@ -849,17 +849,17 @@
       color: rgba(255, 255, 255, 0.94);
     }
 
-    /* Unified Lock Screen Live Activity Card (356px wide, spacious breathing room, zero clipping) */
+    /* Unified Lock Screen Live Activity Card (356px wide, <=160pt iOS physical bound) */
     .lock-card {
       width: 356px;
       border-radius: 24px;
       background: var(--surface-lock);
       border: 1px solid var(--border-soft);
       box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
-      padding: 16px 18px;
+      padding: 11px 15px;
       display: flex;
       flex-direction: column;
-      gap: 13px;
+      gap: 8px;
     }
     .lock-header {
       height: 24px;
@@ -1072,14 +1072,14 @@
       gap: 8px;
     }
     .metric-chip {
-      border-radius: 9px;
+      border-radius: 7px;
       background: var(--surface-chip);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 6px 10px;
+      padding: 5px 9px;
       min-width: 0;
       display: flex;
-      flex-direction: column;
-      gap: 2.5px;
+      align-items: center;
+      gap: 5px;
     }
     .metric-lbl {
       font-size: 9.5px;
@@ -2411,14 +2411,14 @@
       });
 
       document.querySelectorAll('.di-expanded').forEach(el => {
-        if (el.scrollHeight > 168 || el.scrollHeight > el.clientHeight + 1) {
+        if (el.scrollHeight > 160 || el.scrollHeight > el.clientHeight + 1) {
           overflowCount += 1;
           details.push(`expandedHeight:${el.scrollHeight}`);
         }
       });
 
       document.querySelectorAll('.lock-card').forEach(el => {
-        if (el.scrollHeight > 205 || el.scrollHeight > el.clientHeight + 1) {
+        if (el.scrollHeight > 160 || el.scrollHeight > el.clientHeight + 1) {
           overflowCount += 1;
           details.push(`lockHeight:${el.scrollHeight}`);
         }

@@ -245,6 +245,13 @@ function formatShortDateCn(isoDate) {
   return `${Number(m[2])}月${Number(m[3])}日${wLabel}`;
 }
 
+function stripOrderDateClauses(text) {
+  return String(text || '').replace(
+    /(?:下单|预订|预定|购票|出票|支付|付款|交易|创建|订单)(?:时间|日期)[：:\s]*(?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日|(?<![\d-])\d{1,2}[-/]\d{1,2}(?![\d-]))(?:\s*[0-2]?\d:\d{2}(?::\d{2})?)?/g,
+    ' '
+  );
+}
+
 function normalizeDateFromText(text, fallbackDate = null) {
   const s = String(text || '');
   let m = s.match(/(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})日?/);
@@ -269,6 +276,26 @@ function normalizeDateFromText(text, fallbackDate = null) {
       }
     }
 
+    const daysAgo = Math.round((Date.parse(`${baseDate}T00:00:00+08:00`) - Date.parse(`${candThis}T00:00:00+08:00`)) / 86400000);
+    if (daysAgo > 30) return candNext;
+    return candThis;
+  }
+  m = s.match(/(?<![\d:-])(0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])(?![\d:-])/);
+  if (m) {
+    const baseDate = (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)) ? fallbackDate : getTodayDateStr();
+    const baseYear = Number(baseDate.slice(0, 4));
+    const mm = m[1].padStart(2, '0');
+    const dd = m[2].padStart(2, '0');
+    const candThis = `${baseYear}-${mm}-${dd}`;
+    const candNext = `${baseYear + 1}-${mm}-${dd}`;
+    const wdMatch = s.match(/(?:\d{1,2})[-/](?:\d{1,2})\s*[\(（]?\s*(?:周|星期)([日天一二三四五六])/);
+    if (wdMatch) {
+      const targetDow = wdMatch[1] === '天' ? 0 : CN_WEEKDAYS.indexOf(wdMatch[1]);
+      if (targetDow >= 0) {
+        if (weekdayOfIso(candThis) === targetDow && candThis >= baseDate) return candThis;
+        if (weekdayOfIso(candNext) === targetDow && candThis < baseDate) return candNext;
+      }
+    }
     const daysAgo = Math.round((Date.parse(`${baseDate}T00:00:00+08:00`) - Date.parse(`${candThis}T00:00:00+08:00`)) / 86400000);
     if (daysAgo > 30) return candNext;
     return candThis;
@@ -1005,8 +1032,8 @@ function parseTrainText(text, options = {}) {
   if (!trainNoMatch || !railTrigger) return null;
 
   const trainNo = trainNoMatch[1].replace(/\s+/g, '').toUpperCase();
-  const travelDate = text.match(/(?:乘车日期|发车时间|出发日期)[：:\s]*(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2})/);
-  const eventDate = normalizeDateFromText(travelDate?.[1] || text, options.fallback_date);
+  const travelDate = text.match(/(?:乘车日期|发车时间|出发日期)[：:\s]*(20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日)/);
+  const eventDate = normalizeDateFromText(travelDate?.[1] || stripOrderDateClauses(text), options.fallback_date);
   const cardBlock = extractTrainCardBlock(text, trainNo);
 
   let fromStation = '';
@@ -1384,7 +1411,8 @@ function parseFlightText(text, options = {}) {
   if (!airline) {
     airline = AIRLINE_BY_IATA[flightNo.slice(0, 2)] || '';
   }
-  const eventDate = normalizeDateFromText(cleanedFullText, options.fallback_date);
+  const explicitFlightDate = cleanedFullText.match(/(?:出发日期|起飞日期|航班日期|乘机日期|出发时间)[：:\s]*(20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?|\d{1,2}月\d{1,2}日)/);
+  const eventDate = normalizeDateFromText(explicitFlightDate?.[1] || stripOrderDateClauses(cleanedFullText), options.fallback_date);
   const cardBlock = extractFlightCardBlock(cleanedFullText, rawFlightToken, airline);
 
   let fromAirport = '';

@@ -242,7 +242,14 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             if kind == "parcel" && staleTrailingText.contains("天") { return "滞留提醒" }
         }
         let s = stateLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !s.isEmpty { return s }
+        if !s.isEmpty {
+            if (kind == "train" || kind == "flight"), !departTimeText.isEmpty, s == departTimeText {
+                if !eventDateLabel.isEmpty { return eventDateLabel }
+                if !ticketStatus.isEmpty { return ticketStatus }
+                return "待出发"
+            }
+            return s
+        }
         if !ticketStatus.isEmpty { return ticketStatus }
         if !badgeText.isEmpty { return badgeText }
         return eventDateLabel.isEmpty ? kindDisplayName : eventDateLabel
