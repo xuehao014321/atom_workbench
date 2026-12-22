@@ -25,7 +25,7 @@ private struct AtomicLockScreenEntryView: View {
 
     var body: some View {
         let summaries = entry.snapshot.lockScreenSummary.filter { !$0.contains("🍽️") }
-        let activeIslandItems = entry.snapshot.liveDeck.filter { $0.kind != "queue" && !($0.hideOnIsland ?? false) }
+        let activeIslandItems = entry.snapshot.liveDeck.filter { $0.kind != "queue" && $0.isVisibleNow }
         let pendingTasks = entry.snapshot.tasks.filter { !$0.done }
         let totalTasks = entry.snapshot.tasks.count
         let doneTasks = totalTasks - pendingTasks.count

@@ -66,6 +66,7 @@ struct AtomicWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.userContentController.add(context.coordinator, name: "travelChanged")
         config.allowsInlineMediaPlayback = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
@@ -100,7 +101,20 @@ struct AtomicWebView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "travelChanged")
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "travelChanged", message.frameInfo.isMainFrame,
+                  let origin = message.frameInfo.request.url,
+                  let server = URL(string: WidgetConfig.serverURL),
+                  origin.scheme == server.scheme, origin.host == server.host, origin.port == server.port,
+                  message.body as? String == "sync" else { return }
+            Task { await TravelSync.refresh() }
+        }
+
         var parent: AtomicWebView
         var lastReloadTrigger: UUID = UUID()
 
@@ -204,10 +218,7 @@ struct AtomicWebView: UIViewRepresentable {
         @objc func handleRefresh(_ sender: UIRefreshControl) {
             WidgetCenter.shared.reloadAllTimelines()
             Task {
-                _ = await LiveActivityManager.syncFromServer(
-                    startIfMissing: true,
-                    allowCompanionFallback: LiveActivityManager.isCompanionEnabled
-                )
+                await TravelSync.refresh()
             }
             if let scrollView = sender.superview as? UIScrollView,
                let webView = scrollView.superview as? WKWebView {

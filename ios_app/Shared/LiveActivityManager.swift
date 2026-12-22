@@ -6,6 +6,13 @@ enum LiveActivityManager {
     private static let companionEnabledKey = "atomic_live_activity_companion_enabled_v1"
     private static let sessionKey = "atomic_primary_slot"
 
+    // A future reservation must never be updated, paged or ended as the current deck.
+    private static var visibleActivities: [Activity<AtomicLiveActivityAttributes>] {
+        Activity<AtomicLiveActivityAttributes>.activities.filter {
+            $0.activityState == .active || $0.activityState == .stale
+        }
+    }
+
     static var isCompanionEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: companionEnabledKey) }
         set { UserDefaults.standard.set(newValue, forKey: companionEnabledKey) }
@@ -72,7 +79,7 @@ enum LiveActivityManager {
         }
 
         let deckSlides = snapshot.liveDeck
-            .filter { $0.kind != "queue" && !($0.hideOnIsland ?? false) }
+            .filter { $0.kind != "queue" && $0.isVisibleNow }
             .prefix(6)
             .map { LiveDeckSlide.from($0) }
         let useCompanion = allowCompanionFallback || isCompanionEnabled
@@ -94,7 +101,7 @@ enum LiveActivityManager {
 
         let idx = preserveIndex ? min(savedPageIndex, max(0, deckSlides.count - 1)) : 0
         savedPageIndex = idx
-        let existingFocus = Activity<AtomicLiveActivityAttributes>.activities.first?.content.state.focusedParcelId
+        let existingFocus = visibleActivities.first?.content.state.focusedParcelId
         let keptFocus = deckSlides[idx].focusedSubSlide(for: existingFocus) != nil ? existingFocus : nil
         let nextState = AtomicLiveActivityAttributes.ContentState(
             slides: deckSlides,
@@ -106,7 +113,7 @@ enum LiveActivityManager {
     }
 
     static func stepPage(delta: Int) async {
-        let activities = Activity<AtomicLiveActivityAttributes>.activities
+        let activities = visibleActivities
         guard let active = activities.first else {
             _ = await syncFromServer(startIfMissing: true, allowCompanionFallback: isCompanionEnabled)
             return
@@ -128,7 +135,7 @@ enum LiveActivityManager {
     }
 
     static func focusParcel(id: String?) async {
-        guard let active = Activity<AtomicLiveActivityAttributes>.activities.first else { return }
+        guard let active = visibleActivities.first else { return }
         let current = active.content.state
         let nextFocus: String? = {
             guard let pid = id?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -171,7 +178,7 @@ enum LiveActivityManager {
             isCompanionEnabled = false
         }
         savedPageIndex = 0
-        for activity in Activity<AtomicLiveActivityAttributes>.activities {
+        for activity in visibleActivities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
@@ -181,7 +188,7 @@ enum LiveActivityManager {
         state: AtomicLiveActivityAttributes.ContentState,
         startIfMissing: Bool
     ) async -> Bool {
-        let activities = Activity<AtomicLiveActivityAttributes>.activities
+        let activities = visibleActivities
         if let primary = activities.first {
             if activities.count > 1 {
                 for extra in activities.dropFirst() {

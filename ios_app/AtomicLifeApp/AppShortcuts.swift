@@ -7,10 +7,7 @@ struct SyncLiveActivityIntent: AppIntent {
     static var openAppWhenRun: Bool = false
 
     func perform() async throws -> some IntentResult {
-        _ = await LiveActivityManager.syncFromServer(
-            startIfMissing: true,
-            allowCompanionFallback: LiveActivityManager.isCompanionEnabled
-        )
+        await TravelSync.refresh()
         WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
