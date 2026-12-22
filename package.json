@@ -38,7 +38,7 @@
     "url": "https://github.com/xuehao014321/atom_workbench/issues"
   },
   "dependencies": {
-    "@zip.js/zip.js": "^2.25.1",
+    "@zip.js/zip.js": "^2.27.0",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "imapflow": "^2.12.2",
