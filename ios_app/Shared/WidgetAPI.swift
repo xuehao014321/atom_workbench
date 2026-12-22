@@ -139,10 +139,10 @@ enum WidgetAPI {
         saveSnapshot(updated)
     }
 
-    static func fetchSnapshot() async -> WidgetSnapshot? {
+    static func fetchSnapshot(allowCached: Bool = true) async -> WidgetSnapshot? {
         guard WidgetConfig.isTokenConfigured,
               let url = URL(string: "\(WidgetConfig.serverURL)/api/shortcut/widget") else {
-            return loadCachedSnapshot()
+            return allowCached ? loadCachedSnapshot() : nil
         }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
@@ -153,7 +153,7 @@ enum WidgetAPI {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                return loadCachedSnapshot()
+                return allowCached ? loadCachedSnapshot() : nil
             }
             let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
             if decoded.success {
@@ -163,7 +163,7 @@ enum WidgetAPI {
         } catch {
             // 网络波动时优雅回退到最近一次本地缓存
         }
-        return loadCachedSnapshot()
+        return allowCached ? loadCachedSnapshot() : nil
     }
 
     @discardableResult

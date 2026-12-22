@@ -76,7 +76,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
     }
 
     var hasRoute: Bool {
-        (kind == "flight" || kind == "train") && (!routeFrom.isEmpty || !routeTo.isEmpty)
+        kind == "flight" || (kind == "train" && (!routeFrom.isEmpty || !routeTo.isEmpty))
     }
 
     var nonEmptyMetrics: [(label: String, value: String)] {
@@ -327,14 +327,9 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             rTo = combineAirport(d?.toAirport, d?.toTerminal)
             depT = d?.departTime ?? ""
             arrT = d?.arriveTime ?? ""
-            let checkedInStatus = ["已值机", "正在登机", "登机中", "即将登机", "催促登机", "停止登机"].contains(d?.ticketStatus ?? "")
-            let passedCheckinCutoff: Bool = {
-                guard let target = AtomicDateParser.parseISO(countdownTargetStr) else { return false }
-                let diff = target.timeIntervalSinceNow
-                return diff <= 45 * 60 && diff >= -30 * 60
-            }()
-            let isAfterCheckin = checkedInStatus || itemPhase == "boarding_seat" || passedCheckinCutoff
-            if itemPhase == "landed" {
+            if let metrics = d?.flightMetrics {
+                for metric in metrics.prefix(3) { appendMetric(metric.label, metric.value) }
+            } else if itemPhase == "landed" {
                 appendMetric("行李转盘", d?.baggageCarousel)
                 appendMetric("到达时间", d?.arriveTime)
             } else if itemPhase == "in_flight" {
@@ -342,7 +337,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 let arrivalSummary = [d?.toTerminal, d?.arriveTime].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
                 appendMetric("到达", arrivalSummary)
                 appendMetric("行李转盘", d?.baggageCarousel)
-            } else if isAfterCheckin {
+            } else if d?.isCheckedIn == true || d?.ticketStatus == "已值机" {
                 appendMetric("登机口", d?.boardingGate)
                 appendMetric("座位", d?.seat)
                 appendMetric("登机时间", d?.boardingTime)
@@ -350,6 +345,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
                 appendMetric("预订号", d?.bookingRef)
                 appendMetric("值机口", d?.checkinCounter)
                 appendMetric("值机截止", d?.checkinCutoffTime)
+                appendMetric("座位", d?.seat)
             }
         case "movie", "ticket", "coupon":
             if d?.subtype == "voucher" || item.kind == "coupon" {
@@ -446,7 +442,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             isBundle: (item.isBundle ?? false) && subs.count > 1,
             count: max(1, item.count ?? 1),
             title: clamp(resolvedTitle, max: 32),
-            subtitle: clamp(item.subtitle ?? "", max: 46),
+            subtitle: item.kind == "flight" ? "" : clamp(item.subtitle ?? "", max: 46),
             primaryCode: clamp(item.primaryCode, max: 22),
             badgeText: clamp(item.badgeText ?? "", max: 16),
             stateLabel: clamp(item.stateLabel ?? "", max: 20),
@@ -459,7 +455,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             nextPhaseAtISO: item.nextPhaseAt ?? "",
             staleTrailingText: clamp(item.staleTrailingText ?? "", max: 10),
             accentHexOverride: item.accentHex ?? "",
-            hideOnIsland: item.hideOnIsland ?? false,
+            hideOnIsland: !item.isVisibleNow,
             deepLink: item.deepLink ?? "",
             deepLinkLabel: clamp(item.deepLinkLabel ?? "打开原App", max: 14),
             navLink: item.navLink ?? "",
@@ -471,7 +467,7 @@ struct LiveDeckSlide: Codable, Hashable, Identifiable, Sendable {
             airline: clamp(rawAirline, max: 16),
             flightNo: clamp(resolvedFlightNo, max: 14),
             durationText: clamp(d?.duration ?? "", max: 14),
-            bookingRef: clamp(d?.bookingRef ?? "", max: 16),
+            bookingRef: item.kind == "flight" ? "" : clamp(d?.bookingRef ?? "", max: 16),
             passenger: clamp(d?.passenger ?? "", max: 22),
             eventDateLabel: clamp(dateLabel, max: 16),
             ticketStatus: clamp(d?.ticketStatus ?? "", max: 12),

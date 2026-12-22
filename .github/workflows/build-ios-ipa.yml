@@ -6,7 +6,7 @@ on:
       theme_preference:
         description: "桌面小组件外观主题（auto=跟随系统深浅色 / light=始终温润陶瓷白 / dark=始终深空黑）"
         required: true
-        default: "light"
+        default: "auto"
         type: choice
         options:
           - light
@@ -17,6 +17,9 @@ on:
         required: true
         default: "https://your-atom-server.example.com"
         type: string
+
+permissions:
+  contents: read
 
 jobs:
   build-ipa:
@@ -60,9 +63,13 @@ jobs:
           text = text.replace('static let themePreference = "auto"', f'static let themePreference = "{theme}"')
 
           cfg_path.write_text(text, encoding="utf-8")
-          print(f"✅ 已注入配置：server={server}, theme={theme}")
+          print("Runtime configuration injected")
           PY
 
+      - name: Choose latest installed Xcode 26 if available
+        run: |
+          XCODE=$(python3 -c "import glob,re; print(max(glob.glob('/Applications/Xcode_26*.app'), key=lambda p:tuple(map(int,re.findall(r'\d+',p))), default=''))")
+          if [ -n "$XCODE" ]; then echo "DEVELOPER_DIR=$XCODE/Contents/Developer" >> "$GITHUB_ENV"; fi
       - name: Install XcodeGen and generate Xcode project
         working-directory: ios_app
         run: |
@@ -107,9 +114,25 @@ jobs:
           (cd dist && zip -qr AtomicLife.ipa Payload)
           ls -lh dist/AtomicLife.ipa
 
-      - name: Upload AtomicLife.ipa artifact
+      - name: Encrypt IPA for this computer
+        run: |
+          node <<'JS'
+          function seal(data,publicKey) {
+            const c=require('node:crypto'), key=c.randomBytes(32), iv=c.randomBytes(12)
+            const cipher=c.createCipheriv('aes-256-gcm',key,iv)
+            const payload=Buffer.concat([cipher.update(data),cipher.final()])
+            const wrapped=c.publicEncrypt({key:publicKey,oaepHash:'sha256',padding:c.constants.RSA_PKCS1_OAEP_PADDING},key)
+            return Buffer.concat([wrapped,iv,cipher.getAuthTag(),payload])
+          }
+          const fs=require("node:fs")
+          const pub=Buffer.from("LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEFNSUlCaWdLQ0FZRUFzWGFBQkFyZTN4UERKM01NUE9OdgpKVGw5VTB4RHp6d0ZMWkdtQzFrcXlJT0xlN2hpRGVuQ0RROFlJeFp0OEJQMWlwdTR5djBqNUtldjkzekVWVGc5CmEvRVlUOXRNSjNKMUxNR0NmM0hmdHVyUkFiN0VkajRMZ0NHeG9BcFVSSUplcmF1aU5lclRVU1g5WGdsWEJJbmkKYXNWZ3JXZ1JESDZvL2lIblgxWkt2bDFKemdzYU0wSHZNRFIxcDNGd0twMDFUWjFuL1R2Q2tSNXdmbjFZUE5jYwpDSXdqV25aSUFnSzArTGZYS2h6Tk1rbFhZelBtVzhGMlhUSVovRXlPRG9KNkM5RzlLWHNMQ3F2bWV3c005NEpJCkcyU1dhZ3ZiUkh3QXhlVFpscXc4c09RSVRDaWNpeVVoY3FTTTdJaGVTY3JLVy9JcVFDTnR0ajJoaUxqczA3a2cKMm1vaWFJTTI2UFlDeFZ5a0ZKdHAwSGVpSjBnNmoxc0t3a1ZhMnowWWMzZ1p3bmRlak41K1NhREtWRWNRam16cApiam9aenVhMHhrZVhVNEpJZTJhaU54b3RuMEpkY2Jkc2hadFZoN1FrM1hOM01pQnJPTjRPdlUrcjJHdko0bmlrCjZrOFoxKzZFVkNZZjRxb2R1SmdXT255bVd3Z2w3a3BMd3gxdjdya0cySnpqQWdNQkFBRT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==","base64").toString("ascii")
+          fs.writeFileSync("AtomicLife.ipa.enc",seal(fs.readFileSync("ios_app/dist/AtomicLife.ipa"),pub))
+          JS
+
+      - name: Upload encrypted IPA
         uses: actions/upload-artifact@v7
         with:
-          name: AtomicLife-iOS-IPA
-          path: ios_app/dist/AtomicLife.ipa
-          retention-days: 30
+          name: AtomicLife-Private-IPA
+          path: AtomicLife.ipa.enc
+          if-no-files-found: error
+          retention-days: 3

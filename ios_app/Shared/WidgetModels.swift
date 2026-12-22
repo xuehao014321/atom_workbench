@@ -224,6 +224,11 @@ struct WidgetFitnessSummary: Codable, Equatable {
     }
 }
 
+struct TravelMetric: Codable, Equatable, Hashable, Sendable {
+    let label: String
+    let value: String
+}
+
 struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let stationName: String?
     let location: String?
@@ -273,6 +278,9 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
     let bookingRef: String?
     let passenger: String?
     let ticketStatus: String?
+    let flightMetrics: [TravelMetric]?
+    let isCheckedIn: Bool?
+    let islandVisibleAt: String?
     let venue: String?
     let hall: String?
     let validUntil: String?
@@ -335,6 +343,9 @@ struct WidgetLiveCardDetails: Codable, Equatable, Hashable, Sendable {
         case cabinClass = "cabin_class"
         case bookingRef = "booking_ref"
         case ticketStatus = "ticket_status"
+        case flightMetrics = "flight_metrics"
+        case isCheckedIn = "is_checked_in"
+        case islandVisibleAt = "island_visible_at"
         case validUntil = "valid_until"
         case entryStatus = "entry_status"
         case ticketCount = "ticket_count"
@@ -532,6 +543,26 @@ struct WidgetLiveCard: Codable, Equatable, Hashable, Identifiable, Sendable {
         case navLink = "nav_link"
         case navLabel = "nav_label"
         case trackUrl = "track_url"
+    }
+}
+
+extension WidgetLiveDeckItem {
+    var travelStart: Date? {
+        guard kind == "flight" || kind == "train" else { return nil }
+        if let start = AtomicDateParser.parseISO(details?.islandVisibleAt) { return start }
+        // Old server snapshots don't contain the display threshold.
+        guard let departure = AtomicDateParser.parseISO(eventTime) else { return nil }
+        if kind == "flight" { return departure.addingTimeInterval(-86400) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        return calendar.startOfDay(for: departure)
+    }
+
+    var isVisibleNow: Bool {
+        guard kind == "flight" || kind == "train" else { return !(hideOnIsland ?? false) }
+        guard let start = travelStart, start <= Date() else { return false }
+        if let end = AtomicDateParser.parseISO(endTime), end.timeIntervalSinceNow < -3600 { return false }
+        return true
     }
 }
 
